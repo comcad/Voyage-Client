@@ -706,8 +706,8 @@ const AMPLIFIED = new Set([2001004, 2001005, 2101004, 2101005, 2111002, 2111003,
 /** Three Snails, and the skills that say "This skill cannot be used with the equipped item." for the wrong weapon. */
 const THREE_SNAILS = new Set([1000, 10001000, 20001000, 20011000]), EQUIPPED_ITEM_SAY = new Set([11101004, 11111006, 12101006, 12111005, 12111006]);
 const MYSTIC_DOOR = 2311002, SMOKESCREEN = 4221006;
-/** Magic Armor (the Magician's and the Blaze Wizard's) and the Dawn Warrior's Iron Body: their cast is the character (lookFlash). */
-const LOOK_FLASH = new Set([2001003, 12001002, 11001001]);
+/** Iron Body (the Warrior's and the Dawn Warrior's) and Magic Armor (the Magician's and the Blaze Wizard's): their cast is the character (lookFlash). */
+const LOOK_FLASH = new Set([1001003, 11001001, 2001003, 12001002]);
 /** Buffs whose request waits 1000ms after the last one (others 300): Smokescreen and Recovery Aura. */
 const SLOW_REQUESTS = new Set([SMOKESCREEN, 22161003]);
 const DASHES = [5001005, 15001003];
@@ -9543,7 +9543,7 @@ export class Game {
     this.fx.push({ anim, x, y, flip });
   }
   /**
-   * Magic Armor's cast (the Blaze Wizard's too, and the Dawn Warrior's Iron Body), as the client draws it - no art of
+   * Magic Armor's and Iron Body's cast (the Blaze Wizard's and the Dawn Warrior's too), as the client draws it - no art of
    * its own: the character as they look the moment it's cast, kept as one picture that moves with them (turned the way
    * they faced), shown 400ms while it fades from 212 to 0 and grows from its size to three times it about their feet.
    * (The client gives the growth as -100 to -300; what the sign changes isn't in its code - the size is read as 100%
