@@ -10651,6 +10651,14 @@ export class Game {
       return;
     }
     if (branch !== 'effect') { const fx = Game.fxNode(node?.[branch]); if (fx) this.pushEffect(fx, ent, rate); return; }
+    // Panic and Coma (the Crusader's and the Dawn Warrior's) have no `effect`: theirs is finish/<orbs>, for the orbs
+    // held as they're used (1 to 10), at the attack's speed; nothing without one
+    if (FINISHERS.has(id)) {
+      const orbs = (ent === this.player ? this.comboValue() : ent?.combo || 0) - 1;
+      const fx = orbs > 0 && orbs < 11 ? Game.fxNode(node?.finish?.[orbs]) : null;
+      if (fx) this.pushEffect(fx, ent, rate);
+      return;
+    }
     // a skill with an effect per pose (Brandish: effect/0 with brandish1, effect/1 with brandish2) plays the one
     // that goes with the pose being used
     const posed = node?.action && Object.entries(node.action).find(([, a]) => a === ent?.attack)?.[0];
