@@ -3940,7 +3940,7 @@ export class Game {
       },
       magnetCatch: (oid, ok) => {
         const m = this.lifeByOid.get(oid);
-        if (m) this.vfx?.playPath(`Effect/BasicEff.img/Catch/${ok ? 'Success' : 'Fail'}`, { x: m.x, y: m.y - 15 });
+        if (m) this.magnetSign(m, ok);
       },
       catchFail: async (type, item) => {
         if (type === 0) { this.hud.message('Unable to capture the monster; the monster is too strong.', CHAT_COLOR.error); return; }
@@ -8645,10 +8645,21 @@ export class Game {
     this.after(300, () => {
       for (const [m, ok] of caught) {
         if (!m.alive || m.dying || !this.map.life.includes(m)) continue;
-        this.vfx?.playPath(`Effect/BasicEff.img/Catch/${ok ? 'Success' : 'Fail'}`, { x: m.x, y: m.y - 15 });
+        this.magnetSign(m, ok);
         if (ok) m.magnetPull(at, fromRight, this.player);
       }
     });
+  }
+
+  /**
+   * Monster Magnet's sign over a monster it reached, 15px above its feet: CATCH! (Catch/Success, played once), or
+   * MISS for one not caught (Catch/Fail, a single picture centred with its bottom there: whole for 200ms, then fading
+   * out over 200ms).
+   */
+  magnetSign(m, ok) {
+    const x = Math.round(m.x), y = Math.round(m.y) - 15, n = this.vfx?.E?.Catch?.Fail;
+    if (ok || !n) { this.vfx?.playPath(`Effect/BasicEff.img/Catch/${ok ? 'Success' : 'Fail'}`, { x, y }); return; }
+    this.vfx.flash({ ...n, origin: [Math.trunc((n._w || 0) / 2), n._h || 0] }, x, y, 200, 200);
   }
 
   /**
