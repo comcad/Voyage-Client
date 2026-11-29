@@ -450,16 +450,20 @@ export class GameMap {
     let xs = [x], ys = [y], mirror = null;
     if (HTILE.has(b.type) && cx > 0) { xs = []; for (let s = ((x % cx) + cx) % cx - cx; s < W; s += cx) xs.push(s); }
     if (VTILE.has(b.type) && cy > 0) { ys = []; for (let s = ((y % cy) + cy) % cy - cy; s < H; s += cy) ys.push(s); }
-    // A view bigger than the 800x600 the backs were laid out for sees past where a backdrop row was made to reach (the
-    // hills at Henesys's west end stop inside the view): where the row's end piece is cut at its border and that
-    // border shows, the piece carries on mirrored, and again, to the view's edge. At 800x600 nothing is added.
+    // A backdrop row can stop inside the view at a map's end (the hills at Henesys's west end, at 800x600 and at
+    // most sizes above it): where the row's end piece is cut at its border and that border shows, the piece carries
+    // on mirrored, and again, to the view's edge. Only a row that falls short with the view at that end of the map: one
+    // that just ends somewhere along the map (Mushroom Shrine's row of trees) is left to end there.
     if (!this.rowsMade) this.backRows();
     const end = b.rowEnd;
-    if (end && w > 0 && (cam.w > BASE_W || cam.h > BASE_H)) {
+    if (end && w > 0 && !HSCROLL.has(b.type)) {
       const cut = cutEdges(img), cutL = b.f ? cut.r : cut.l, cutR = b.f ? cut.l : cut.r;
+      // where the piece would be with the view as far left / right as it goes (it slides rx% of the view's way)
+      const bd = this.bounds, wide = bd.right - bd.left >= cam.w, slide = (b.rx / 100) / (unit ? m : 1);
+      const atLeft = x + ((wide ? bd.left : cam.x) - cam.x) * slide, atRight = x + ((wide ? bd.right - cam.w : cam.x) - cam.x) * slide;
       mirror = [false];
-      if (end.left && cutL && x > 0 && x < W) for (let s = x - w, k = 1; s + w > 0 && k < 9; s -= w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
-      if (end.right && cutR && x + w < W && x + w > 0) for (let s = x + w, k = 1; s < W && k < 9; s += w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
+      if (end.left && cutL && x > 0 && x < W && atLeft > 0 && atLeft < W) for (let s = x - w, k = 1; s + w > 0 && k < 9; s -= w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
+      if (end.right && cutR && x + w < W && x + w > 0 && atRight + w < W && atRight + w > 0) for (let s = x + w, k = 1; s < W && k < 9; s += w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
     }
     return { img, xs, ys, w, h, mirror };
   }
