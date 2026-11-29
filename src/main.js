@@ -1,14 +1,14 @@
-import { Assets } from './assets.js';
-import { CharacterLook, loadZmap, lookCanvases } from './character.js';
-import { Game, equippedIds } from './game.js';
-import { LoginFlow, bridgeUrl } from './ui/login-ui.js';
-import { LoginScene } from './ui/login-scene.js';
+import { Assets } from './data/assets.js';
+import { CharacterLook, loadZmap, lookCanvases } from './characters/character.js';
+import { Game, equippedIds } from './game/game.js';
+import { LoginFlow, bridgeUrl } from './ui/login/login-ui.js';
+import { LoginScene } from './ui/login/login-scene.js';
 import { ChannelSession } from './net/channel.js';
 import { wsTransport } from './net/connection.js';
-import { modal } from './ui/dom.js';
-import { setupTouchDevice } from './touchdevice.js';
-import { setupSideFrames } from './ui/sideframes.js';
-import { loadConfig } from './config.js';
+import { modal } from './ui/kit/dom.js';
+import { setupTouchDevice } from './app/touchdevice.js';
+import { setupSideFrames } from './ui/kit/sideframes.js';
+import { loadConfig } from './app/config.js';
 
 setupTouchDevice();
 setupSideFrames();   // the space beside the 4:3 login screens and Cash Shop

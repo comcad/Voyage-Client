@@ -1,5 +1,5 @@
 /*
- * Voyage: makes character frame images off the page's thread (src/framemaker.js asks, src/character.js keeps them).
+ * Voyage: makes character frame images off the page's thread (src/characters/framemaker.js asks, src/characters/character.js keeps them).
  *
  * A job is a frame's pieces: for each, the image it is cut from (a character sheet, or a piece's own image), the
  * rectangle cut out of it and where it goes. The pieces are drawn into one image the frame's size, which goes back to

@@ -147,7 +147,7 @@ node server.js
 # → http://localhost:3000
 ```
 
-The server bundles the client (`src/main.js` → `public/Voyage.js`) on boot via `build.mjs`. Point it at the game server with `Relay.Servers` in `conf/client.conf` (see [Settings](#%EF%B8%8F-settings)). Run `node build.mjs` to rebuild the bundle on its own.
+The server bundles the client (`src/main.js` → `public/Voyage.js`) on boot via `server/build.mjs`. Point it at the game server with `Relay.Servers` in `conf/client.conf` (see [Settings](#%EF%B8%8F-settings)). Run `node build.mjs` to rebuild the bundle on its own.
 
 On start the server also packs your character, NPC, monster and tile-set files into sheets, so crowds and towns load in far fewer requests. The first start takes a little longer; the sheets are kept in `cache/` (you can delete it at any time; it is made again) and your assets folder is never written to. Turn it off with `Server.Sheets = false`.
 
@@ -224,25 +224,41 @@ Voyage-Client/
 │   └── Voyage.js         # built client bundle: gitignored, generated at build/boot
 ├── src/
 │   ├── main.js           # entry point
-│   ├── game.js           # game loop, combat, mobs, portals, camera
-│   ├── map.js            # map rendering + physics
-│   ├── character.js      # look / equipment / animation
-│   ├── assets.js         # WZ JSON loader, UOL resolution, image cache
-│   ├── audio.js          # Sound.wz BGM
-│   ├── effects.js        # chat balloons, boss gage, quest icons
-│   ├── skills.js, quests.js, pets.js, physics.js, reactors.js, ...
+│   ├── app/              # build id, client.conf settings, System Option choices, what's kept on the device
+│   ├── data/             # WZ JSON loader and image cache, music and sounds, fixed tables (EXP, jobs, actions)
 │   ├── net/              # crypto, packet framing, opcodes, login, channel
-│   └── ui/               # v83 login scene, shop, minimap, status bar, dialogs, HUD
+│   ├── input/            # keyboard, controller and key bindings, key-sequence skills
+│   ├── render/           # screen size and scaling, pixel snapping, frame pacing
+│   ├── game/             # game.js: the game loop and most of the game
+│   ├── world/            # the map, footholds, movement paths, reactors, weather, kites, shop signs, scenes
+│   ├── fields/           # event maps: Snowball, Coconut, Ariant, Carnival, Witch Tower, guild boss
+│   ├── characters/       # avatar assembly, frames made off the page's thread, morphs, set effects
+│   ├── companions/       # pets, summons, the Evan's dragon, the beginner guide
+│   ├── combat/           # Skill.wz and skill levels, hit and effect art
+│   ├── quests/           # Quest.wz logic, the quest lightbulb
+│   ├── debug/            # the /fps meter
+│   └── ui/
+│       ├── kit/          # the window manager and Win base, UI.wz widgets, rich text, DOM helpers
+│       ├── login/        # the login scene and flow, terms
+│       ├── hud/          # status bar, notices, balloons, quest lines, Quest Helper, world map
+│       ├── npc/          # NPC dialogs, quest flow, books, medals
+│       ├── player/       # AP reset, options, key config, Monster Book, Maker, item windows
+│       ├── social/       # buddies, party, guild, family, messenger, notes, weddings
+│       ├── trade/        # trade, shops, storage, Duey, Fredrick, Item Guard
+│       ├── cash/         # Cash Shop, MTS, cash item windows, megaphones, MapleTV
+│       ├── events/       # Carnival, Dojo, Pyramid, minigames, Rock-Paper-Scissors
+│       └── mobile/       # MOBILE UI and touch controls
 ├── conf/
 │   ├── client.conf.dist  # settings template; server.js creates client.conf from it
 │   └── client.conf       # your local config (gitignored)
 ├── server.js             # Express server + WS↔TCP relay to the game server
-├── build.mjs             # bundles src/ → public/Voyage.js (esbuild, optional obfuscation)
-├── configmgr.mjs         # reads conf/*.conf (TOML)
-├── serverconfigs.mjs     # server.js's settings
-├── sheets.mjs            # packs character, NPC, monster and tile-set images into sheets (made on start, kept in cache/)
-├── png.mjs               # the small PNG reader/writer sheets.mjs uses
-├── customs.mjs           # the assets' customs folder: what it changes, served in front of the assets
+├── server/
+│   ├── build.mjs         # bundles src/ → public/Voyage.js (esbuild, optional obfuscation)
+│   ├── configmgr.mjs     # reads conf/*.conf (TOML)
+│   ├── serverconfigs.mjs # server.js's settings
+│   ├── sheets.mjs        # packs character, NPC, monster and tile-set images into sheets (made on start, kept in cache/)
+│   ├── png.mjs           # the small PNG reader/writer sheets.mjs uses
+│   └── customs.mjs       # the assets' customs folder: what it changes, served in front of the assets
 ├── package.json          # Node dependencies
 ├── Dockerfile, docker-compose.yml, .dockerignore
 ├── LICENSE.txt

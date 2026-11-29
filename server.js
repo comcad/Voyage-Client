@@ -7,12 +7,12 @@ import fs from 'fs';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
-import { build as buildClient } from './build.mjs';
-import { ConfigMgr, ConfigException, confDir } from './configmgr.mjs';
-import { ServerConfigs } from './serverconfigs.mjs';
-import { SheetStore } from './sheets.mjs';
-import { clientConfigs } from './src/config.js';
-import { Customs, assetsId } from './customs.mjs';
+import { build as buildClient } from './server/build.mjs';
+import { ConfigMgr, ConfigException, confDir } from './server/configmgr.mjs';
+import { ServerConfigs } from './server/serverconfigs.mjs';
+import { SheetStore } from './server/sheets.mjs';
+import { clientConfigs } from './src/app/config.js';
+import { Customs, assetsId } from './server/customs.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
