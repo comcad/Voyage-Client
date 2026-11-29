@@ -8617,7 +8617,8 @@ export class Game {
    * Let go: up to mobCount monsters (fewer the shorter it was held) whose bodies reach into a wedge in front of you,
    * from 50px out to its range, centred 28px up and spreading a quarter of the distance up and down (checked in 20px
    * steps), less any a foothold stands between (as a shot). Each (not a boss, nor one that can't move) is caught at
-   * its prop chance and drawn in; it does no damage. The server is told which were caught.
+   * its prop chance; it does no damage. The server is told which were caught. 300ms on, as the hit lands, each shows
+   * Catch/Success or Catch/Fail, and each caught one is drawn in toward where you stood (see Life.magnetPull).
    */
   releaseMagnet({ id, lv, t }) {
     const p = this.player, ld = this.skills.levelData(id, lv) || {};
@@ -8636,11 +8637,18 @@ export class Game {
     const x = Math.round(p.x), line = { left: Math.min(x + dir * 50, x + dir * range), right: Math.max(x + dir * 50, x + dir * range), top: Math.round(y), bottom: Math.round(y) + 1 };
     const reached = this.liveMobs().filter((m) => !m.src?.info?.damagedByMob && reaches(m)).slice(0, n)
       .filter((m) => { const h = this.hitPoint(m, line); return !this.shotBlocked(x, Math.round(y), h.x, h.y); });
-    const caught = reached.map((m) => [m, !m.src.info?.boss && !!m.anims.move && Math.random() * 100 < (ld.prop ?? 100)]);
-    for (const [m, ok] of caught) if (ok) m.startPull({ x: p.x, stop: (m.node?._w || 40) + 45 });
+    const caught = reached.map((m) => [m, !m.src.info?.boss && m.canMove && Math.random() * 100 < (ld.prop ?? 100)]);
     this.net?.magnet(id, lv, caught.map(([m, ok]) => [m.oid, ok]), !p.facingRight);
     if (this.net) this.lockExclusive();   // until the server's answer
     this.playSkillEffect(id, p);
+    const at = { x: Math.round(p.x), y: Math.round(p.y) }, fromRight = !p.facingRight;
+    this.after(300, () => {
+      for (const [m, ok] of caught) {
+        if (!m.alive || m.dying || !this.map.life.includes(m)) continue;
+        this.vfx?.playPath(`Effect/BasicEff.img/Catch/${ok ? 'Success' : 'Fail'}`, { x: m.x, y: m.y - 15 });
+        if (ok) m.magnetPull(at, fromRight, this.player);
+      }
+    });
   }
 
   /**

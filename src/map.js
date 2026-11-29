@@ -1141,15 +1141,15 @@ export class Life {
    * some of it on the ground (55 of those steps at most). It then plays that same plan itself, so everyone sees one
    * thing.
    */
-  planHit(poseMs, stance, by = null) {
-    if (this.flying) { this.planFlyHit(stance, poseMs, by); return; }
+  planHit(poseMs, stance, by = null, pull = null) {
+    if (this.flying) { this.planFlyHit(stance, poseMs, by, pull); return; }
     const sim = Object.create(this), start = { x: Math.trunc(this.x), y: Math.trunc(this.y) };
     sim.setState = function (st) { if (this.anims[st]) this.state = st; };
     if (sim.fh && this.pb?.cur) sim.vx = this.pb.cur.vx || 0;   // (no slide: it goes on at the speed it is shown with)
     const moves = [], fh0 = sim.fh?.id || 0;
-    const add = (px, py, st, ms) => {
+    const add = (px, py, st, ms, along = sim.recoil || 0) => {
       const fh = sim.fh?.id || 0, x = Math.trunc(sim.x), y = Math.trunc(sim.y);
-      const [vx, vy] = sim.fh ? pathSpeed({ fh: sim.fh, vx: sim.recoil || 0 }) : [Math.trunc(sim.vx || 0), Math.trunc(sim.vy || 0)];
+      const [vx, vy] = sim.fh ? pathSpeed({ fh: sim.fh, vx: along }) : [Math.trunc(sim.vx || 0), Math.trunc(sim.vy || 0)];
       if (fh0 && fh && fh !== fh0) st = (2 << 1) | (st & 1);
       const last = moves[moves.length - 1];
       if (last && last.cmd === 0 && last.fh === fh && last.stance === st && Math.sign(last.vx) === Math.sign(vx) && Math.sign(last.vy) === Math.sign(vy)) {
@@ -1157,7 +1157,27 @@ export class Life {
       } else moves.push({ cmd: 0, x, y, vx, vy, fh, stance: st, duration: ms });
     };
     let t = 0;
-    if (poseMs >= 90) {
+    if (poseMs >= 90 && pull) {
+      // drawn in (Monster Magnet): set off at 1000px/s toward pull.x (none when already within pull.stop of it), on
+      // at that speed; each 30ms within pull.stop + 40 of it, it is set pull.stop from it and goes a third as fast.
+      // A floor's edge or a wall holds it where it was, a third as fast too. In the air it falls as from a blow.
+      const left = pull.x - sim.x;
+      let v = Math.abs(left) >= pull.stop ? Math.sign(left) * 1000 : 0;
+      sim.recoil = 0;
+      moves.push({ cmd: 2, rx: v, ry: 0, stance, duration: 0 });
+      for (; t < poseMs; ) {
+        const ms = Math.min(30, poseMs - t), px = sim.x, py = sim.y;
+        if (sim.fh) {
+          const d = Math.abs(sim.x - pull.x), { fh, x, y } = sim;
+          let dx = (v * ms) / 1000;
+          if (d < pull.stop + 40) { v /= 3; dx = v ? Math.sign(v) * (d - pull.stop) : 0; }
+          if (dx && sim.footholds.walk(sim, dx) !== 'ok') { sim.fh = fh; sim.x = x; sim.y = y; v /= 3; }
+        } else sim.hitFall(ms / 1000);
+        add(px, py, stance, ms, sim.fh ? v : 0);
+        t += ms;
+      }
+      sim.vx = 0;
+    } else if (poseMs >= 90) {
       if (sim.recoil) moves.push({ cmd: 2, rx: Math.round(sim.recoil), ry: 0, stance, duration: 0 });
       for (; t < poseMs; ) {
         const ms = Math.min(30, poseMs - t), px = sim.x, py = sim.y;
@@ -1188,10 +1208,11 @@ export class Life {
    * recorded as its path in the pose it had, for as long as its hit pose plays (none under 90ms). It flies on from
    * where that leaves it, after the one who struck it when it wasn't already.
    */
-  planFlyHit(stance, poseMs = 0, by = null) {
+  planFlyHit(stance, poseMs = 0, by = null, pull = null) {
     const P = this.flyPush;
     this.flyPush = null;
     if (by && this.aggro !== by) { this.chase(by); this.aiT = 0; this.aiDir = 0; }
+    if (pull) { this.planFlyPull(stance, poseMs, pull); return; }
     if (!P || !this.canMove || poseMs < 90) return;
     const fh = this.footholds, start = { x: Math.round(this.x), y: Math.round(this.y) }, moves = [{ cmd: 2, rx: Math.trunc(P.v), ry: 0, stance, duration: 0 }];
     let x = this.x, v = P.v;
@@ -1225,7 +1246,49 @@ export class Life {
     }
     if (moves.length) this.onPath?.(this, start, moves);
   }
-  /** Drawn in by Monster Magnet: toward pull.x at 1000px/s until within pull.stop of it; a floor's edge or a wall stops it. */
+  /**
+   * Caught by Monster Magnet, as the hit lands: one we control (any, offline) that can move, isn't mid-attack and
+   * isn't still in a hit pose takes its hit pose facing the caster, and is drawn toward where the caster stood (`at`)
+   * for as long as the pose plays (none under 90ms): to its width + 45px from them. Then it goes after `by`. One we
+   * don't control shows its controller's move.
+   */
+  magnetPull(at, fromRight, by = null) {
+    if (!this.alive || this.kind !== 'Mob' || this.dying || !this.canMove || this.attacking) return;
+    if (this.state === 'hit1' && this.hitTimer > 0) return;
+    if (this.online && !this.controlled) return;
+    const stanceBefore = this.stance, pull = { x: at.x, y: at.y, stop: (this.node?._w || 40) + 45 };
+    this.facingRight = fromRight;
+    if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
+    this.cutPath();
+    if (!this.online) { if (!this.flying) this.pull = { x: pull.x, stop: pull.stop }; return; }
+    this.planHit(this.hitPoseMs(), stanceBefore, by, pull);
+  }
+  /**
+   * A flyer we control drawn in by Monster Magnet: set off at 1000px/s toward pull.x (none within pull.stop of it),
+   * a third as fast each 30ms once within pull.stop + 40, and 100px/s up or down toward pull.y (up when level), in
+   * 30ms steps of average speed inside the map's box, for as long as its hit pose plays (none under 90ms).
+   */
+  planFlyPull(stance, poseMs, pull) {
+    if (poseMs < 90) return;
+    const fh = this.footholds, start = { x: Math.round(this.x), y: Math.round(this.y) };
+    let x = this.x, y = Math.max(fh.ceiling, Math.min(fh.ground - 1, this.y)), v = Math.abs(pull.x - x) >= pull.stop ? Math.sign(pull.x - x) * 1000 : 0, vy = 0;
+    const moves = [{ cmd: 2, rx: Math.trunc(v), ry: 0, stance, duration: 0 }];
+    for (let t = 0; t < poseMs; ) {
+      const ms = Math.min(30, poseMs - t), dt = ms / 1000, v0 = v, vy0 = vy;
+      if (Math.abs(x - pull.x) < pull.stop + 40) v /= 3;
+      vy = y >= pull.y ? -100 : 100;
+      x = Math.max(fh.wallL, Math.min(fh.wallR - 1, x + (v0 + v) * dt * 0.5));
+      y = Math.max(fh.ceiling, Math.min(fh.ground - 1, y + (vy0 + vy) * dt * 0.5));
+      const e = { cmd: 0, x: Math.trunc(x), y: Math.trunc(y), vx: Math.trunc(v), vy: Math.trunc(vy), fh: 0, stance, duration: ms }, l = moves[moves.length - 1];
+      if (l.cmd === 0 && Math.sign(l.vx) === Math.sign(e.vx) && Math.sign(l.vy) === Math.sign(e.vy)) Object.assign(l, { ...e, duration: l.duration + ms });
+      else moves.push(e);
+      t += ms;
+    }
+    if (this.fly) { this.fly.vx = 0; this.fly.vy = 0; }
+    this.queueOwn(moves);
+    this.onPath?.(this, start, moves, (6 << 1) | (this.facingRight ? 0 : 1));
+  }
+  /** Drawn in (Rush's throw, Monster Magnet offline): toward pull.x at 1000px/s until within pull.stop of it; a floor's edge or a wall stops it. */
   pullStep(dt) {
     const p = this.pull, left = p.x - this.x;
     if (!this.fh || Math.abs(left) <= p.stop) { this.pull = null; return; }
