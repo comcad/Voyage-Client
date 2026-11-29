@@ -636,6 +636,13 @@ const GRENADES = new Set([GRENADE, POISON_BOMB]), GRENADE_REUSES = { [GRENADE]: 
 const GAUGE1 = new Set([...MONSTER_MAGNETS, ...CORKSCREWS]), GAUGED = new Set([...GAUGE1, ...BIG_BANGS, PIERCING_ARROW, GRENADE, 14111006]);
 const BLAST_USE = { 1211003: 'Use2', 1211004: 'Use2', 1211005: 'Use3', 1211006: 'Use3', 21111005: 'Use3', 1211007: 'Use4', 1211008: 'Use4',
   15101006: 'Use4', 1221003: 'Use5', 1221004: 'Use5', 11111007: 'Use5' };
+/**
+ * Charged Blow's and Blast's art is one per charge, effect/<n> and hit/0/<n>: 1 ice, 2 fire, 3 lightning, 5 holy, and 0
+ * with none on (only Blast has one).
+ */
+const CHARGE_LOOKS = new Set([CHARGED_BLOW, BLAST]);
+const CHARGE_ART = { 1211003: 2, 1211004: 2, 1211005: 1, 1211006: 1, 21111005: 1, 1211007: 3, 1211008: 3, 15101006: 3,
+  1221003: 5, 1221004: 5, 11111007: 5 };
 // a held Big Bang, Piercing Arrow or Corkscrew Blow loops its Loop sound
 const LOOP_HOLDS = new Set([2121001, 2221001, 2321001, 3221001, 5101004, 15101003]);
 // Avenger keeps its own Hit over a cash star's
@@ -5152,7 +5159,8 @@ export class Game {
         const dir = order.reduce((sum, t) => sum + x(t) - rp.x, 0) > 0 ? 1 : -1;
         order = [...order].sort((p, q) => (x(p) - x(q)) * dir);
       }
-      const looks = a.skill === BAND_OF_THIEVES ? this.thiefLooks(a.skill, order.length) : [];
+      const charged = this.chargeLook(a.skill, rp);
+      const looks = a.skill === BAND_OF_THIEVES ? this.thiefLooks(a.skill, order.length) : charged !== null ? order.map(() => charged) : [];
       let fired = 0;
       for (const [i, t] of order.entries()) {
         const e = this.lifeByOid.get(t.oid);
@@ -7912,7 +7920,8 @@ export class Game {
       const first = this.findTargets('melee', 0, 0, 1, this.look.attackAction(), CLOSE_REACH)[0];
       targets = first ? [first, ...this.mobsIn(this.skillBox(p, skillId, lv), p.x, p.y, first).slice(0, mobCount - 1)] : [];
     }
-    const looks = skillId === BAND_OF_THIEVES ? this.thiefLooks(skillId, targets.length) : [];
+    const charged = this.chargeLook(skillId, p);
+    const looks = skillId === BAND_OF_THIEVES ? this.thiefLooks(skillId, targets.length) : charged !== null ? targets.map(() => charged) : [];
     const max = this.net ? (skillId ? skillMaxDamage(this, skillId, lv, kind) : kind === 'magic' ? 1 : this.maxDamage(pose)) : 25;
     // Snipe's shot strikes for 199,999 less up to 10,000
     const roll = () => (skillId === SNIPE ? Math.trunc(199999 - Math.random() * 10000)
@@ -9798,6 +9807,11 @@ export class Game {
     const now = Date.now(), b = (this.buffs || []).find((x) => CHARGES[x.source] && x.until > now);
     return b ? { id: b.source, ld: this.skills.levelData(b.source) || {}, elem: CHARGES[b.source] } : null;
   }
+  /** Charged Blow's or Blast's art (CHARGE_ART) for the charge `ent` has on; null for any other skill. */
+  chargeLook(id, ent) {
+    if (!CHARGE_LOOKS.has(id)) return null;
+    return CHARGE_ART[ent === this.player ? this.activeCharge()?.id : ent?.weaponCharge] ?? 0;
+  }
   /** Combo Attack's value while it is on: 1 + the orbs held (0 when it is off). */
   comboValue() { const now = Date.now(); return (this.buffs || []).find((b) => b.combo && b.until > now)?.combo || 0; }
   /** The orbs of whoever holds `value` (1 + orbs) round them, the ring centred 35px over their feet. */
@@ -10658,6 +10672,7 @@ export class Game {
       sfx.play(`Skill/${pad(id, 7)}/${use}`);
     }
     if (branch === 'effect' && LOOK_FLASH.has(id)) { this.lookFlash(ent); return; }
+    const charged = branch === 'effect' ? this.chargeLook(id, ent) : null;   // (the charge as it is used)
     const node = this.byCharLevel(await this.skills?.ensure(id), ent);
     // a skill with screen art (Bamboo Rain, Rage of Pharaoh...) plays it once over the whole view as its effect shows
     if (branch === 'effect' && node?.screen) this.vfx?.screen('', Game.fxNode(node.screen));
@@ -10678,6 +10693,8 @@ export class Game {
       if (fx) this.pushEffect(fx, ent, rate);
       return;
     }
+    // Charged Blow and Blast: effect/<n> for the charge on
+    if (charged !== null) { const fx = Game.fxNode(node?.effect?.[charged]); if (fx) this.pushEffect(fx, ent, rate); return; }
     // a skill with an effect per pose (Brandish: effect/0 with brandish1, effect/1 with brandish2) plays the one
     // that goes with the pose being used
     const posed = node?.action && Object.entries(node.action).find(([, a]) => a === ent?.attack)?.[0];
@@ -10751,7 +10768,8 @@ export class Game {
    */
   async playHitEffect(id, mob, by = this.player, dmgs = [1], variant = null, cash = 0, at = null, part = 'both', flip = null) {
     const node = id ? this.byCharLevel(await this.skills?.ensure(id), by) : null;
-    const fx = Game.fxNode(variant !== null && node?.hit?.[variant] ? node.hit[variant] : node?.hit);
+    // (`variant`: Band of Thieves' look, hit/<n>; Charged Blow's and Blast's charge, hit/0/<n>)
+    const fx = Game.fxNode(CHARGE_LOOKS.has(id) ? node?.hit?.[0]?.[variant ?? 0] : variant !== null && node?.hit?.[variant] ? node.hit[variant] : node?.hit);
     // Corkscrew Blow and Double Uppercut: hit/0 on the first line, hit/1 on the rest; Barrage, Demolition and a few
     // others: one for the whole attack
     const later = HIT_SPLIT.has(id) && node?.hit?.[1] ? Game.fxNode(node.hit[1]) : fx;
