@@ -331,7 +331,7 @@ export class GameMap {
     const rects = [];
     for (const b of run) {
       const p = this.backPlace(cam, b, m, false);
-      if (p) for (const y of p.ys) for (const x of p.xs) rects.push({ x, y, r: x + p.w, b: y + p.h });
+      if (p) for (const fy of p.ys) for (const fx of p.xs) { const x = p.sx + fx, y = p.sy + fy; rects.push({ x, y, r: x + p.w, b: y + p.h }); }
     }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const q of rects) {
@@ -383,11 +383,15 @@ export class GameMap {
     ctx.globalAlpha = ((b.alpha ?? b.a ?? 255) / 255) * b.anim.alpha;
     // scaled, a piece beside others of another height goes in the bands they share (see backRows): each band of one
     // is stretched exactly as the same band of its neighbour, so the picture meets across the join row for row
-    const bands = p.w !== p.img.width && b.rowCuts ? b.rowCuts : null;
-    for (const dy of p.ys) for (const [i, dx] of p.xs.entries()) {
-      const flip = !!b.f !== !!p.mirror?.[i];
-      if (!bands) drawImg(ctx, p.img, dx, dy, flip, p.w, p.h);
-      else for (let k = 0; k + 1 < bands.length; k++) drawBand(ctx, p.img, dx, dy, flip, p.w, p.h / p.img.height, bands[k], bands[k + 1]);
+    const bands = p.w !== p.img.width && b.rowCuts ? b.rowCuts : [0, p.img.height], z = p.h / p.img.height;
+    // How far the back has slid and each copy's own place in it go onto the pixel grid apart. A scaled copy's edges
+    // fall between pixels: rounded where they are this frame, it is drawn a pixel wider or narrower from one frame to
+    // the next as the view moves, and copies of one back step at different moments, so the picture wobbles as it
+    // scrolls and as the view settles. Apart, a copy keeps one size and all that moves at one rate steps together.
+    const gx = snap(p.sx), gy = snap(p.sy);
+    for (const y of p.ys) for (const [i, x] of p.xs.entries()) {
+      const flip = !!b.f !== !!p.mirror?.[i], x0 = gx + snap(x), x1 = gx + snap(x + p.w);
+      for (let k = 0; k + 1 < bands.length; k++) drawRows(ctx, p.img, bands[k], bands[k + 1], x0, x1, gy + snap(y + bands[k] * z), gy + snap(y + bands[k + 1] * z), flip);
     }
     ctx.restore();
   }
@@ -428,28 +432,32 @@ export class GameMap {
       for (const x of row) { const q = boxes.get(x); x.rowEnd = { left: q.l <= l + 2, right: q.r >= r - 2 }; }
     }
   }
-  /** Where back b's copies go this frame (view coordinates, or the unit ones of a run's buffer), and their size. */
+  /**
+   * Where back b's copies go this frame (view coordinates, or the unit ones of a run's buffer), and their size.
+   * Each axis comes in two parts, for whoever uses them to add: how far the back has slid (sx, sy: with the view, or
+   * with time for one that drifts), the same for every back of one rate, and each copy's own place in it (xs, ys),
+   * which stays as it is while the view keeps its size.
+   */
   backPlace(cam, b, m, unit) {
     const node = b.anim.node;
     const img = this.assets.image(node);
     if (!img) return null;
     const o = node.origin || [0, 0];
-    let W = cam.w, H = cam.h, x, y;
-    if (HSCROLL.has(b.type)) x = b.x + this.scroll * b.rx * 5 - cam.x;
-    else x = b.x + (cam.x + W / 2) * (100 + b.rx) / 100 - cam.x;
-    if (VSCROLL.has(b.type)) y = b.y + this.scroll * b.ry * 5 - cam.y;
-    else y = b.y + (cam.y + H / 2) * (100 + b.ry) / 100 - cam.y;
-    x += (m - 1) * b.x; y += (m - 1) * b.y;
-    let z = m;
-    if (unit) { x /= m; y /= m; W /= m; H /= m; z = 1; }
+    let W = cam.w, H = cam.h;
+    let sx = HSCROLL.has(b.type) ? this.scroll * b.rx * 5 - cam.x : (cam.x + W / 2) * (100 + b.rx) / 100 - cam.x;
+    let sy = VSCROLL.has(b.type) ? this.scroll * b.ry * 5 - cam.y : (cam.y + H / 2) * (100 + b.ry) / 100 - cam.y;
+    let x = m * b.x, y = m * b.y, z = m;
+    if (unit) { sx /= m; sy /= m; x = b.x; y = b.y; W /= m; H /= m; z = 1; }
     const w = img.width * z, h = img.height * z;
     x -= o[0] * z; y -= o[1] * z;
     if (b.f) x -= (img.width - 2 * o[0]) * z;
+    const ax = sx + x, ay = sy + y;   // where the back's own copy is now
 
     const cx = (b.cx || img.width) * z, cy = (b.cy || img.height) * z;
     let xs = [x], ys = [y], mirror = null;
-    if (HTILE.has(b.type) && cx > 0) { xs = []; for (let s = ((x % cx) + cx) % cx - cx; s < W; s += cx) xs.push(s); }
-    if (VTILE.has(b.type) && cy > 0) { ys = []; for (let s = ((y % cy) + cy) % cy - cy; s < H; s += cy) ys.push(s); }
+    const gx = snap(sx), gy = snap(sy);
+    if (HTILE.has(b.type) && cx > 0) xs = tiledAt(ax, gx, x, cx, W);
+    if (VTILE.has(b.type) && cy > 0) ys = tiledAt(ay, gy, y, cy, H);
     // A backdrop row can stop inside the view at a map's end (the hills at Henesys's west end, at 800x600 and at
     // most sizes above it): where the row's end piece is cut at its border and that border shows, the piece carries
     // on mirrored, and again, to the view's edge. Only a row that falls short with the view at that end of the map: one
@@ -460,12 +468,12 @@ export class GameMap {
       const cut = cutEdges(img), cutL = b.f ? cut.r : cut.l, cutR = b.f ? cut.l : cut.r;
       // where the piece would be with the view as far left / right as it goes (it slides rx% of the view's way)
       const bd = this.bounds, wide = bd.right - bd.left >= cam.w, slide = (b.rx / 100) / (unit ? m : 1);
-      const atLeft = x + ((wide ? bd.left : cam.x) - cam.x) * slide, atRight = x + ((wide ? bd.right - cam.w : cam.x) - cam.x) * slide;
+      const atLeft = ax + ((wide ? bd.left : cam.x) - cam.x) * slide, atRight = ax + ((wide ? bd.right - cam.w : cam.x) - cam.x) * slide;
       mirror = [false];
-      if (end.left && cutL && x > 0 && x < W && atLeft > 0 && atLeft < W) for (let s = x - w, k = 1; s + w > 0 && k < 9; s -= w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
-      if (end.right && cutR && x + w < W && x + w > 0 && atRight + w < W && atRight + w > 0) for (let s = x + w, k = 1; s < W && k < 9; s += w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
+      if (end.left && cutL && ax > 0 && ax < W && atLeft > 0 && atLeft < W) for (let k = 1; (ax - (k - 1) * w > 0 || gx + snap(x - (k - 1) * w) > 0) && k < 9; k++) { xs.push(x - k * w); mirror.push(k % 2 === 1); }
+      if (end.right && cutR && ax + w < W && ax + w > 0 && atRight + w < W && atRight + w > 0) for (let k = 1; (ax + k * w < W || gx + snap(x + k * w) < W) && k < 9; k++) { xs.push(x + k * w); mirror.push(k % 2 === 1); }
     }
-    return { img, xs, ys, w, h, mirror };
+    return { img, sx, sy, xs, ys, w, h, mirror };
   }
 
   /**
@@ -593,31 +601,41 @@ export class GameMap {
 // game pixels (tiles, objects, portals), or on a finer grid while backgrounds are drawn (see drawBacks)
 let GRID = 1;
 const snap = (v) => Math.round(v * GRID + 1e-6) / GRID;
-/** w, h: a scaled size; its edges are rounded rather than its size, so scaled pieces that meet stay touching. */
-function drawImg(ctx, img, x, y, flip, w = img.width, h = img.height) {
-  if (w !== img.width || h !== img.height) { w = snap(x + w) - snap(x); h = snap(y + h) - snap(y); }
+function drawImg(ctx, img, x, y, flip) {
   x = snap(x); y = snap(y);
-  const sized = w !== img.width || h !== img.height;
-  if (!flip) { if (sized) ctx.drawImage(img, x, y, w, h); else ctx.drawImage(img, x, y); return; }
+  if (!flip) { ctx.drawImage(img, x, y); return; }
   ctx.save();
-  ctx.translate(x + w, y);
+  ctx.translate(x + img.width, y);
   ctx.scale(-1, 1);
-  if (sized) ctx.drawImage(img, 0, 0, w, h); else ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img, 0, 0);
   ctx.restore();
 }
 
 /**
- * Rows s0..s1 of an image that is drawn w wide and stretched z times down from y: the band's edges are rounded, like
- * the whole image's, so bands that meet stay touching and the same band of a neighbour gets the same rows.
+ * A tiled back's copies along one axis: the own places (f + n * c) of those that reach into the view, 0..size.
+ * a: where the back's own copy is now, g: its slide on the pixel grid, c: the tile's step. A copy can land a pixel
+ * from where the sum of its two parts is, the parts being rounded apart (see drawBack): where that would leave a
+ * pixel of the view bare, one more copy goes in front or behind.
  */
-function drawBand(ctx, img, x, y, flip, w, z, s0, s1) {
-  const x0 = snap(x), x1 = snap(x + w), y0 = snap(y + s0 * z), y1 = snap(y + s1 * z);
-  if (!flip) { ctx.drawImage(img, 0, s0, img.width, s1 - s0, x0, y0, x1 - x0, y1 - y0); return; }
-  ctx.save();
-  ctx.translate(x1, y0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(img, 0, s0, img.width, s1 - s0, 0, 0, x1 - x0, y1 - y0);
-  ctx.restore();
+function tiledAt(a, g, f, c, size) {
+  const out = [];
+  let n = -Math.floor(a / c) - 1;
+  if (g + snap(f + n * c) > 0) n--;
+  for (; a + n * c < size || g + snap(f + n * c) < size; n++) out.push(f + n * c);
+  return out;
+}
+
+/**
+ * Rows s0..s1 of an image into a box whose edges are on the pixel grid already (see drawBack): pieces and bands that
+ * meet share an edge, so they stay touching, and the same band of a neighbour gets the same rows.
+ */
+function drawRows(ctx, img, s0, s1, x0, x1, y0, y1, flip) {
+  const w = x1 - x0, h = y1 - y0;
+  const asIs = s0 === 0 && s1 === img.height && Math.abs(w - img.width) < 1e-6 && Math.abs(h - img.height) < 1e-6;
+  if (flip) { ctx.save(); ctx.translate(x1, y0); ctx.scale(-1, 1); }
+  const x = flip ? 0 : x0, y = flip ? 0 : y0;
+  if (asIs) ctx.drawImage(img, x, y); else ctx.drawImage(img, 0, s0, img.width, s1 - s0, x, y, w, h);
+  if (flip) ctx.restore();
 }
 
 /**
