@@ -54,7 +54,7 @@ export class FredrickWin extends Win {
   }
   /**
    * FREDRICK 0x24, after GET ALL: the storing fee. With none it asks plainly; with one the client says how many days and
-   * what it costs, but the decompile lost the percent and mesos it prints, so the plain question stands in for it.
+   * what it costs, but the percent and mesos it prints aren't known, so the plain question stands in for it.
    * Yes takes them (FREDRICK_ACTION 0x1B); no lets GET ALL be pressed again.
    */
   async askFee() {

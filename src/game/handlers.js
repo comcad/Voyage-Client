@@ -814,7 +814,7 @@ export class GameHandlers {
           const none = e.map === 999999999 || e.channel > 0xFD;
           localTalk(this.windows, e.npc, none
             ? "I don't think you have any items or money to retrieve here.\r\nThis is where you retrieve the items and mesos that you couldn't get from your Hired Merchant. You'll also need to see me as the character that opened the Personal Store."
-            // the Free Market room's number was lost in the decompile: taken from the map id (910000001 is room 1)
+            // the Free Market room's number isn't known from the client: taken from the map id (910000001 is room 1)
             : `Your Personal Store is open #bin Channel ${this.channelLabel(e.channel)}, Free Market ${e.map - 910000000}#k.\r\nIf you need me, then please close your personal store first before seeing me.`, ['OK']);
         }
       },

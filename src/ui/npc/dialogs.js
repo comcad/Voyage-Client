@@ -440,7 +440,7 @@ export class PetSelectDialog extends Win {
  * 3xxxx, otherwise a skin - standing with its feet at (207, 245); a face or hair shows the item's name in white on
  * nameTag at (123, 246), centred on x 210. BACK / NEXT step round the styles (wrapping), TAKE OFF ALL shows it with no
  * equipment and DEFAULT SETTINGS (in its place) puts it back. OK answers with the style's index; Cancel and LEAVE
- * STORE answer no. Lost in the decompile and placed by the art (unverified): every button, the shadow, and the NPC's
+ * STORE answer no. Not known from the client, so placed by the art (unverified): every button, the shadow, and the NPC's
  * portrait (the blue panel at the top left, its name on the bar under it).
  */
 export class AvatarStyleDialog extends Win {

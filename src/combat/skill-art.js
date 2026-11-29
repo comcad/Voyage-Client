@@ -286,7 +286,7 @@ export class GameSkillArt {
    *   box's height, one of the tile animations (picked at random) at that floor, 2px up or down at random;
    * - Explosion (its box 40px up) and Big Bang (its charged box, 40px up): from special/start to special/duration
    *   after the cast, special/count of its pieces every special/interval ms, at random within the middle 5/6 of the box
-   *   (how the client spreads them isn't readable: its effect layer is in code the decompile can't show).
+   *   (how the client spreads them isn't known).
    */
   async spellArt(id, lv, p, charge = 0) {
     const ultimate = ULTIMATE_SPELLS.has(id), explosion = id === EXPLOSION, bang = BIG_BANGS.has(id);

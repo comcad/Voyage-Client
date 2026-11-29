@@ -26,7 +26,7 @@ import { config } from '../../app/config.js';
  *                     ORGANIZE, the coin (take its mesos), BLACK LIST and VIEW VISITORS
  *   merchant visitor: BUY ITEM, LEAVE STORE, and BLACK LIST / VIEW VISITORS greyed
  *   everyone:         ENTER (sends the chat line) and the Report siren, which does nothing in the client either
- * The places of all of these were lost in the decompile: they are placed by the art (unverified).
+ * Where all of these go isn't known from the client: they are placed by the art (unverified).
  *
  * Owner, before OPEN STORE: drag items in (asked how many per bundle, how many bundles and the bundle's price),
  * double-click one to take it back. Visitors pick a row and BUY so many bundles.
