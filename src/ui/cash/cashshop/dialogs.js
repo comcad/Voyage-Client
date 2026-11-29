@@ -2,11 +2,10 @@
  * The Cash Shop's small dialogs: notices and alerts, gift and wish-gift forms, the item search, partner and coupon boxes,
  * name and world transfer.
  */
-import { uiText } from '../../kit/wzui.js';
+import { uiText, editBox, placeBox, ComboBox } from '../../kit/wzui.js';
 import { Win, allCanvases } from '../../kit/win.js';
 import { UI_W, UI_H } from '../../../render/view.js';
 import { isMesoSN, clipText } from './shared.js';
-import { editBox, placeBox, ComboBox } from '../../kit/inputs.js';
 
 /**
  * The purchase dialog, CSNotice/0 (286 wide), centred: item rows (icon, name, "3100 NX"), the message, then the

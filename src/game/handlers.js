@@ -6,11 +6,10 @@
  */
 import { Anim } from '../world/anim.js';
 import { itemInfo, invType, ACTIONS, itemName, advanceName } from '../data/data.js';
-import { Hud } from '../ui/hud/hud.js';
+import { Hud, QuestMessages } from '../ui/hud/hud.js';
 import { QuestBook } from '../quests/quests.js';
 import { MedalWin } from '../ui/npc/medal.js';
 import { localTalk, PetSelectDialog, ShopWin, drawItemTip, drawSkillTip, UtilBox } from '../ui/npc/dialogs.js';
-import { QuestMessages } from '../ui/hud/questmsg.js';
 import { QuestAlert } from '../quests/questalert.js';
 import { SkillBook } from '../combat/skills.js';
 import { DEFAULT_QUICKSLOTS, loadQuickKeys2 } from '../input/keymap.js';
@@ -39,8 +38,7 @@ import { TreasureBoxWin } from '../ui/player/etc-items.js';
 import { makerOutcome } from '../ui/player/maker.js';
 import { StorageWin } from '../ui/trade/storage.js';
 import { WorldMapWin } from '../ui/hud/worldmap.js';
-import { Summon } from '../companions/summons.js';
-import { Dragon } from '../companions/dragon.js';
+import { Summon, Dragon } from '../companions/summons.js';
 import { CashTradeWin } from '../ui/cash/cashtrade.js';
 import { settings } from '../app/settings.js';
 import { UI_W, UI_H } from '../render/view.js';

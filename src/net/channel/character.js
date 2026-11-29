@@ -6,8 +6,7 @@
  */
 import { PacketWriter } from '../packet.js';
 import { C, S } from '../opcodes.js';
-import { readItem } from '../proto.js';
-import { TWO_STATE_NAMES } from './shared.js';
+import { readItem, TWO_STATE_NAMES } from '../proto.js';
 
 /** Buffs that change how you move (speed, jump, stun, weaken, slow, morph, Maple Warrior, seduce, ghost, Dash, riding). */
 const MOVE_BUFFS_2 = 0x8000000000n | 0x10000000000n | 0x2000000000000n | 0x4000000000000000n | 0x1n | 0x2n | 0x8n | 0x80n | 0x20000n;

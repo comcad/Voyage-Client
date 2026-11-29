@@ -6,8 +6,7 @@
  */
 import { PacketWriter } from '../packet.js';
 import { C, S } from '../opcodes.js';
-import { readCharLook, readRingLook, readMovement } from '../proto.js';
-import { readEmblem, readPet, readBox, TWO_STATE_NAMES } from './shared.js';
+import { readCharLook, readRingLook, readMovement, readEmblem, readPet, readBox, TWO_STATE_NAMES } from '../proto.js';
 
 // parseDamage reads an extra int for these (Evan breaths, Big Bang x3, Grenade, Corkscrew x2, Poison Bomb)
 const CHARGE_SKILLS = new Set([22121000, 22151001, 2121001, 2221001, 2321001, 5201002, 5101004, 15101003, 14111006]);

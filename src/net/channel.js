@@ -26,6 +26,10 @@ function tailTime(r) {
   return r.long();
 }
 
+/**
+ * Channel server session. Decodes in-game packets into calls on `handler`
+ * (methods named after the event, all optional) and exposes typed senders.
+ */
 export class ChannelSession {
   constructor(transport, handler = {}) {
     this.conn = new Connection(transport);

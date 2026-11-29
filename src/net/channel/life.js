@@ -7,8 +7,7 @@
 import { PacketWriter } from '../packet.js';
 import { C, S } from '../opcodes.js';
 import { config } from '../../app/config.js';
-import { readCharLook, readMovement, writeMovement } from '../proto.js';
-import { readPet } from './shared.js';
+import { readCharLook, readMovement, writeMovement, readPet } from '../proto.js';
 
 /** A monster's 128-bit status flag: the last int holds bits 0-31, the one before it bits 32-63. */
 function readMobMask(r) {

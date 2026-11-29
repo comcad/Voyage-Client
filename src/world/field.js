@@ -11,7 +11,7 @@ import { Footholds } from './physics.js';
 import { CharacterLook, lookCanvases } from '../characters/character.js';
 import { itemInfo } from '../data/data.js';
 import { localTalk } from '../ui/npc/dialogs.js';
-import { loadFieldMode } from '../fields/fieldmodes.js';
+import { loadFieldMode, GuildBossField } from '../fields/fieldmodes.js';
 import { Guide } from '../companions/guide.js';
 import { pad } from '../data/assets.js';
 import { music, sfx } from '../data/audio.js';
@@ -19,7 +19,6 @@ import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { UI_W, snapPx } from '../render/view.js';
 import { refreshPublished } from '../app/config.js';
 import { DirectionScene } from './direction.js';
-import { GuildBossField } from '../fields/guildboss.js';
 import { TELEPORT_DELAY, PRELOAD_ACTIONS, HIT_FACE_TIME, KNOCKBACK, HIT_PROTECTION, isSkillVehicle, STUN } from '../game/shared.js';
 import { setExpression } from '../game/game.js';
 

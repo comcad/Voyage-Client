@@ -9,8 +9,7 @@ import { GuildRankWin } from '../ui/social/guildrank.js';
 import { familyResult } from '../ui/social/family.js';
 import { notify, notifyLogin } from '../ui/hud/notifier.js';
 import { GuildContractWin, GuildMarkWin, heracleSays } from '../ui/social/userlist.js';
-import { WishListInputWin, WeddingGiftWin } from '../ui/social/weddinggifts.js';
-import { ProposalWaitWin, InvitationWin } from '../ui/social/wedding.js';
+import { WishListInputWin, WeddingGiftWin, ProposalWaitWin, InvitationWin } from '../ui/social/wedding.js';
 import { CHAT_COLORS } from '../game/shared.js';
 
 const MARRIAGE_RESULTS = { 0x0b: 'You are now engaged.', 0x0c: 'You are now married!', 0x0d: 'Your engagement has been broken.',

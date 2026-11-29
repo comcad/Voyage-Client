@@ -6,8 +6,7 @@
  */
 import { PacketWriter } from '../packet.js';
 import { C, S } from '../opcodes.js';
-import { readMarriage, readNewYearCard, readCharLook, readItem } from '../proto.js';
-import { readEmblem } from './shared.js';
+import { readMarriage, readNewYearCard, readCharLook, readItem, readEmblem } from '../proto.js';
 
 const readGuildMember = (r) => ({ name: r.paddedString(13), job: r.int(), level: r.int(), rank: r.int(), online: r.int() === 1 });
 /** A guild's record as GUILD_OPERATION 0x1A and the alliance packets carry it; a member's last field is their alliance rank. */

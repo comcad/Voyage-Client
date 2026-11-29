@@ -11,7 +11,7 @@ import { RpsWin, RPS_TEXT } from '../ui/events/rps.js';
 import { frames } from '../data/assets.js';
 import { music } from '../data/audio.js';
 import { snapPx } from '../render/view.js';
-import { WitchTowerScore } from './guildboss.js';
+import { WitchTowerScore } from './fieldmodes.js';
 
 export class GameEvents {
   /** WITCH_TOWER_SCORE: only on a Witch Tower map (fieldType 21); the first one opens the key count. */

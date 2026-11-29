@@ -6,8 +6,7 @@
  */
 import { PacketWriter } from '../packet.js';
 import { C, S } from '../opcodes.js';
-import { readCharLook, readItem, isRechargeable } from '../proto.js';
-import { readBox } from './shared.js';
+import { readCharLook, readItem, isRechargeable, readBox } from '../proto.js';
 
 /** A game record: an unused int, wins, ties, losses, points. */
 function readGameRecord(r) { r.int(); return { wins: r.int(), ties: r.int(), losses: r.int(), points: r.int() }; }
