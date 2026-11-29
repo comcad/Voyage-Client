@@ -226,26 +226,34 @@ Voyage-Client/
 │   ├── main.js           # entry point
 │   ├── app/              # build id, client.conf settings, System Option choices, what's kept on the device
 │   ├── data/             # WZ JSON loader and image cache, music and sounds, fixed tables (EXP, jobs, actions)
-│   ├── net/              # crypto, packet framing, opcodes, login, channel
-│   ├── input/            # keyboard, controller and key bindings, key-sequence skills
-│   ├── render/           # screen size and scaling, pixel snapping, frame pacing
-│   ├── game/             # game.js: the game loop and most of the game
-│   ├── world/            # the map, footholds, movement paths, reactors, weather, kites, shop signs, scenes
-│   ├── fields/           # event maps: Snowball, Coconut, Ariant, Carnival, Witch Tower, guild boss
-│   ├── characters/       # avatar assembly, frames made off the page's thread, morphs, set effects
-│   ├── companions/       # pets, summons, the Evan's dragon, the beginner guide
-│   ├── combat/           # Skill.wz and skill levels, hit and effect art
-│   ├── quests/           # Quest.wz logic, the quest lightbulb
+│   ├── net/              # crypto, packet framing, opcodes, login; channel.js, the channel session
+│   │   └── channel/      # the session by area (field, players, life, character, social, trade, cash shop, quests,
+│   │                     #   events): each area's packets read and requests sent
+│   ├── input/            # keyboard, controller and key bindings, key-sequence skills; game-input.js: keys and clicks in the game
+│   ├── render/           # screen size and scaling, pixel snapping, frame pacing, name tags; draw.js: the camera and drawing order
+│   ├── game/             # game.js: the Game class's core (loop, a frame, constructor); handlers.js (the server's events),
+│   │                     #   session.js (channels, Cash Shop, leaving), shared.js (what Game's parts share)
+│   ├── world/            # the map (GameMap), animations, monsters and NPCs (Life), footholds, movement paths, reactors, weather,
+│   │                     #   kites, shop signs, scenes; field.js, players.js, life.js, movement.js: the game on the map
+│   ├── fields/           # event maps: Snowball, Coconut, Ariant, Carnival, Witch Tower, guild boss; events.js
+│   ├── characters/       # avatar assembly, frames made off the page's thread, morphs, set effects; looks.js, stats.js
+│   ├── companions/       # pets, summons, the Evan's dragon, the beginner guide; game-companions.js
+│   ├── combat/           # Skill.wz and skill levels, effects; attacks.js, casting.js, skill-art.js, monsters.js
+│   ├── items/            # inventory.js (your items, equipping, using), cash-items.js (cash items in the game)
+│   ├── social/           # groups.js (party, guild, family, messenger, whispers), chat.js, trade.js (trades and shops)
+│   ├── quests/           # Quest.wz logic, the quest lightbulb; game-quests.js
 │   ├── debug/            # the /fps meter
 │   └── ui/
-│       ├── kit/          # the window manager and Win base, UI.wz widgets, rich text, DOM helpers
+│       ├── kit/          # the window manager, Win (every window's base) and its helpers, UI.wz widgets, inputs, rich text
 │       ├── login/        # the login scene and flow, terms
-│       ├── hud/          # status bar, notices, balloons, quest lines, Quest Helper, world map
+│       ├── hud/          # status bar, notices, balloons, quest lines, Quest Helper, mini map, world map
 │       ├── npc/          # NPC dialogs, quest flow, books, medals
-│       ├── player/       # AP reset, options, key config, Monster Book, Maker, item windows
+│       ├── player/       # Item, Equipment, Stat, Skill and Quest windows, Key Setting, AP reset, options, Monster Book,
+│       │                 #   Maker, Etc item windows
 │       ├── social/       # buddies, party, guild, family, messenger, notes, weddings
 │       ├── trade/        # trade, shops, storage, Duey, Fredrick, Item Guard
-│       ├── cash/         # Cash Shop, MTS, cash item windows, megaphones, MapleTV
+│       ├── cash/         # MTS, cash item windows, megaphones, MapleTV; cashshop.js, the Cash Shop window
+│       │   └── cashshop/ # the Cash Shop window by subject (answers, catalog, buying, preview, drawing, input), its dialogs
 │       ├── events/       # Carnival, Dojo, Pyramid, minigames, Rock-Paper-Scissors
 │       └── mobile/       # MOBILE UI and touch controls
 ├── conf/
@@ -265,6 +273,13 @@ Voyage-Client/
 ├── .gitignore            # assets/, test/, node_modules/ are excluded
 └── README.md
 ```
+
+The three largest classes are kept by subject in several files: `Game` (src/game/game.js), `ChannelSession`
+(src/net/channel.js) and `CashShopWin` (src/ui/cash/cashshop.js). Each part file holds a class of that class's own
+methods (`GameAttacks`, `ChannelTrade`, `CsBuying`...), and the main file copies every part's methods onto the class
+right after defining it, so they are its methods as any other, `this` included. A method is found by its subject: a
+Game method about attacks is in src/combat/attacks.js, a request the session sends about trading in
+src/net/channel/trade.js.
 
 </details>
 
