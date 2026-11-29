@@ -1,4 +1,4 @@
-import { Win, allCanvases, cutText, lineTip } from '../kit/windows.js';
+import { Win, allCanvases, cutText, lineTip } from '../kit/win.js';
 import { uiText } from '../kit/wzui.js';
 import { sfx } from '../../data/audio.js';
 

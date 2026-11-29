@@ -1,7 +1,7 @@
 import { jobName } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { uiText, wrapText } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 
 /**
  * Family (UIWindow.img/Family, backgrnd 224x392). Measured from the art:

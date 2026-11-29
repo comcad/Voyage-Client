@@ -3,7 +3,7 @@ import { Anim } from '../../world/anim.js';
 import { EXP, jobName, itemIcon, itemKeyType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { WzButton, TextField, uiText, timeLeft, overlayText } from '../kit/wzui.js';
-import { helpTip } from '../kit/windows.js';
+import { helpTip } from '../kit/win.js';
 import { settings } from '../../app/settings.js';
 import { DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2 } from '../../input/keymap.js';
 import { config } from '../../app/config.js';

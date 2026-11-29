@@ -2,7 +2,7 @@ import { pad } from '../../data/assets.js';
 import { itemInfo } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { uiText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { CHAT_COLOR } from '../hud/statusbar.js';
 

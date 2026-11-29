@@ -1,5 +1,5 @@
 import { uiText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 /**

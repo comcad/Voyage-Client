@@ -1,5 +1,5 @@
 import { sfx } from '../../data/audio.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { isPartyQuest, TITLE_AREA } from '../../quests/quests.js';
 import { UI_W } from '../../render/view.js';
 

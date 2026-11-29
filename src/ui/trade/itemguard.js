@@ -1,4 +1,4 @@
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 const NEVER = 0x0217E646BB058000n;   // FILETIME 2079-01-01: no expiry

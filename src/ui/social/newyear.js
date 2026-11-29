@@ -1,5 +1,5 @@
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 
 /** A TextField whose element is a textarea (several lines). */

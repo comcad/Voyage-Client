@@ -1,4 +1,4 @@
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { drawParts } from '../../characters/character.js';
 import { uiText } from '../kit/wzui.js';

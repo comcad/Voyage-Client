@@ -1,5 +1,5 @@
 import { sfx } from '../../data/audio.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { uiText } from '../kit/wzui.js';
 import { richText, drawRich, optionAt } from '../kit/richtext.js';
 

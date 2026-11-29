@@ -1,6 +1,6 @@
 import { itemInfo } from '../../data/data.js';
 import { TextField } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 
 /**

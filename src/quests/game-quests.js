@@ -8,7 +8,7 @@ import { invType, itemName } from '../data/data.js';
 import { TITLE_AREA } from './quests.js';
 import { playQuestLines, questFlow } from '../ui/npc/quests-ui.js';
 import { sfx } from '../data/audio.js';
-import { allCanvases, lineTip } from '../ui/kit/windows.js';
+import { allCanvases, lineTip } from '../ui/kit/win.js';
 import { questNotice, dropQuestNotice, pqNotice } from '../ui/hud/notifier.js';
 import { RaiseWin } from '../ui/player/etcwins.js';
 import { UI_W } from '../render/view.js';

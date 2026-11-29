@@ -1,0 +1,149 @@
+/**
+ * The Equipment window (UIWindow.img/Equip): what you wear, and your pets' equipment.
+ */
+import { isScroll } from '../../data/data.js';
+import { sfx } from '../../data/audio.js';
+import { Win } from '../kit/win.js';
+
+// ==================================================================== Equipment
+/**
+ * Equip.img backgrnd 175x304: a 5-column grid of 33px cells, columns from x 5, rows from y 35
+ * (separators at x 4/37/70/103/136/169 and y 34/67/100/...). Slot cell = [column, row].
+ */
+const EQUIP_CELLS = {
+  [-1]: [1, 0], [-49]: [0, 1], [-2]: [1, 1], [-12]: [3, 1], [-13]: [4, 1], [-3]: [2, 2], [-4]: [3, 2],
+  [-9]: [0, 3], [-5]: [1, 3], [-17]: [2, 3], [-11]: [3, 3], [-10]: [4, 3],
+  [-8]: [0, 4], [-6]: [1, 4], [-50]: [2, 4], [-15]: [3, 4], [-16]: [4, 4], [-7]: [2, 5],
+  [-18]: [0, 6], [-19]: [1, 6], [-20]: [2, 6], [-14]: [3, 6],
+};
+/**
+ * Equip.img pet (177x181), opened beside the window by BtPetEquipShow: a 4-column grid of 33px cells from
+ * (13, 12), labelled HP POC / PET HP / MP POC / PET MP, ITEM POC / MESO MAG, ITEM IGNORE / PICK UP / POS /
+ * PET EQUIP, MOVE UP / PET RING x2. BtPet1-3 below pick whose equipment it shows. PET HP / PET MP hold the
+ * potions the lead pet drinks.
+ */
+const PET_CELL = { pouchHp: [0, 0], potionHp: [1, 0], pouchMp: [2, 0], potionMp: [3, 0], pouch: [0, 1], magnet: [1, 1],
+  ignore: [0, 2], scales: [1, 2], binocular: [2, 2], acc: [3, 2], boots: [0, 3], label: [2, 3], quote: [3, 3] };
+const PET_X = 175;
+export class EquipWin extends Win {
+  constructor(mgr) {
+    super(mgr, mgr.W.Equip.backgrnd, 420, 90);
+    const E = mgr.W.Equip;
+    this.closePinned = true; this.closeBtn.x = 175 - 17;
+    this.petOpen = false; this.petSel = 0;
+    this.petShow = this.button(E.BtPetEquipShow, 175 - 60, 283, () => this.togglePet());
+    this.petHide = this.button(E.BtPetEquipHide, 175 - 60, 283, () => this.togglePet());
+    this.petTabs = [E.BtPet1, E.BtPet2, E.BtPet3].map((n, k) => this.button(n, PET_X + 13 + 15 + k * 33, 148 + 13, () => { this.petSel = k; }));
+    this.togglePet(false);
+  }
+  frames() { return [...super.frames(), this.mgr.W.Equip.pet]; }
+  togglePet(open = !this.petOpen) {
+    this.petOpen = open;
+    this.w = open ? PET_X + 177 : 175;
+    this.petShow.visible = !open; this.petHide.visible = open;
+  }
+  /** The pet panel's cells for the chosen pet: [slot or potion kind, column, row]. */
+  petCells() {
+    const S = this.g.petSlots(this.petSel);
+    return Object.entries(PET_CELL).map(([k, [c, r]]) => [k === 'pouchHp' ? -124 : k === 'pouchMp' ? -125 : k === 'potionHp' ? 'hp' : k === 'potionMp' ? 'mp' : S[k], c, r]);
+  }
+  slotAt(lx, ly) {
+    if (this.petOpen && lx >= PET_X) {
+      const c = Math.floor((lx - PET_X - 13) / 33), r = Math.floor((ly - 12) / 33);
+      return this.petCells().find(([, cc, rr]) => cc === c && rr === r)?.[0] || 0;
+    }
+    const c = Math.floor((lx - 5) / 33), r = Math.floor((ly - 35) / 33);
+    return this.shown(Number(Object.entries(EQUIP_CELLS).find(([, p]) => p[0] === c && p[1] === r)?.[0]) || 0);
+  }
+  /** A cell shows (and drags, takes off...) the cash item worn over its slot, 100 below it, when there is one. */
+  shown(slot) {
+    const cash = slot - 100;
+    return slot && slot !== -14 && slot > -100 && this.g.inventory?.equipped?.[cash] ? cash : slot;
+  }
+  body(ctx) {
+    const eq = this.g.inventory?.equipped || {}, m = this.mgr;
+    const cells = [...Object.entries(EQUIP_CELLS).map(([s, [c, r]]) => [s, 5 + c * 33, 35 + r * 33])];
+    const pets = this.g.myPets().length;
+    this.petTabs.forEach((b, k) => { b.visible = this.petOpen; b.enabled = k < Math.max(1, pets); b.forceState = k === this.petSel ? 'pressed' : null; });
+    if (this.petOpen) {
+      const panel = m.image(m.W.Equip.pet);
+      if (panel) ctx.drawImage(panel, PET_X, 0);
+      cells.push(...this.petCells().map(([s, c, r]) => [s, PET_X + 13 + c * 33, 12 + r * 33]));
+    }
+    for (const [cell, x, y] of cells) {
+      if (cell === 'hp' || cell === 'mp') {
+        // without the lead pet wearing its pouch the cell is red, and a potion set in it is let go (with no pet here
+        // yet, as just after a map change, it is only red: the pets come back a moment later)
+        const pouch = this.g.petPouch(cell);
+        if (pouch !== false) { const id = this.g.petPotions?.[cell]; if (id) m.drawIcon(ctx, m.icon(id), x, y); continue; }   // (null: still being read)
+        ctx.fillStyle = 'rgba(255,0,0,0.25)'; ctx.fillRect(x, y, 32, 32);
+        if (pouch === false && this.g.myPets()[0]) this.g.clearPetPotion(cell);
+        continue;
+      }
+      const slot = this.shown(Number(cell)), it = eq[slot];
+      if (!it || (m.carry?.tab === 'equip' && m.carry.slot === slot)) continue;
+      m.drawIcon(ctx, m.icon(it.id), x, y, it.id);
+      m.drawLockMark(ctx, it, x, y);
+    }
+    // cells that can't be used now are tinted red, and so is a worn item whose requirements you no longer meet
+    ctx.fillStyle = 'rgba(255,0,0,0.25)';
+    for (const cell of this.unusable(eq)) { const [c, r] = EQUIP_CELLS[cell]; ctx.fillRect(5 + c * 33, 35 + r * 33, 32, 32); }
+    for (const [cell, [c, r]] of Object.entries(EQUIP_CELLS)) {
+      const it = eq[this.shown(Number(cell))];
+      if (it && this.g.canEquip?.(it.id) === false) ctx.fillRect(5 + c * 33, 35 + r * 33, 32, 32);
+    }
+  }
+  /**
+   * The shield cell under a two-handed weapon (14xxxxx) with no shield, the pants cell under an overall (the cash one
+   * over it first) with no pants, and the taming mob cells without the job's Monster Rider skill.
+   */
+  unusable(eq) {
+    const out = [], job = this.g.stats?.job || 0;
+    if (eq[-11] && Math.floor(eq[-11].id / 100000) === 14 && !eq[-10]) out.push(-10);
+    const top = eq[-105] || eq[-5], bottom = eq[-106] || eq[-6];
+    if (top && Math.floor(top.id / 10000) === 105 && !bottom) out.push(-6);
+    const group = Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
+    if (!(this.g.skills?.level(group * 10000 + 1004) > 0)) out.push(-18, -19, -20);
+    return out;
+  }
+  down(lx, ly) {
+    const slot = this.slotAt(lx, ly), it = typeof slot === 'number' && slot && this.g.inventory?.equipped?.[slot];
+    if (it) this.mgr.startCarry({ kind: 'item', tab: 'equip', slot, id: it.id }, this.mgr.icon(it.id));
+  }
+  /**
+   * Double-click: taken off into the first free equip slot (not when dead; the 1902040-1902042 mounts never), with
+   * the put-down sound.
+   */
+  dblclick(lx, ly) {
+    const slot = this.slotAt(lx, ly), it = typeof slot === 'number' && slot && this.g.inventory?.equipped?.[slot];
+    if (!it || !this.g.handsFree(false)) return;
+    if (slot === -18 && it.id >= 1902040 && it.id <= 1902042) return;
+    sfx.play('UI/DragEnd');
+    this.g.unequip(slot);
+  }
+  /** Something you wear dragged onto the field: dropped as the inventory's are (see Game.dropItem). */
+  dropOutside(c) { if (c.kind === 'item' && c.tab === 'equip' && typeof c.slot === 'number') this.g.dropItem(1, c.slot); }
+  drop(lx, ly, c) {
+    if (c.kind !== 'item') return;
+    const slot = this.slotAt(lx, ly);
+    if ((slot === 'hp' || slot === 'mp') && c.tab === 2) { this.g.setPetPotion(slot, c.id); return; }
+    if (c.tab === 2 && isScroll(c.id)) { if (typeof slot === 'number' && slot) this.g.useScroll(c.slot, slot); return; }   // a scroll onto what you wear
+    if (c.tab === 5 && Math.floor(c.id / 10000) === 550) { if (typeof slot === 'number' && slot < 0) this.g.useSandglass(c.slot, c.id, slot); return; }   // a Magical Sandglass onto what you wear
+    if (c.tab === 5 && c.id === 5060000) { if (typeof slot === 'number' && slot < 0) this.g.useItemTag(c.slot, slot); return; }   // an Item Tag onto what you wear
+    if (c.tab !== 1) return;
+    const it = this.g.inventory[1][c.slot], cat = Math.floor((it?.id || 0) / 10000);
+    if (this.petOpen && lx >= PET_X) { if (it && typeof slot === 'number' && slot) this.g.equipPetCell(c.slot, it, slot, this.petSel); return; }
+    if (cat >= 180 && cat <= 183) return;   // pet equipment goes in none of your own cells
+    // a ring dropped on one of the ring cells goes into that one
+    const col = Math.floor((lx - 5) / 33), row = Math.floor((ly - 35) / 33);
+    const cell = Number(Object.entries(EQUIP_CELLS).find(([, p]) => p[0] === col && p[1] === row)?.[0]) || 0;
+    if (it && cat === 111 && [-12, -13, -15, -16].includes(cell)) this.g.equipRing(c.slot, it, cell);
+    else this.g.useInventoryItem(1, c.slot, it);
+  }
+  tooltip(lx, ly) {
+    const slot = this.slotAt(lx, ly);
+    if (slot === 'hp' || slot === 'mp') { const id = this.g.petPotions?.[slot]; return id ? { item: { id } } : null; }
+    const it = slot && this.g.inventory?.equipped?.[slot];
+    return it ? { item: it } : null;
+  }
+}

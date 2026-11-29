@@ -2,7 +2,7 @@ import { pad, frames, nodeAt, frameAt } from '../../data/assets.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../characters/character.js';
 import { lookEquipIds } from '../../net/proto.js';
 import { EMOTES } from '../../game/game.js';
-import { allCanvases } from '../kit/windows.js';
+import { allCanvases } from '../kit/win.js';
 import { uiText } from '../kit/wzui.js';
 import { UI_W } from '../../render/view.js';
 

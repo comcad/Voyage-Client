@@ -1,6 +1,6 @@
 import { CharacterLook, drawParts, lookCanvases } from '../../characters/character.js';
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { textRef } from '../npc/dialogs.js';
 import { richText, drawRich } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';

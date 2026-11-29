@@ -4,7 +4,7 @@ import { permanent } from './itemguard.js';
 import { drawParts } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 
 /**

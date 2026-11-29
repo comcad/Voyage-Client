@@ -13,7 +13,7 @@ import { Guide } from './guide.js';
 import { pad, frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
-import { allCanvases } from '../ui/kit/windows.js';
+import { allCanvases } from '../ui/kit/win.js';
 import { Pet, pickReaction, NO_LOOT_MAP } from './pets.js';
 import { MAGIC_SUMMONS } from './summons.js';
 import { settings } from '../app/settings.js';

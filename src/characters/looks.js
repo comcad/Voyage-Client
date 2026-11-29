@@ -12,7 +12,7 @@ import { EquipEffect } from '../combat/effects.js';
 import { pad, frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
-import { allCanvases } from '../ui/kit/windows.js';
+import { allCanvases } from '../ui/kit/win.js';
 import { drawGuildTag } from '../ui/social/social.js';
 import { uiText } from '../ui/kit/wzui.js';
 import { morphTemplate, morphTemplateNow, MorphView } from './morph.js';

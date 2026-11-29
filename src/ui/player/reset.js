@@ -1,4 +1,4 @@
-import { Win, cutText, drawTabStrip } from '../kit/windows.js';
+import { Win, cutText, drawTabStrip } from '../kit/win.js';
 import { uiText } from '../kit/wzui.js';
 import { UI_W, UI_H } from '../../render/view.js';
 

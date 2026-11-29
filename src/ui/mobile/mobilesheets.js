@@ -25,7 +25,7 @@ import { richText, LIGHT_COLORS } from '../kit/richtext.js';
 import { settings, saveSettings } from '../../app/settings.js';
 import { music, sfx } from '../../data/audio.js';
 import { UI_SCALE, UI_W, UI_H, VIEW_W, VIEW_H, maxUiScale } from '../../render/view.js';
-import { FUNCTIONS } from '../kit/windows.js';
+import { FUNCTIONS } from '../player/keyconfig.js';
 import { BUTTON, STICK } from '../player/keyconfig-tabs.js';
 import { bindingLabel, PAD_BUTTONS, TOUCH_MAX_BUTTONS } from '../../input/controls.js';
 import { PANELS as PS_PANELS, FIRST_JOBS as PS_FIRST } from '../social/partysearch.js';

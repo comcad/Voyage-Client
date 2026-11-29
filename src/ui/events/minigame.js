@@ -2,7 +2,7 @@ import { sfx } from '../../data/audio.js';
 import { drawParts } from '../../characters/character.js';
 import { Anim } from '../../world/anim.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 const centred = (w, h) => [Math.round((UI_W - w) / 2), Math.round((UI_H - h) / 2)];

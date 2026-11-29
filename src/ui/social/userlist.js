@@ -1,6 +1,6 @@
 import { jobName } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { localTalk } from '../npc/dialogs.js';
 import { drawEmblem } from './social.js';
 import { CHAT_COLOR } from '../hud/statusbar.js';

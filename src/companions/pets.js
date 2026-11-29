@@ -1,7 +1,7 @@
 import { frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
 import { Footholds, PHYS, accelerate, approach, swimVelocity } from '../world/physics.js';
-import { allCanvases } from '../ui/kit/windows.js';
+import { allCanvases } from '../ui/kit/win.js';
 import { config } from '../app/config.js';
 import { snapPx } from '../render/view.js';
 

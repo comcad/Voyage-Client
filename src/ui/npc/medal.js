@@ -1,5 +1,5 @@
 import { uiText } from '../kit/wzui.js';
-import { Win, allCanvases, cutText } from '../kit/windows.js';
+import { Win, allCanvases, cutText } from '../kit/win.js';
 import { richText, drawRich } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { jobName } from '../../data/data.js';

@@ -1,6 +1,6 @@
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { pad } from '../../data/assets.js';
 import { CHAT_COLOR } from '../hud/statusbar.js';
 import { UI_W, UI_H } from '../../render/view.js';

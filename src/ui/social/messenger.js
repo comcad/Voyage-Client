@@ -1,6 +1,6 @@
 import { drawParts } from '../../characters/character.js';
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win, allCanvases, cutText } from '../kit/windows.js';
+import { Win, allCanvases, cutText } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 
 /**

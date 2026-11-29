@@ -1,5 +1,5 @@
 import { uiText, TextField } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 /**

@@ -1,4 +1,4 @@
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { drawEmblem } from './social.js';
 import { UI_W, UI_H } from '../../render/view.js';
 

@@ -1,4 +1,4 @@
-import { Win, allCanvases, cutText } from '../kit/windows.js';
+import { Win, allCanvases, cutText } from '../kit/win.js';
 import { TextField, wrapText } from '../kit/wzui.js';
 import { drawEmblem } from './social.js';
 import { UI_W, UI_H } from '../../render/view.js';

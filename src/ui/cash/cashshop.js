@@ -8,7 +8,8 @@ import { ACTION } from '../../input/keymap.js';
 import { nameTag } from '../../render/nametags.js';
 import { EMOTES, setExpression, stepExpression } from '../../game/game.js';
 import { uiText, TextField, wrapText } from '../kit/wzui.js';
-import { Win, allCanvases, prepaidOnly } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
+import { prepaidOnly } from '../kit/windows.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { config } from '../../app/config.js';
 

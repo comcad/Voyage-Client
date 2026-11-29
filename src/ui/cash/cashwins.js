@@ -1,5 +1,5 @@
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 const centred = (bg) => [Math.round((UI_W - (bg?._w || 0)) / 2), Math.round((UI_H - (bg?._h || 0)) / 2)];

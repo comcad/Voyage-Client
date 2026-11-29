@@ -1,6 +1,6 @@
 import { invType } from '../../data/data.js';
 import { uiText, TextField } from '../kit/wzui.js';
-import { Win, drawTabStrip } from '../kit/windows.js';
+import { Win, drawTabStrip } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 const off = (n) => ({ x: Math.round((UI_W - 800) / 2) + n.x, y: Math.round((UI_H - 600) / 2) + n.y });

@@ -8,7 +8,7 @@ import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { Weather, drawFloatNotice } from '../world/weather.js';
 import { AvatarBanner } from '../ui/cash/avatarmega.js';
 import { MapleTVScreen } from '../ui/cash/mapletv.js';
-import { drawTip } from '../ui/kit/windows.js';
+import { drawTip } from '../ui/kit/win.js';
 import { drawPartyHp } from '../ui/social/social.js';
 import { ShopBoards } from '../world/shopboards.js';
 import { Kites } from '../world/kites.js';

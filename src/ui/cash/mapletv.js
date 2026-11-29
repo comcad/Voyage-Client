@@ -3,7 +3,7 @@ import { frames, frameAt } from '../../data/assets.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../characters/character.js';
 import { lookEquipIds } from '../../net/proto.js';
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 /**

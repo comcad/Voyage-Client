@@ -2,7 +2,7 @@ import { itemName, itemInfo } from '../../data/data.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { uiText, wrapText } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { config } from '../../app/config.js';
 import { nameTag } from '../../render/nametags.js';

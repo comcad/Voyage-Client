@@ -1,4 +1,4 @@
-import { Win, allCanvases, cutText } from '../kit/windows.js';
+import { Win, allCanvases, cutText } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { invType } from '../../data/data.js';
 import { UI_W, UI_H } from '../../render/view.js';

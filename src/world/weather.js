@@ -1,6 +1,6 @@
 import { music, sfx } from '../data/audio.js';
 import { pad, nodeAt, frameAt } from '../data/assets.js';
-import { allCanvases } from '../ui/kit/windows.js';
+import { allCanvases } from '../ui/kit/win.js';
 import { uiText } from '../ui/kit/wzui.js';
 import { VIEW_W, VIEW_H, UI_W } from '../render/view.js';
 

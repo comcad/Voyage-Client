@@ -3,7 +3,7 @@ import { invType, itemInfo } from '../../data/data.js';
 import { drawParts, CharacterLook } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win, allCanvases, drawTabStrip } from '../kit/windows.js';
+import { Win, allCanvases, drawTabStrip } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { richText, drawRich, optionAt, LIGHT_COLORS, QUEST_STATES } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';

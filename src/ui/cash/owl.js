@@ -1,7 +1,7 @@
 import { sfx } from '../../data/audio.js';
 import { itemInfo } from '../../data/data.js';
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 const PANEL_X = 243, HOVER = '#bbc9d9', PICKED = '#5b7b9e';

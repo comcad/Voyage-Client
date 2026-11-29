@@ -5,7 +5,7 @@
  * instead. It starts in the middle of the screen, is dragged from anywhere on it and stays where it was put (x from 20
  * less its width to 20 short of the screen's right edge, y likewise).
  */
-import { Win, lineTip } from '../kit/windows.js';
+import { Win, lineTip } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { UI_W, UI_H } from '../../render/view.js';
 

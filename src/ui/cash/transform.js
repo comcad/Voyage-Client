@@ -1,5 +1,5 @@
 import { TextField } from '../kit/wzui.js';
-import { Win } from '../kit/windows.js';
+import { Win } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 
 /**

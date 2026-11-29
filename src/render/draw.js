@@ -6,7 +6,7 @@
  */
 import { drawParts, composeMounted, mountPose, makeSprite, holdFrame } from '../characters/character.js';
 import { saveControls } from '../input/controls.js';
-import { drawTip } from '../ui/kit/windows.js';
+import { drawTip } from '../ui/kit/win.js';
 import { settings, saveSettings } from '../app/settings.js';
 import { VIEW_W, VIEW_H, UI_W, UI_H, UI_SCALE, applyResolution, snapPx, setPixelScale } from './view.js';
 import { SHADOW_PARTNERS, wrap } from '../game/shared.js';

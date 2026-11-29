@@ -3,7 +3,7 @@ import { pad, frames } from '../../data/assets.js';
 import { drawParts } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { npcTalk } from '../npc/dialogs.js';
 import { UI_W } from '../../render/view.js';
 import { config } from '../../app/config.js';

@@ -1,5 +1,5 @@
 import { music, sfx } from '../../data/audio.js';
-import { Win, allCanvases } from '../kit/windows.js';
+import { Win, allCanvases } from '../kit/win.js';
 import { settings, saveSettings, MOB_INFO, FPS_CHOICES } from '../../app/settings.js';
 import { RESOLUTIONS, VIEW_W, VIEW_H, UI_W, UI_H, UI_SCALE, maxUiScale, resolutionName, resolutionIndex } from '../../render/view.js';
 
