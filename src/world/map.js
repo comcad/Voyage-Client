@@ -299,68 +299,12 @@ export class GameMap {
 
   /**
    * Backgrounds, from the camera as it is (not a whole pixel), each at its own rate, placed on the canvas's own pixel
-   * grid so they glide as the view does. Layers that share a scale other than 1 are drawn together into a canvas of
-   * their own at about the canvas's density, which is then scaled onto the view as one picture: scaled one by one,
-   * pieces meant to meet inside a scaled image (Ellinia's light beams) would meet on fractional pixels and leave a 1px
-   * line where they overlap or part.
+   * grid so they glide as the view does.
    */
   drawBacks(ctx, cam, front) {
-    const list = this.backs.filter((b) => !!b.front === front);
-    if (!front) this.bufStats = { n: 0, px: 0 };   // for the /fps meter
     GRID = PIXEL_SCALE;
-    for (let i = 0; i < list.length;) {
-      const m = this.backScale(cam, list[i]);
-      let j = i + 1;
-      while (j < list.length && this.backScale(cam, list[j]) === m) j++;
-      const box = j - i > 1 && m !== 1 ? this.runBox(cam, list.slice(i, j), m) : null;
-      if (box) this.drawBackRun(ctx, cam, list.slice(i, j), m, box);
-      else for (let n = i; n < j; n++) this.drawBack(ctx, cam, list[n], m);
-      i = j;
-    }
+    for (const b of this.backs) if (!!b.front === front) this.drawBack(ctx, cam, b);
     GRID = 1;
-  }
-  /**
-   * Whether a run of scaled layers needs to be drawn as one picture, and over what part of the view: only when its
-   * pieces slide over each other (different scroll rates: Ellinia's light beams), the box round what of them shows.
-   * Otherwise (null) they go straight onto the canvas: pieces that keep their places meet on the same canvas pixels.
-   */
-  runBox(cam, run, m) {
-    // how it moves: by time or with the view, on each axis (tiling doesn't change that)
-    const rate = (q) => `${HSCROLL.has(q.type) ? 't' : 'v'}${q.rx}/${VSCROLL.has(q.type) ? 't' : 'v'}${q.ry}`;
-    if (!run.some((b) => rate(b) !== rate(run[0]))) return null;
-    const rects = [];
-    for (const b of run) {
-      const p = this.backPlace(cam, b, m, false);
-      if (p) for (const fy of p.ys) for (const fx of p.xs) { const x = p.sx + fx, y = p.sy + fy; rects.push({ x, y, r: x + p.w, b: y + p.h }); }
-    }
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const q of rects) {
-      if (q.r <= 0 || q.b <= 0 || q.x >= cam.w || q.y >= cam.h) continue;
-      x0 = Math.min(x0, Math.max(0, q.x)); y0 = Math.min(y0, Math.max(0, q.y)); x1 = Math.max(x1, Math.min(cam.w, q.r)); y1 = Math.max(y1, Math.min(cam.h, q.b));
-    }
-    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 0, h: 0 };
-  }
-  drawBackRun(ctx, cam, run, m, box) {
-    // D buffer pixels per unit, the canvas's own density (cheap: the buffer is 1/m^2 of the box on the canvas); the
-    // stretch by m to the screen is smoothed, so the picture doesn't crawl as it moves. Only the box is drawn.
-    const D = PIXEL_SCALE;
-    const ux0 = Math.floor((box.x / m) * D) / D, uy0 = Math.floor((box.y / m) * D) / D;
-    const bw = Math.ceil(((box.x + box.w) / m) * D) - ux0 * D, bh = Math.ceil(((box.y + box.h) / m) * D) - uy0 * D;
-    if (bw <= 0 || bh <= 0) return;
-    if (this.bufStats) { this.bufStats.n++; this.bufStats.px += bw * bh; }
-    const c = (this.backCanvas ??= document.createElement('canvas'));
-    // it only ever grows (each run uses its top-left part), so runs of other sizes don't reallocate it every frame
-    if (c.width < bw || c.height < bh) { c.width = Math.max(c.width, bw); c.height = Math.max(c.height, bh); }
-    const o = c.getContext('2d');
-    o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, bw, bh);
-    o.setTransform(D, 0, 0, D, -ux0 * D, -uy0 * D); o.imageSmoothingEnabled = false;
-    GRID = D;
-    for (const b of run) this.drawBack(o, cam, b, m, true);
-    GRID = PIXEL_SCALE;
-    ctx.save();
-    ctx.imageSmoothingEnabled = Math.abs(m * PIXEL_SCALE - D) > 1e-3;
-    ctx.drawImage(c, 0, 0, bw, bh, ux0 * m, uy0 * m, (bw / D) * m, (bh / D) * m);
-    ctx.restore();
   }
 
   /**
@@ -375,9 +319,8 @@ export class GameMap {
     const still = (tiled, r) => (tiled ? 1 : Math.max(0, Math.min(1, 1 + r / 100)));
     return 1 + (k - 1) * Math.min(still(HTILE.has(b.type), b.rx), still(VTILE.has(b.type), b.ry));
   }
-  /** unit: drawn at 1x into a canvas the view is 1/m of (see drawBacks). */
-  drawBack(ctx, cam, b, m = this.backScale(cam, b), unit = false) {
-    const p = this.backPlace(cam, b, m, unit);
+  drawBack(ctx, cam, b) {
+    const p = this.backPlace(cam, b, this.backScale(cam, b));
     if (!p) return;
     ctx.save();
     ctx.globalAlpha = ((b.alpha ?? b.a ?? 255) / 255) * b.anim.alpha;
@@ -433,27 +376,26 @@ export class GameMap {
     }
   }
   /**
-   * Where back b's copies go this frame (view coordinates, or the unit ones of a run's buffer), and their size.
+   * Where back b's copies go this frame (view coordinates), and their size, scaled m times.
    * Each axis comes in two parts, for whoever uses them to add: how far the back has slid (sx, sy: with the view, or
    * with time for one that drifts), the same for every back of one rate, and each copy's own place in it (xs, ys),
    * which stays as it is while the view keeps its size.
    */
-  backPlace(cam, b, m, unit) {
+  backPlace(cam, b, m) {
     const node = b.anim.node;
     const img = this.assets.image(node);
     if (!img) return null;
     const o = node.origin || [0, 0];
-    let W = cam.w, H = cam.h;
-    let sx = HSCROLL.has(b.type) ? this.scroll * b.rx * 5 - cam.x : (cam.x + W / 2) * (100 + b.rx) / 100 - cam.x;
-    let sy = VSCROLL.has(b.type) ? this.scroll * b.ry * 5 - cam.y : (cam.y + H / 2) * (100 + b.ry) / 100 - cam.y;
-    let x = m * b.x, y = m * b.y, z = m;
-    if (unit) { sx /= m; sy /= m; x = b.x; y = b.y; W /= m; H /= m; z = 1; }
-    const w = img.width * z, h = img.height * z;
-    x -= o[0] * z; y -= o[1] * z;
-    if (b.f) x -= (img.width - 2 * o[0]) * z;
+    const W = cam.w, H = cam.h;
+    const sx = HSCROLL.has(b.type) ? this.scroll * b.rx * 5 - cam.x : (cam.x + W / 2) * (100 + b.rx) / 100 - cam.x;
+    const sy = VSCROLL.has(b.type) ? this.scroll * b.ry * 5 - cam.y : (cam.y + H / 2) * (100 + b.ry) / 100 - cam.y;
+    let x = m * b.x, y = m * b.y;
+    const w = img.width * m, h = img.height * m;
+    x -= o[0] * m; y -= o[1] * m;
+    if (b.f) x -= (img.width - 2 * o[0]) * m;
     const ax = sx + x, ay = sy + y;   // where the back's own copy is now
 
-    const cx = (b.cx || img.width) * z, cy = (b.cy || img.height) * z;
+    const cx = (b.cx || img.width) * m, cy = (b.cy || img.height) * m;
     let xs = [x], ys = [y], mirror = null;
     const gx = snap(sx), gy = snap(sy);
     if (HTILE.has(b.type) && cx > 0) xs = tiledAt(ax, gx, x, cx, W);
@@ -467,7 +409,7 @@ export class GameMap {
     if (end && w > 0 && !HSCROLL.has(b.type)) {
       const cut = cutEdges(img), cutL = b.f ? cut.r : cut.l, cutR = b.f ? cut.l : cut.r;
       // where the piece would be with the view as far left / right as it goes (it slides rx% of the view's way)
-      const bd = this.bounds, wide = bd.right - bd.left >= cam.w, slide = (b.rx / 100) / (unit ? m : 1);
+      const bd = this.bounds, wide = bd.right - bd.left >= cam.w, slide = b.rx / 100;
       const atLeft = ax + ((wide ? bd.left : cam.x) - cam.x) * slide, atRight = ax + ((wide ? bd.right - cam.w : cam.x) - cam.x) * slide;
       mirror = [false];
       if (end.left && cutL && ax > 0 && ax < W && atLeft > 0 && atLeft < W) for (let k = 1; (ax - (k - 1) * w > 0 || gx + snap(x - (k - 1) * w) > 0) && k < 9; k++) { xs.push(x - k * w); mirror.push(k % 2 === 1); }

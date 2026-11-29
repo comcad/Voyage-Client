@@ -210,7 +210,7 @@ export class PerfMeter {
   draw(ctx, game) {
     const last = this.frames[this.frames.length - 1]?.t ?? 0;
     if (!this.cached || last - this.cachedAt >= 250 || last < this.cachedAt) { this.cached = this.stats(); this.cachedAt = last; }
-    const s = this.cached, c = game.canvas, buf = game.map?.bufStats;
+    const s = this.cached, c = game.canvas;
     let lately = 0;
     for (let i = this.hitches.length - 1; i >= 0 && last - this.hitches[i].t <= HITCH_SPAN; i--) lately++;
     const h0 = lately ? this.hitches[this.hitches.length - 1] : null;
@@ -226,7 +226,7 @@ export class PerfMeter {
       [`update ${s.upd.toFixed(1)} ms (max ${s.updMax.toFixed(1)})  draw ${s.ren.toFixed(1)} ms (max ${s.renMax.toFixed(1)})`, '#fff'],
       [`draw: ${topParts(s.drew, 3, 0.3)}`, '#ccc'],
       [`canvas ${c.width}x${c.height} (${PIXEL_SCALE}x)  view ${game.cam.w}x${game.cam.h}`, '#ccc'],
-      [`window ${c.clientWidth}x${c.clientHeight} @${window.devicePixelRatio || 1}x  bg buffers ${buf?.n || 0}${buf?.n ? ` (${(buf.px / 1e6).toFixed(1)} Mpx)` : ''}`, '#ccc'],
+      [`window ${c.clientWidth}x${c.clientHeight} @${window.devicePixelRatio || 1}x`, '#ccc'],
     ];
     const gh = 40, h = PAD * 2 + lines.length * 13 + gh + 4, x = VIEW_W - W - 8, y = 84;
     ctx.save();
