@@ -381,8 +381,52 @@ export class GameMap {
     if (!p) return;
     ctx.save();
     ctx.globalAlpha = ((b.alpha ?? b.a ?? 255) / 255) * b.anim.alpha;
-    for (const dy of p.ys) for (const dx of p.xs) drawImg(ctx, p.img, dx, dy, b.f, p.w, p.h);
+    // scaled, a piece beside others of another height goes in the bands they share (see backRows): each band of one
+    // is stretched exactly as the same band of its neighbour, so the picture meets across the join row for row
+    const bands = p.w !== p.img.width && b.rowCuts ? b.rowCuts : null;
+    for (const dy of p.ys) for (const [i, dx] of p.xs.entries()) {
+      const flip = !!b.f !== !!p.mirror?.[i];
+      if (!bands) drawImg(ctx, p.img, dx, dy, flip, p.w, p.h);
+      else for (let k = 0; k + 1 < bands.length; k++) drawBand(ctx, p.img, dx, dy, flip, p.w, p.h / p.img.height, bands[k], bands[k + 1]);
+    }
     ctx.restore();
+  }
+  /**
+   * Backs that don't tile across, as rows: pieces that move alike laid side by side (or one piece).
+   * - A piece beside others learns where their tops and bottoms cut across it (rowCuts, in its own rows): scaled, it is
+   *   drawn band by band between them, as its neighbours are, so the bands they share are stretched alike. Stretched
+   *   each as a whole, two pieces of different heights put the same row of the picture up to a pixel apart.
+   * - In a row at least as wide as the 800px view it was made for (a backdrop, not a tree or a house), each piece
+   *   learns whether it is the row's left or right end (rowEnd).
+   */
+  backRows() {
+    this.rowsMade = true;
+    const flat = this.backs.filter((b) => !HTILE.has(b.type));
+    const boxes = new Map(flat.map((b) => {
+      const n = b.anim.node, o = n.origin || [0, 0], w = n._w || 0, h = n._h || 0, l = b.x - (b.f ? w - o[0] : o[0]), t = b.y - o[1];
+      return [b, { l, r: l + w, t, b: t + h }];
+    }));
+    const alike = (a, c) => !!a.front === !!c.front && a.type === c.type && a.rx === c.rx && a.ry === c.ry;
+    const seen = new Set();
+    for (const b of flat) {
+      if (seen.has(b)) continue;
+      const row = [b]; seen.add(b);
+      for (let i = 0; i < row.length; i++) for (const c of flat) {
+        if (seen.has(c) || !alike(b, c)) continue;
+        const p = boxes.get(row[i]), q = boxes.get(c);
+        if (q.l <= p.r + 2 && p.l <= q.r + 2 && q.t < p.b && p.t < q.b) { row.push(c); seen.add(c); }
+      }
+      if (row.length > 1) {
+        const ys = [...new Set(row.flatMap((x) => [boxes.get(x).t, boxes.get(x).b]))].sort((a, c) => a - c);
+        for (const x of row) {
+          const q = boxes.get(x), cuts = [0, ...ys.filter((y) => y > q.t && y < q.b).map((y) => y - q.t), q.b - q.t];
+          if (cuts.length > 2) x.rowCuts = cuts;
+        }
+      }
+      const l = Math.min(...row.map((x) => boxes.get(x).l)), r = Math.max(...row.map((x) => boxes.get(x).r));
+      if (r - l < BASE_W) continue;
+      for (const x of row) { const q = boxes.get(x); x.rowEnd = { left: q.l <= l + 2, right: q.r >= r - 2 }; }
+    }
   }
   /** Where back b's copies go this frame (view coordinates, or the unit ones of a run's buffer), and their size. */
   backPlace(cam, b, m, unit) {
@@ -403,10 +447,21 @@ export class GameMap {
     if (b.f) x -= (img.width - 2 * o[0]) * z;
 
     const cx = (b.cx || img.width) * z, cy = (b.cy || img.height) * z;
-    let xs = [x], ys = [y];
+    let xs = [x], ys = [y], mirror = null;
     if (HTILE.has(b.type) && cx > 0) { xs = []; for (let s = ((x % cx) + cx) % cx - cx; s < W; s += cx) xs.push(s); }
     if (VTILE.has(b.type) && cy > 0) { ys = []; for (let s = ((y % cy) + cy) % cy - cy; s < H; s += cy) ys.push(s); }
-    return { img, xs, ys, w, h };
+    // A view bigger than the 800x600 the backs were laid out for sees past where a backdrop row was made to reach (the
+    // hills at Henesys's west end stop inside the view): where the row's end piece is cut at its border and that
+    // border shows, the piece carries on mirrored, and again, to the view's edge. At 800x600 nothing is added.
+    if (!this.rowsMade) this.backRows();
+    const end = b.rowEnd;
+    if (end && w > 0 && (cam.w > BASE_W || cam.h > BASE_H)) {
+      const cut = cutEdges(img), cutL = b.f ? cut.r : cut.l, cutR = b.f ? cut.l : cut.r;
+      mirror = [false];
+      if (end.left && cutL && x > 0 && x < W) for (let s = x - w, k = 1; s + w > 0 && k < 9; s -= w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
+      if (end.right && cutR && x + w < W && x + w > 0) for (let s = x + w, k = 1; s < W && k < 9; s += w, k++) { xs.push(s); mirror.push(k % 2 === 1); }
+    }
+    return { img, xs, ys, w, h, mirror };
   }
 
   /**
@@ -545,6 +600,45 @@ function drawImg(ctx, img, x, y, flip, w = img.width, h = img.height) {
   ctx.scale(-1, 1);
   if (sized) ctx.drawImage(img, 0, 0, w, h); else ctx.drawImage(img, 0, 0);
   ctx.restore();
+}
+
+/**
+ * Rows s0..s1 of an image that is drawn w wide and stretched z times down from y: the band's edges are rounded, like
+ * the whole image's, so bands that meet stay touching and the same band of a neighbour gets the same rows.
+ */
+function drawBand(ctx, img, x, y, flip, w, z, s0, s1) {
+  const x0 = snap(x), x1 = snap(x + w), y0 = snap(y + s0 * z), y1 = snap(y + s1 * z);
+  if (!flip) { ctx.drawImage(img, 0, s0, img.width, s1 - s0, x0, y0, x1 - x0, y1 - y0); return; }
+  ctx.save();
+  ctx.translate(x1, y0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(img, 0, s0, img.width, s1 - s0, 0, 0, x1 - x0, y1 - y0);
+  ctx.restore();
+}
+
+/**
+ * Whether an image is cut at its left / right border (a strip that carries on past it) rather than ending inside it
+ * (art that fades out or has clear space round it): its edge column is solid for a good part of its height.
+ */
+const CUT_EDGES = new WeakMap();
+function cutEdges(img) {
+  let e = CUT_EDGES.get(img);
+  if (e) return e;
+  e = { l: false, r: false };
+  try {
+    const h = img.height, c = document.createElement('canvas');
+    c.width = 2; c.height = h;
+    const o = c.getContext('2d', { willReadFrequently: true });
+    o.drawImage(img, 0, 0, 1, h, 0, 0, 1, h);
+    o.drawImage(img, img.width - 1, 0, 1, h, 1, 0, 1, h);
+    const d = o.getImageData(0, 0, 2, h).data;
+    let l = 0, r = 0;
+    for (let y = 0; y < h; y++) { if (d[y * 8 + 3] > 128) l++; if (d[y * 8 + 7] > 128) r++; }
+    const need = Math.max(8, h * 0.1);
+    e = { l: l >= need, r: r >= need };
+  } catch { /* a picture that can't be read is left as it is */ }
+  CUT_EDGES.set(img, e);
+  return e;
 }
 
 function findMapName(strMap, id) {
