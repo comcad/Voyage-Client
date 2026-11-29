@@ -186,3 +186,6 @@ export function scrollFits(scrollId, equipId) {
   if (g === 20492) return [11, 12, 13].includes(Math.floor(equipId / 10000) % 100);
   return Math.floor((scrollId % 10000) / 100) === Math.floor(equipId / 10000) % 100;
 }
+
+/** A number as the game writes amounts: with thousands separators (1,234,567). */
+export const fmt = (n) => Number(n || 0).toLocaleString('en-US');

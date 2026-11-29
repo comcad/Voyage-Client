@@ -311,3 +311,6 @@ export function readBox(r) {
   return box;
 }
 export const TWO_STATE_NAMES = ['energyCharged', 'dashSpeed', 'dashJump', 'ride', 'partyBooster', 'guidedBullet', 'undead'];
+
+/** A server time (FILETIME: 100ns ticks since 1601) as milliseconds since 1970. */
+export const ftMs = (ft) => Number(BigInt(ft) / 10000n) - 11644473600000;

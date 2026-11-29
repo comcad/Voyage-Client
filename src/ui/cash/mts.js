@@ -1,4 +1,4 @@
-import { itemName, itemInfo } from '../../data/data.js';
+import { itemName, itemInfo, fmt } from '../../data/data.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { uiText, wrapText, ComboBox, editBox, placeBox } from '../kit/wzui.js';
@@ -6,6 +6,8 @@ import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { config } from '../../app/config.js';
 import { nameTag } from '../../render/nametags.js';
+import { ftMs } from '../../net/proto.js';
+import { maskId } from './cashshop/shared.js';
 
 /**
  * The MTS (UI/ITC.img), a full 800x600 screen. Its parts, by their top-left corner:
@@ -30,9 +32,6 @@ const INV = { x: 19, y: 477, cols: 6, rows: 3, bar: [228, 477, 102] };
 const PRICE_MIN = 110, PRICE_MAX = 9999999;
 /** Items with this end date or later never expire (2079-01-01). */
 const PERMANENT = 150842304000000000n;
-const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-const ftMs = (ft) => Number(BigInt(ft) / 10000n) - 11644473600000;
-const maskId = (s) => (s || '').slice(0, 2) + (s.length > 2 ? '*' : '') + (s.length > 3 ? `*${s.slice(4)}` : '');
 const CATEGORIES = ['ALL', 'EQP', 'USE', 'SET UP', 'ETC'];
 const STATUS = { [HISTORY]: ['Sold', 'Purchased', 'Bid Lost', 'Cancelled'], [MY_AUCTION]: [null, 'Exhibit', 'Bid'] };
 

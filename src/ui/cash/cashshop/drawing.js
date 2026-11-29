@@ -6,7 +6,8 @@
  */
 import { uiText, wrapText } from '../../kit/wzui.js';
 import { UI_W, UI_H } from '../../../render/view.js';
-import { MAIN, WISH, SEARCH, TAB_IMG, TABS_X, TABS_Y, SUB_X, SUB_Y, LIST_X, LIST_Y, PER_PAGE, PAGE_Y, BEST_X, BEST_Y, BEST_ROW, LOCKER, ITEMS, SLOT, BACKDROP_X, BACKDROP_Y, isPetAcc, INV_SHORT, isMesoSN, fmt, priceText, clipText } from './shared.js';
+import { MAIN, WISH, SEARCH, TAB_IMG, TABS_X, TABS_Y, SUB_X, SUB_Y, LIST_X, LIST_Y, PER_PAGE, PAGE_Y, BEST_X, BEST_Y, BEST_ROW, LOCKER, ITEMS, SLOT, BACKDROP_X, BACKDROP_Y, isPetAcc, INV_SHORT, isMesoSN, priceText, clipText } from './shared.js';
+import { fmt } from '../../../data/data.js';
 
 /** The sub-category links' text: black (hover white) on the light bars, white (hover black) on the dark ones. */
 const DARK_BAR = new Set([5, 6, 7, 9]);

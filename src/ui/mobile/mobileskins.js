@@ -25,7 +25,7 @@
  * rest carry on.
  */
 import { settings } from '../../app/settings.js';
-import { invType, itemDesc } from '../../data/data.js';
+import { invType, itemDesc, fmt } from '../../data/data.js';
 import { drawParts } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { NpcDialog, UtilBox, ShopWin, textRef, potionPrice } from '../npc/dialogs.js';
@@ -38,6 +38,7 @@ import { WorldMapWin, MAP_BOX } from '../hud/worldmap.js';
 import { CharInfoWin } from '../social/social.js';
 import { jobName } from '../../data/data.js';
 import { richText, LIGHT_COLORS } from '../kit/richtext.js';
+import { classed as el } from '../kit/dom.js';
 
 /** The message boxes shown as cards (all of them, their name and group lists too). */
 const BOX_KINDS = new Set(['ok', 'okcancel', 'okcancelLeft', 'quantity', 'text', 'whisper', 'buddy', 'group']);
@@ -245,8 +246,6 @@ const CSS = `
 .mhud .mh-pi-body .mh-cta { flex: none; height: 26px; padding: 0 12px; }
 `;
 
-const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 /** An item's text without the client's colour codes, on one line. */
 const plain = (s) => String(s || '').replace(/\\n/g, ' ').replace(/#[a-zA-Z]/g, '').replace(/#/g, '').replace(/\s+/g, ' ').trim();
 /** A box's own keys stay with it: Enter / Escape answer, nothing reaches the game. */

@@ -30,3 +30,6 @@ export function toast(text, ms = 2500) {
   document.body.append(t);
   setTimeout(() => t.remove(), ms);
 }
+
+/** An element with a class and text (the mobile UI builds its sheets from these). */
+export const classed = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };

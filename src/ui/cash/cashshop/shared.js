@@ -1,6 +1,7 @@
 /**
  * What several parts of the Cash Shop window, and its dialogs, use: its layout, tables and small helpers.
  */
+import { fmt } from '../../../data/data.js';
 
 
 /**
@@ -67,7 +68,6 @@ export const ERRORS = {
 export const isPetAcc = (id) => Math.floor(id / 10000) === 180 && id !== 1802100;
 export const INV_SHORT = ['', 'Eqp', 'Use', 'Setup', 'Etc'];
 export const isMesoSN = (sn) => Math.floor(sn / 10000000) === 8;
-export const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 export const priceText = (c) => (isMesoSN(c.SN) ? `${fmt(c.Price)}meso` : `${fmt(c.Price)} NX`) + (c.Count > 1 ? `(${c.Count})` : '');
 /** Clip text to a width, ending it with "..". */
 export function clipText(ctx, text, width, size = 12) {
@@ -77,3 +77,5 @@ export function clipText(ctx, text, width, size = 12) {
   ctx.restore();
   return t;
 }
+/** The Nexon ID as shown: 2 letters, then a star, then a star and the rest from the 5th letter ("admin" -> "ad**n"). */
+export const maskId = (s) => (s || '').slice(0, 2) + (s.length > 2 ? '*' : '') + (s.length > 3 ? `*${s.slice(4)}` : '');

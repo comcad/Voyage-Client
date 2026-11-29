@@ -1,11 +1,8 @@
 import { sfx } from '../../data/audio.js';
 import { Anim } from '../../world/anim.js';
 import { itemInfo, scrollFits } from '../../data/data.js';
-import { Win } from '../kit/win.js';
-import { UI_W, UI_H } from '../../render/view.js';
+import { Win, centredBg } from '../kit/win.js';
 import { CHAT_COLOR } from '../hud/statusbar.js';
-
-const centred = (bg) => [Math.round((UI_W - (bg?._w || 0)) / 2), Math.round((UI_H - (bg?._h || 0)) / 2)];
 
 /** Window effects: an animation at (x, y) in the window, played once or looped for `ms`. */
 class Effects {
@@ -36,7 +33,7 @@ const TOWNS = [[15, 113], [128, 113], [15, 134], [128, 134], [128, 155], [15, 17
 export class RemoteGachaponWin extends Win {
   constructor(mgr, itemId) {
     const R = mgr.W.RemoteGachapon;
-    super(mgr, R.backgrnd, ...centred(R.backgrnd));
+    super(mgr, R.backgrnd, ...centredBg(R.backgrnd));
     this.closeBtn.visible = false;
     this.button(mgr.B.BtClose, 227, 8, () => mgr.close(this));
     TOWNS.forEach(([x, y], i) => this.button(R[`Bt${i}`], x, y, () => { this.g.net?.useRemote(itemId, i); mgr.close(this); }));
@@ -51,7 +48,7 @@ export class RemoteGachaponWin extends Win {
 export class KarmaWin extends Win {
   constructor(mgr, slot, itemId) {
     const bg = mgr.W.KarmaScissors.backgrnd;
-    super(mgr, bg, ...centred(bg));
+    super(mgr, bg, ...centredBg(bg));
     this.closeBtn.visible = false; this.slot = slot; this.itemId = itemId; this.pick = null;
     this.button(mgr.B.BtOK2, 72, 153, () => this.ok());
     this.button(mgr.B.BtClose, 158, 8, () => mgr.close(this));
@@ -88,7 +85,7 @@ export class KarmaWin extends Win {
 export class HammerWin extends Win {
   constructor(mgr, slot, itemId) {
     const V = mgr.W.ViciousHammer;
-    super(mgr, V.backgrnd, ...centred(V.backgrnd));
+    super(mgr, V.backgrnd, ...centredBg(V.backgrnd));
     this.V = V; this.closeBtn.visible = false; this.slot = slot; this.itemId = itemId;
     this.pick = null; this.state = 0; this.sent = false; this.result = null; this.fx = new Effects();
     this.start = this.button(V.BtStart, 42, 179, () => this.go()); this.start.enabled = false;
@@ -169,7 +166,7 @@ export class HammerWin extends Win {
 export class VegaWin extends Win {
   constructor(mgr, slot, itemId, list) {
     const V = mgr.W.VegaSpell, type = itemId % 10 ? 1 : 0, bg = type ? V.backgrnd60 : V.backgrnd10;
-    super(mgr, bg, ...centred(bg));
+    super(mgr, bg, ...centredBg(bg));
     this.V = V; this.type = type; this.closeBtn.visible = false; this.slot = slot; this.itemId = itemId; this.list = list || [];
     this.equip = null; this.scroll = null; this.state = 0; this.first = null; this.second = null; this.fx = new Effects();
     this.start = this.button(V.BtStart, 67, 209, () => this.go()); this.start.enabled = false;
@@ -251,7 +248,7 @@ export class VegaWin extends Win {
 export class VegaResultWin extends Win {
   constructor(mgr, ok, itemId, done) {
     const V = mgr.W.VegaSpell, bg = ok ? V.SuccessWnd : V.FailWnd;
-    super(mgr, bg, ...centred(bg));
+    super(mgr, bg, ...centredBg(bg));
     this.V = V; this.modal = true; this.closeBtn.visible = false; this.itemId = itemId; this.done = done; this.fx = new Effects();
     this.button(V.BtOK, 55, 135, () => mgr.close(this));
     preloadAll(mgr, [ok ? V.EffectSuccess : V.EffectFail]).then(() => this.fx.add(ok ? V.EffectSuccess : V.EffectFail, ok ? 79 : 6, ok ? 71 : 45));

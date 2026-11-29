@@ -14,11 +14,9 @@ import { EMOTES, setExpression, stepExpression } from '../../../game/game.js';
 import { uiText } from '../../kit/wzui.js';
 import { allCanvases } from '../../kit/win.js';
 import { UI_W } from '../../../render/view.js';
-import { PV_MAP, isPetAcc } from './shared.js';
+import { PV_MAP, isPetAcc, maskId } from './shared.js';
 
 const PREVIEW = { x: 24, y: 40, w: 212, h: 165 };
-/** The Nexon ID as shown: 2 letters, then a star, then a star and the rest from the 5th letter ("admin" -> "ad**n"). */
-const maskId = (s) => (s || '').slice(0, 2) + (s.length > 2 ? '*' : '') + (s.length > 3 ? `*${s.slice(4)}` : '');
 
 export class CsPreview {
 

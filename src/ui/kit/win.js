@@ -105,7 +105,7 @@ export function cutText(ctx, s, w) {
 // ==================================================================== tooltip
 /** A text tooltip in the client's panel: translucent navy with a white ring, the title centred, lines below. */
 /** The tooltip box: dark blue with a white inner edge. */
-function tipFrame(ctx, x, y, w, h) {
+export function tipFrame(ctx, x, y, w, h) {
   ctx.fillStyle = 'rgba(0,0,64,0.627)';
   ctx.fillRect(x + 1, y, w - 2, 1); ctx.fillRect(x, y + 1, w, h - 2); ctx.fillRect(x + 1, y + h - 1, w - 2, 1);
   ctx.fillStyle = '#fff';
@@ -175,3 +175,8 @@ export function allCanvases(node, out = []) {
   for (const k in node) if (!k.startsWith('_')) allCanvases(node[k], out);
   return out;
 }
+
+/** The top-left corner that centres a w x h box on the screen. */
+export const centred = (w, h) => [Math.round((UI_W - w) / 2), Math.round((UI_H - h) / 2)];
+/** The same for a background image (its size; the screen's middle without one). */
+export const centredBg = (bg) => [Math.round((UI_W - (bg?._w || 0)) / 2), Math.round((UI_H - (bg?._h || 0)) / 2)];

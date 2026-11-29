@@ -4,6 +4,7 @@ import { TextField, uiText, wrapText } from '../kit/wzui.js';
 import { Win } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 import { RESULTS, karma } from '../trade/trade.js';
+import { ftMs } from '../../net/proto.js';
 
 /**
  * The cash trade room (UI/UIWindow.img/CashTradingRoom, 646x382), where Cash Shop items change hands. From the
@@ -20,7 +21,6 @@ import { RESULTS, karma } from '../trade/trade.js';
 const BOX_X = [207, 6], NAME_X = [248, 47], ROW_Y = (n) => 132 + 40 * n, ROWS = 5;
 /** Items with this end date or later never expire (2079-01-01). */
 const PERMANENT = 150842304000000000n;
-const ftMs = (ft) => Number(BigInt(ft) / 10000n) - 11644473600000;
 const CASH_RESULTS = { ...RESULTS, 10: 'Trade was canceled because there was an item\r\nthat disappeared because it expired.',
   11: 'A cash item trade was canceled\r\ndue to a server check.' };
 /** Equipment is for men (0), women (1), or anyone (2); everything else is for anyone. */

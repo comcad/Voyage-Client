@@ -2,10 +2,9 @@ import { sfx } from '../../data/audio.js';
 import { drawParts } from '../../characters/character.js';
 import { Anim } from '../../world/anim.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win } from '../kit/win.js';
-import { UI_W, UI_H } from '../../render/view.js';
+import { Win, centred } from '../kit/win.js';
+import { UI_W } from '../../render/view.js';
 
-const centred = (w, h) => [Math.round((UI_W - w) / 2), Math.round((UI_H - h) / 2)];
 const play = (name) => sfx.play(`MiniGame/${name}`);
 // text at a client (x, y): y is the top of the line, the baseline the font's ascent below it
 const say = (ctx, t, x, y, o = {}) => uiText(ctx, t, x, y + Math.round(0.905 * (o.size || 12)), { ...o, base: 'alphabetic' });

@@ -1,13 +1,11 @@
 import { TextField, uiText } from '../kit/wzui.js';
-import { Win } from '../kit/win.js';
-import { UI_W, UI_H } from '../../render/view.js';
-
-const centred = (bg) => [Math.round((UI_W - (bg?._w || 0)) / 2), Math.round((UI_H - (bg?._h || 0)) / 2)];
+import { Win, centredBg } from '../kit/win.js';
+import { UI_W } from '../../render/view.js';
 
 /** A window answered once (done(value)) and closed; its text boxes follow it on screen. */
 class StepWin extends Win {
   constructor(mgr, bg, done) {
-    super(mgr, bg, ...centred(bg));
+    super(mgr, bg, ...centredBg(bg));
     this.modal = true; this.closeBtn.visible = false;
     this.done = done; this.fields = []; this.at = [];
   }
@@ -55,7 +53,7 @@ export class KiteInputWin extends StepWin {
 export class KiteMessageWin extends Win {
   constructor(mgr, kite, msg) {
     const bg = mgr.W.MultiLine.backgrnd;
-    super(mgr, bg, ...centred(bg));
+    super(mgr, bg, ...centredBg(bg));
     this.closeBtn.visible = false;
     this.kite = kite; this.msg = msg || '';
     this.button(mgr.W.MultiLine.BtClose, 385, 10, () => mgr.close(this));

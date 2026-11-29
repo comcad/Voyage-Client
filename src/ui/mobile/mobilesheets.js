@@ -20,7 +20,7 @@
  *   - the community window, Party Search, Family, Medals and the Monster Book, through their own windows.
  * Item and skill icons are the game's own.
  */
-import { EXP, jobName, itemDesc, isScroll, itemKeyType } from '../../data/data.js';
+import { EXP, jobName, itemDesc, isScroll, itemKeyType, fmt } from '../../data/data.js';
 import { richText, LIGHT_COLORS } from '../kit/richtext.js';
 import { settings, saveSettings } from '../../app/settings.js';
 import { music, sfx } from '../../data/audio.js';
@@ -31,6 +31,7 @@ import { bindingLabel, PAD_BUTTONS, TOUCH_MAX_BUTTONS } from '../../input/contro
 import { PANELS as PS_PANELS, FIRST_JOBS as PS_FIRST } from '../social/partysearch.js';
 import { ICONS as FAMILY_ICONS } from '../social/family.js';
 import { endedText } from '../npc/medal.js';
+import { classed as el } from '../kit/dom.js';
 
 const INV_TABS = [[1, 'Equip'], [2, 'Use'], [3, 'Set-up'], [4, 'Etc'], [5, 'Cash']];
 const EQ_STATS = [['str', 'STR'], ['dex', 'DEX'], ['int', 'INT'], ['luk', 'LUK'], ['hp', 'MaxHP'], ['mp', 'MaxMP'], ['watk', 'Weapon Attack'],
@@ -272,8 +273,6 @@ html.touch-device .mhud .mh-sheet .mh-tp, html.touch-device .mhud .mh-sheet .mh-
 .mhud .mh-qd .mh-ctas button.mh-tab:disabled { opacity: 0.35; cursor: default; }
 `;
 
-const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 /** A skill's or item's text without the client's colour codes. */
 const plain = (s) => String(s || '').replace(/\\n/g, '\n').replace(/#[a-zA-Z]/g, '').replace(/#/g, '');
 

@@ -3,7 +3,7 @@ import { invType, itemInfo } from '../../data/data.js';
 import { drawParts, CharacterLook } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
-import { Win, allCanvases, drawTabStrip } from '../kit/win.js';
+import { Win, allCanvases, drawTabStrip, tipFrame } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { richText, drawRich, optionAt, LIGHT_COLORS, QUEST_STATES } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';
@@ -1363,13 +1363,6 @@ function tipDrawWrap(ctx, lines, x, y, color = '#fff') {
   lines.forEach((l, i) => { for (const r of l) tipText(ctx, r.t, x + r.x, y + i * 16, TIP_FONT.body, r.hi ? TIP_HI : color); });
 }
 
-function tipFrame(ctx, x, y, w, h) {
-  ctx.fillStyle = 'rgba(0,0,64,0.627)';
-  ctx.fillRect(x + 1, y, w - 2, 1); ctx.fillRect(x, y + 1, w, h - 2); ctx.fillRect(x + 1, y + h - 1, w - 2, 1);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x + 1, y + 2, 1, h - 4); ctx.fillRect(x + w - 2, y + 2, 1, h - 4);
-  ctx.fillRect(x + 2, y + 1, w - 4, 1); ctx.fillRect(x + 2, y + h - 2, w - 4, 1);
-}
 function tipIcon(ctx, mgr, id, x, y) {
   ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 68, 68);
   const n = mgr.icon(id), im = mgr.image(n);
