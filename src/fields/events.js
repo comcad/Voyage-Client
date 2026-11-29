@@ -4,7 +4,7 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
-import { Anim } from '../world/map.js';
+import { Anim } from '../world/anim.js';
 import { localTalk, NpcDialog } from '../ui/npc/dialogs.js';
 import { CODE_TO_SC } from '../input/keymap.js';
 import { RpsWin, RPS_TEXT } from '../ui/events/rps.js';

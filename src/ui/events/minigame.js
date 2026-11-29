@@ -1,6 +1,6 @@
 import { sfx } from '../../data/audio.js';
 import { drawParts } from '../../characters/character.js';
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
 import { Win } from '../kit/windows.js';
 import { UI_W, UI_H } from '../../render/view.js';

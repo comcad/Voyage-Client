@@ -1,5 +1,5 @@
 import { pad, frames } from '../data/assets.js';
-import { nameTag } from './map.js';
+import { nameTag } from '../render/nametags.js';
 import { uiText, wrapText } from '../ui/kit/wzui.js';
 
 /**

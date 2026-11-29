@@ -1,5 +1,5 @@
 import { isCanvas } from '../../data/assets.js';
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 import { EXP, jobName, itemIcon, itemKeyType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { WzButton, TextField, uiText, timeLeft, overlayText } from '../kit/wzui.js';

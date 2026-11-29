@@ -4,7 +4,7 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
-import { Anim } from '../world/map.js';
+import { Anim } from '../world/anim.js';
 import { Footholds, PHYS } from '../world/physics.js';
 import { ACTIONS } from '../data/data.js';
 import { pad, frames } from '../data/assets.js';

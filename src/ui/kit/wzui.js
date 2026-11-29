@@ -1,5 +1,5 @@
 import { isCanvas, frames } from '../../data/assets.js';
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 
 /**
  * Minimal canvas UI built from UI.wz sprites, like the v83 client:

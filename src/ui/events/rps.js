@@ -1,5 +1,5 @@
 import { Win, allCanvases } from '../kit/windows.js';
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 import { drawParts } from '../../characters/character.js';
 import { uiText } from '../kit/wzui.js';
 import { sfx } from '../../data/audio.js';

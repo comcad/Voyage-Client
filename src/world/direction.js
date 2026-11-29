@@ -1,5 +1,5 @@
 import { isCanvas, frames } from '../data/assets.js';
-import { Anim } from './map.js';
+import { Anim } from './anim.js';
 import { sfx } from '../data/audio.js';
 
 /**

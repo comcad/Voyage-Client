@@ -4,7 +4,8 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
-import { nameTag, Anim } from '../world/map.js';
+import { nameTag } from '../render/nametags.js';
+import { Anim } from '../world/anim.js';
 import { itemSpec } from '../data/data.js';
 import { localTalk } from '../ui/npc/dialogs.js';
 import { lineDelay } from '../combat/effects.js';

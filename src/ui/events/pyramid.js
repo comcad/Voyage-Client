@@ -10,7 +10,7 @@
  * On the result map (fieldType 24), PYRAMID_SCORE shows the result for 5 seconds: the counts and their share of all
  * three, the EXP gained, and the rank (S, A, B, C, D).
  */
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 
 const STAGE = 23, RESULT = 24;
 /** The gauge: 259px at full, its right end at x 540; the danger art at x 530 less that. Danger past 64%. */

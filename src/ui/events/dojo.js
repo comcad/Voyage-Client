@@ -3,7 +3,7 @@
  * on the left, the clock in the middle, the stage boss's HP bar on the right, and the energy tube on the left
  * edge, which turns into the lit tube with the Ctrl + Alt key guide once the energy is full (10000).
  */
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 import { sfx } from '../../data/audio.js';
 import { UI_W } from '../../render/view.js';
 

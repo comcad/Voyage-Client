@@ -1,4 +1,4 @@
-import { Anim } from '../world/map.js';
+import { Anim } from '../world/anim.js';
 import { snapPx } from '../render/view.js';
 import { sfx } from '../data/audio.js';
 import { npcTalk } from '../ui/npc/dialogs.js';

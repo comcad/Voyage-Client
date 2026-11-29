@@ -1,5 +1,6 @@
 import { isCanvas, frames } from '../data/assets.js';
-import { Anim, TAG_FONT } from '../world/map.js';
+import { Anim } from '../world/anim.js';
+import { TAG_FONT } from '../render/nametags.js';
 import { itemIcon } from '../data/data.js';
 import { uiText, timeLeft, overlayText } from '../ui/kit/wzui.js';
 import { richText } from '../ui/kit/richtext.js';

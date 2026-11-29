@@ -1,7 +1,7 @@
 import { pad } from '../../data/assets.js';
 import { invType, itemInfo } from '../../data/data.js';
 import { drawParts } from '../../characters/character.js';
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 import { sfx } from '../../data/audio.js';
 import { isRechargeable } from '../../net/proto.js';
 import { permanent } from './itemguard.js';

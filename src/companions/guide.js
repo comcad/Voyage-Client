@@ -1,5 +1,5 @@
 import { frames } from '../data/assets.js';
-import { Anim } from '../world/map.js';
+import { Anim } from '../world/anim.js';
 import { richText, drawRich } from '../ui/kit/richtext.js';
 import { textRef } from '../ui/npc/dialogs.js';
 import { snapPx } from '../render/view.js';

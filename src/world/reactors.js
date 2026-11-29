@@ -1,6 +1,6 @@
 import { pad } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
-import { Anim } from './map.js';
+import { Anim } from './anim.js';
 
 /**
  * Reactors (Reactor.wz): the boxes, plants and rocks of a map that you hit, or walk into, to drop items or move a

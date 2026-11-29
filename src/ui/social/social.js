@@ -1,6 +1,6 @@
 import { jobName } from '../../data/data.js';
 import { pad, frames } from '../../data/assets.js';
-import { nameTag } from '../../world/map.js';
+import { nameTag } from '../../render/nametags.js';
 import { drawParts } from '../../characters/character.js';
 import { Win, allCanvases } from '../kit/windows.js';
 import { ExcSearchWin } from '../player/excsearch.js';

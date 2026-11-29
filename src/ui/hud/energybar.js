@@ -6,7 +6,7 @@
  * less its width to 20 short of the screen's right edge, y likewise).
  */
 import { Win, lineTip } from '../kit/windows.js';
-import { Anim } from '../../world/map.js';
+import { Anim } from '../../world/anim.js';
 import { UI_W, UI_H } from '../../render/view.js';
 
 const KEY = 'maple.energybar', W = 82, H = 10, FULL = 10000, GAUGE = 78, FRAME_ALPHA = 180 / 255;

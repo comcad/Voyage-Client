@@ -1,5 +1,5 @@
 import { pad } from '../data/assets.js';
-import { Anim } from './map.js';
+import { Anim } from './anim.js';
 import { snapPx } from '../render/view.js';
 
 /**

@@ -5,7 +5,7 @@ import { sfx } from '../../data/audio.js';
 import { pad } from '../../data/assets.js';
 import { PHYS } from '../../world/physics.js';
 import { ACTION } from '../../input/keymap.js';
-import { nameTag } from '../../world/map.js';
+import { nameTag } from '../../render/nametags.js';
 import { EMOTES, setExpression, stepExpression } from '../../game/game.js';
 import { uiText, TextField, wrapText } from '../kit/wzui.js';
 import { Win, allCanvases, prepaidOnly } from '../kit/windows.js';
