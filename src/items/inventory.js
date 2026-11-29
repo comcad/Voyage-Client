@@ -16,7 +16,7 @@ import { permanent } from '../ui/trade/itemguard.js';
 import { BookWin } from '../ui/npc/book.js';
 import { ProposalWaitWin } from '../ui/social/wedding.js';
 import { NewYearCardViewWin } from '../ui/social/newyear.js';
-import { RaiseWin, IncubatorWin, TreasureBoxWin } from '../ui/player/etcwins.js';
+import { RaiseWin, IncubatorWin, TreasureBoxWin } from '../ui/player/etc-items.js';
 import { PET_WEAR_PARTS, SOUL_ARROWS, CAPSULES, NO_PARTNER, CHAT_COLORS, WEDDING_RINGS } from '../game/shared.js';
 import { PET_SLOTS, equipSlotFor } from '../game/game.js';
 

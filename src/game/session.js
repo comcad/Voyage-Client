@@ -9,7 +9,7 @@ import { ClaimNotice, ClaimForm } from '../ui/social/claim.js';
 import { music } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { notifyNote } from '../ui/hud/notifier.js';
-import { RaiseWin } from '../ui/player/etcwins.js';
+import { RaiseWin } from '../ui/player/etc-items.js';
 import { CashShopWin } from '../ui/cash/cashshop.js';
 import { MtsWin } from '../ui/cash/mts.js';
 import { ChannelSession } from '../net/channel.js';

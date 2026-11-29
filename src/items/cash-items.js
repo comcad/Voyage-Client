@@ -16,10 +16,10 @@ import { notify } from '../ui/hud/notifier.js';
 import { TransformWin } from '../ui/cash/transform.js';
 import { TeleportWin } from '../ui/cash/teleport.js';
 import { NewYearCardWin } from '../ui/social/newyear.js';
-import { RemoteGachaponWin, KarmaWin, HammerWin, VegaWin } from '../ui/cash/cashwins2.js';
+import { RemoteGachaponWin, KarmaWin, HammerWin, VegaWin } from '../ui/cash/item-tools.js';
 import { MapleLifeWin } from '../ui/cash/maplelife.js';
 import { OwlWin, OwlResultWin } from '../ui/cash/owl.js';
-import { KiteInputWin, KiteMessageWin, MemoSendWin, CancelRequestWin, CancelResultWin } from '../ui/cash/cashwins.js';
+import { KiteInputWin, KiteMessageWin, MemoSendWin, CancelRequestWin, CancelResultWin } from '../ui/cash/forms.js';
 import { VIEW_W, VIEW_H, UI_W, UI_H } from '../render/view.js';
 import { SINGLE_WINS, MORPH, GHOST_MASK } from '../game/shared.js';
 

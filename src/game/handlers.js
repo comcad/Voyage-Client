@@ -35,7 +35,7 @@ import { CharInfoWin } from '../ui/social/social.js';
 import { UserListWin, PartyHpWin } from '../ui/social/userlist.js';
 import { TradeWin } from '../ui/trade/trade.js';
 import { PlayerShopWin } from '../ui/trade/playershop.js';
-import { TreasureBoxWin } from '../ui/player/etcwins.js';
+import { TreasureBoxWin } from '../ui/player/etc-items.js';
 import { makerOutcome } from '../ui/player/maker.js';
 import { StorageWin } from '../ui/trade/storage.js';
 import { WorldMapWin } from '../ui/hud/worldmap.js';

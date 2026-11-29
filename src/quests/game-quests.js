@@ -10,7 +10,7 @@ import { playQuestLines, questFlow } from '../ui/npc/quests-ui.js';
 import { sfx } from '../data/audio.js';
 import { allCanvases, lineTip } from '../ui/kit/win.js';
 import { questNotice, dropQuestNotice, pqNotice } from '../ui/hud/notifier.js';
-import { RaiseWin } from '../ui/player/etcwins.js';
+import { RaiseWin } from '../ui/player/etc-items.js';
 import { UI_W } from '../render/view.js';
 import { QUEST_GREY, TAB_NAMES } from '../game/shared.js';
 
