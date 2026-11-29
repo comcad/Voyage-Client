@@ -43,7 +43,7 @@ export function writeKept(key, text) {
 }
 
 /**
- * System Option choices, kept on this device (storage and a cookie, see kept.js):
+ * System Option choices, kept on this device (storage and a cookie, as above):
  *   quality   0..1  canvas density, NORMAL (1 pixel per game pixel) .. BEST (the screen's own density)
  *   hpAlert / mpAlert  0 .. 0.95 in steps of 0.05: the gauge flashes, and a pet with the potion pouch drinks, below
  *              this share (0 = never)

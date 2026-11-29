@@ -1,5 +1,5 @@
 /**
- * Controller and touch-screen layouts. They live on this device (storage and a cookie, see kept.js), not on the server: a phone's
+ * Controller and touch-screen layouts. They live on this device (storage and a cookie, see app/settings.js), not on the server: a phone's
  * touch buttons and a PC's controller differ per device. Each slot holds a binding like the server key map's,
  * {type, action}: 1 skill, 2 item, 3 face item, 4 window, 5 basic action, 6 face, 7 effect item, 8 macro.
  */
