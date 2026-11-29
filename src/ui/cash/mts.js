@@ -6,7 +6,7 @@ import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { config } from '../../app/config.js';
 import { nameTag } from '../../render/nametags.js';
-import { ComboBox, editBox, placeBox } from './cashshop.js';
+import { ComboBox, editBox, placeBox } from '../kit/inputs.js';
 
 /**
  * The MTS (UI/ITC.img), a full 800x600 screen. Its parts, by their top-left corner:
