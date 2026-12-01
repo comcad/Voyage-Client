@@ -6,7 +6,8 @@ import { isCanvas, frames } from '../data/assets.js';
 /**
  * Animation over numbered canvas frames, each with its own `delay`.
  * Frames may fade: alpha goes from `a0` to `a1` (0-255) across the frame's delay, and zoom from `z0` to `z1` (%).
- * A last frame without a delay is held (e.g. the title logo fades in once and stays).
+ * A last frame without a delay is held as its fade ends (e.g. the title logo fades in once and stays); played once,
+ * one that fades out to nothing ends there.
  */
 export class Anim {
   constructor(node, loop = true) {
@@ -41,7 +42,13 @@ export class Anim {
     if (this.done || (this.frames.length < 2 && this.loop) || !this.frames.length) return;
     this.t += dtMs;
     while (this.t >= (this.node.delay || this.defaultDelay)) {
-      if (this.holdLast && this.i === this.frames.length - 1) { this.t = 0; return; }
+      // a held last frame stays as its fade left it (not started over: Focus's fade-out pulsed for ever); one played
+      // once that fades out to nothing is over
+      if (this.holdLast && this.i === this.frames.length - 1) {
+        const f = this.node;
+        if (!this.loop && (f.a1 ?? f.a0 ?? 255) === 0) { this.done = true; return; }
+        this.t = f.delay || this.defaultDelay; return;
+      }
       this.t -= this.node.delay || this.defaultDelay;
       if (this.i + 1 < this.frames.length) this.i++;
       else if (this.loop && !(this.repeat > 0 && ++this.loops >= this.repeat)) this.i = 0;
