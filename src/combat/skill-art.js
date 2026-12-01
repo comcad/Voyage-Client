@@ -25,16 +25,37 @@ const SILENT_SHOTS = new Set([3121004, 13111002, 5221007, 5221008, 13111006, 131
 // Barrage, Demolition and the like: only their first line sounds their Hit (Arrow Bomb's only if it hurt)
 const FIRST_HIT_ONLY = new Set([5121007, 15111004, 5121004, 22171002, 3101005]);
 const HIT_SPLIT = new Set([5101004, 15101003, 5101003]);
+/**
+ * A blow with no art of its skill's own (a plain attack, or a skill without a `hit`) shows its weapon's, from
+ * Character/Afterimage/hit.img: `sword` for one- and two-handed swords and axes, daggers, spears and polearms, `mace`
+ * for blunt weapons, wands, staves, bows, crossbows, claws, knuckles and guns (none for others, a summon's included);
+ * `F` after it for a finishing pose, else `1` or `2` at random.
+ */
+const WEAPON_HIT_SWORD = new Set([30, 31, 33, 40, 41, 43, 44]), WEAPON_HIT_MACE = new Set([32, 37, 38, 39, 42, 45, 46, 47, 48, 49]);
+const FINISH_POSES = new Set(['swingOF', 'swingTF', 'swingPF', 'stabOF', 'stabTF', 'shootF']);
+/** The numbered art under a hit node (hit/0, hit/1...), or none when the node is one piece of art itself. */
+function hitKids(h) {
+  if (!h || typeof h !== 'object' || frames(h).some((f) => f?._canvas)) return [];
+  return Object.keys(h).filter((k) => /^\d+$/.test(k) && h[k] && typeof h[k] === 'object');
+}
 // one hit art for the whole attack, on its first line
 const HIT_ART_ONCE = new Set([5121004, 5121007, 15111004, 14101006, 11111006, 22171002]);
 // effects left where they were cast: Aerial Strike, Shockwave, Corkscrew Blow, Demolition; on the Battleship
 // Flamethrower and Ice Splitter use effect_ship
-const FIXED_FX = new Set([5221003, 5111006, 15111003, 5101004, 15101003, 5121004]), SHIP_FX = new Set([5211004, 5211005]);
+const FIXED_FX = new Set([5221003, 5111006, 15111003, 5101004, 15101003, 5121004, 2111002]), SHIP_FX = new Set([5211004, 5211005]);
 const MUZZLE_FX = new Set([5001003, 5201004, 5210000, 5221009]);
 /** Spear / Pole Arm Crusher: their effect layers go up to effect<attackCount>. */
 const CRUSHERS = new Set([1311001, 1311002]);
 /** Iron Body (the Warrior's and the Dawn Warrior's) and Magic Armor (the Magician's and the Blaze Wizard's): their cast is the character (lookFlash). */
 const LOOK_FLASH = new Set([1001003, 11001001, 2001003, 12001002]);
+/** Riding skills: their cast shows nothing; their art plays as the ride starts and as it ends (mountArt). */
+const RIDE_SKILLS = new Set([1004, 10001004, 20001004, 20011004, 1013, 10001014, 1017, 10001019, 20001019, 1018, 10001022, 20001022,
+  1019, 10001023, 20001023, 1027, 1028, 1029, 1030, 1031, 10001027, 10001028, 10001029, 10001030, 10001031,
+  20001027, 20001028, 20001029, 20001030, 20001031, 20011027, 20011028, 20011029, 20011030, 20011031, 5221006]);
+/** Invincible Barrier and Power Explosion (every beginner's): the screen goes dark behind their caster as they're cast. */
+const DOJO_BURSTS = new Set([1010, 1011, 10001010, 10001011, 20001010, 20001011, 20011010, 20011011]);
+/** Brandish (the Hero's and the Dawn Warrior's): its art and pose go by the weapon held. */
+const BRANDISHES = new Set([1121008, 11111004]);
 /** Time between one shot's arrows: Strafe 60ms, throwing stars 120ms, Double Shot (gun) and Burst Fire 240ms. */
 function arrowGap(skillId, ammoId) {
   if (Math.floor(ammoId / 10000) === 207 || Math.floor(ammoId / 1000) === 5021 || skillId === 5221007) return 120;
@@ -43,6 +64,29 @@ function arrowGap(skillId, ammoId) {
 }
 
 export class GameSkillArt {
+  /**
+   * The screen darkening a few skills bring: black over the whole view, fading in over `fadeIn` ms, held `hold` ms,
+   * fading out over `fadeOut` ms, at most `alpha` (0-255). `behind`: the character it lies just behind (what is drawn
+   * before that character is covered: the map, those behind); null: over the whole world, under the skill art.
+   */
+  darken(fadeIn, hold, fadeOut, alpha, behind = null) {
+    (this.darkens ??= []).push({ t0: performance.now(), fadeIn, hold, fadeOut, alpha, behind });
+  }
+  drawDarkens(ctx, cam, behind) {
+    const list = this.darkens, now = performance.now();
+    if (!list?.length) return;
+    for (const d of list) {
+      const t = now - d.t0;
+      if (d.behind !== behind || t >= d.fadeIn + d.hold + d.fadeOut) continue;
+      const k = t < d.fadeIn ? t / d.fadeIn : t < d.fadeIn + d.hold ? 1 : 1 - (t - d.fadeIn - d.hold) / d.fadeOut;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, (d.alpha / 255) * k));
+      ctx.fillStyle = '#000';
+      ctx.fillRect(-4, -4, (cam.w ?? 800) + 8, (cam.h ?? 600) + 8);
+      ctx.restore();
+    }
+    this.darkens = list.filter((d) => now - d.t0 < d.fadeIn + d.hold + d.fadeOut);
+  }
   /** The screen shake of a skill landing (see SHAKERS); `near` is 400 for your own, 400 less the distance for another's. */
   startShake(skillId, near, delay) {
     if (near <= 0) return;
@@ -220,6 +264,7 @@ export class GameSkillArt {
         this.playSpecial(skillId, { left: h.left - grow, right: h.right + grow, top: h.bottom - 10, bottom: h.bottom }, at, ent.facingRight);
       }
     } else if ((skillId === 3111003 || skillId === 3211003) && plan.blast) {
+      if (skillId === 3111003) this.skills?.ensure(skillId).then((n) => this.scatterTiles(n, plan.blast, at));
       this.playSpecial(skillId, { ...plan.blast, top: plan.blast.top - 50, bottom: plan.blast.bottom - 170 }, at, ent.facingRight);
     }
   }
@@ -232,14 +277,23 @@ export class GameSkillArt {
     const anim = node ? new Anim(node, true) : null;
     if (anim) await this.assets.preload(anim.frames);
     if (!quiet) this.shotSound(ent, skillId, ammoId, sx, sy);
-    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: tx > sx });
+    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: tx > sx, turn: true });
+  }
+  /**
+   * A level's own ball, when its level has one (Three Snails' shell for its level, Shadow Meso's coins growing every 10
+   * levels): yours at your level, another's at the level their attack said.
+   */
+  levelBall(skillId, ent) {
+    const b = skillId ? this.skills?.levelData(skillId, ent === this.player ? undefined : ent?.skillLevel || undefined)?.ball : null;
+    return b && typeof b === 'object' ? b : null;
   }
   async shotArt(skillId, ammoId, ent) {
-    // a level can name its own ball (Shadow Meso's coins grow every 10 levels)
-    const sn = skillId ? await this.skills?.ensure(skillId) : null, own = ent === this.player && this.skills.levelData(skillId)?.ball?._uol;
-    let node = sn ? Game.fxNode((own && sn[own.split('/').pop()]) || sn.ball) : null;
-    const soul = ent === this.player ? this.buffs.find((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now())?.source
-      : ent?.soulArrow ? SOUL_ARROWS[Math.floor((ent.job || 0) / 1000) === 1 ? 2 : Math.floor((ent.job || 0) / 10) === 32 ? 1 : 0] : 0;
+    const sn = skillId ? await this.skills?.ensure(skillId) : null;
+    let node = sn ? Game.fxNode(this.levelBall(skillId, ent) || sn.ball) : null;
+    // with Soul Arrow on, a skill without a ball (or none) flies the Hunter's Soul Arrow ball, a Cygnus the Wind
+    // Archer's, whichever Soul Arrow it is
+    const soulOn = ent === this.player ? this.buffs.some((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now()) : !!ent?.soulArrow;
+    const soul = soulOn ? (Math.floor(((ent === this.player ? this.stats?.job : ent?.job) || 0) / 1000) === 1 ? 13101003 : 3101004) : 0;
     if (!node && soul) node = Game.fxNode((await this.skills?.ensure(soul))?.ball);
     if (!node && ammoId) {
       const img = await this.assets.json(`Item/Consume/${pad(Math.floor(ammoId / 10000), 4)}.img`);
@@ -273,8 +327,8 @@ export class GameSkillArt {
     for (let t = sp.start || 0; t <= end; t += interval) { this.after(at + t, wave); if (!interval) break; }
   }
   /** How far ahead of a blow its hit art starts (ms): the art's hitAfter (hit/<n>/hitAfter), 0 without one. */
-  hitLead(skillId, variant = null) {
-    const hit = skillId ? this.skills?.node(skillId)?.hit : null;
+  hitLead(skillId, variant = null, by = this.player, lv = null) {
+    const hit = skillId ? this.hitBase(skillId, by, lv) : null;
     if (!hit) return 0;
     const art = variant !== null && hit[variant] ? hit[variant] : hit[0] ?? hit;
     return Math.max(0, Number(art?.hitAfter) || 0);
@@ -296,21 +350,10 @@ export class GameSkillArt {
     const kids = (n) => Object.keys(n || {}).filter((k) => /^\d+$/.test(k)).sort((a, b) => a - b).map((k) => n[k]).filter((a) => a && typeof a === 'object');
     const spot = (anim, ax, ay) => this.assets.preload(anim.frames).then(() => this.fx.push({ anim, x: ax, y: ay, flip: false }));
     if (ultimate) {
-      const tiles = kids(node?.tile), step = Number(node?.tile?.effectDistance) || 0;
-      if (!tiles.length || step <= 0 || !ld.lt || !ld.rb) return;
+      if (!ld.lt || !ld.rb) return;
       let l = Number(ld.lt[0] ?? ld.lt.x), r = Number(ld.rb[0] ?? ld.rb.x);
       if (right) [l, r] = [-r, -l];
-      const left = x + l, rt = x + r, top = y + Number(ld.lt[1] ?? ld.lt.y), bottom = y + Number(ld.rb[1] ?? ld.rb.y);
-      this.after(180, () => {
-        for (let cx = left; cx < rt; cx += step) {
-          for (const f of this.map.fh.floors) {
-            if (cx < f.x1 || cx >= f.x2) continue;
-            const fy = Footholds.yAt(f, cx);
-            if (fy < top || fy > bottom) continue;
-            spot(new Anim(tiles[Math.floor(Math.random() * tiles.length)], false), cx, Math.round(fy) + Math.floor(Math.random() * 5) - 2);
-          }
-        }
-      });
+      this.scatterTiles(node, { left: x + l, right: x + r, top: y + Number(ld.lt[1] ?? ld.lt.y), bottom: y + Number(ld.rb[1] ?? ld.rb.y) }, 180);
       return;
     }
     const sp = node?.special, pieces = kids(sp);
@@ -329,6 +372,27 @@ export class GameSkillArt {
         for (let k = 0; k < count; k++) spot(new Anim(pieces[Math.floor(Math.random() * pieces.length)], false), cx - w / 2 + Math.random() * w, cy - h / 2 + Math.random() * h);
       });
     }
+  }
+  /**
+   * A skill's `tile` laid over a box after `delay` ms, as the client lays it (the ultimates' rain, Inferno's burning
+   * ground): one every effectDistance px across, on each floor within the box's height, a random one of its tiles, a
+   * pixel or two up or down.
+   */
+  scatterTiles(node, box, delay) {
+    const tiles = Object.keys(node?.tile || {}).filter((k) => /^\d+$/.test(k)).sort((a, b) => a - b).map((k) => node.tile[k]).filter((a) => a && typeof a === 'object');
+    const step = Number(node?.tile?.effectDistance) || 0;
+    if (!tiles.length || step <= 0 || !box) return;
+    this.after(delay, () => {
+      for (let cx = box.left; cx < box.right; cx += step) {
+        for (const f of this.map.fh.floors) {
+          if (cx < f.x1 || cx >= f.x2) continue;
+          const fy = Footholds.yAt(f, cx);
+          if (fy < box.top || fy > box.bottom) continue;
+          const anim = new Anim(tiles[Math.floor(Math.random() * tiles.length)], false), ay = Math.round(fy) + Math.floor(Math.random() * 5) - 2;
+          this.assets.preload(anim.frames).then(() => this.fx.push({ anim, x: cx, y: ay, flip: false }));
+        }
+      }
+    });
   }
   /** A spell ball's flight, as the client flies it: from 50px in front of you, 28px up, to `to`, 1.5ms a px. */
   spellFlight(p, to) {
@@ -382,17 +446,60 @@ export class GameSkillArt {
    * The third argument is unused (the weapon's swing plays with the attack's trail).
    * branch: 'effect' when cast, 'affected' on whoever a party buff reached (no sound: the caster's played).
    */
-  async playSkillEffect(id, ent, _unused = false, branch = 'effect', rate = 1) {
+  /** Recoil Shot: a copy of its effect left where it was fired (the one that follows plays as its cast art). */
+  async leaveCopy(id, ent) {
+    const fx = Game.fxNode(this.byCharLevel(await this.skills?.ensure(id), ent)?.effect);
+    if (fx) this.pushEffect(fx, ent, 1, true);
+  }
+  /**
+   * Getting on or off a ride (yours or another's): the riding skill for that mount plays its art once on the rider,
+   * as the client maps it - a tamed monster (190xxxx) the job group's Monster Rider, the Battleship (1932000) Battleship
+   * with its Use, the Spaceship, Yeti, Broomstick and other vehicles theirs by job group; any other, nothing.
+   */
+  async mountArt(ent, vehicle) {
+    const job = (ent === this.player ? this.stats?.job : ent?.job) || 0;
+    const group = Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
+    const cyg = Math.floor(job / 1000) === 1, aran = Math.floor(job / 100) === 21 || job === 2000;
+    let id = 0;
+    if (Math.floor(vehicle / 10000) === 190) id = group * 10000 + 1004;
+    else if (vehicle === 1932000) id = BATTLESHIP;
+    else {
+      id = { 1932001: cyg ? 10001014 : 1013, 1932002: cyg ? 10001014 : 1013, 1932003: cyg ? 10001019 : aran ? 20001019 : 1017,
+        1932004: cyg ? 10001022 : aran ? 20001022 : 1018, 1932005: cyg ? 10001023 : aran ? 20001023 : 1019,
+        1932007: group * 10000 + 1027, 1932008: group * 10000 + 1028, 1932009: group * 10000 + 1029,
+        1932010: group * 10000 + 1031, 1932011: group * 10000 + 1030 }[vehicle] || 0;
+    }
+    if (!id) return;
+    const node = this.byCharLevel(await this.skills?.ensure(id), ent);
+    // effect, effect0, effect1... together, up to the first missing
+    for (let i = -1; node?.effect; i++) { const n = i < 0 ? node.effect : node[`effect${i}`]; if (!n) break; const fx = Game.fxNode(n); if (fx) this.pushEffect(fx, ent); }
+    if (id === BATTLESHIP) sfx.play(`Skill/${pad(id, 7)}/Use`);
+  }
+  /** `silent`: without the cast's sound (the art the server reports for you, MP Eater's: the client's cast art makes none). */
+  async playSkillEffect(id, ent, silent = false, branch = 'effect', rate = 1) {
+    if (branch === 'effect' && RIDE_SKILLS.has(id)) return;   // (see mountArt)
     // others' casts are silent, apart from boarding the Battleship
-    if (branch === 'effect' && (ent === this.player || id === BATTLESHIP) && !MONSTER_MAGNETS.has(id)) {
+    if (!silent && branch === 'effect' && (ent === this.player || id === BATTLESHIP) && !MONSTER_MAGNETS.has(id)) {
       const use = id === GRENADE ? 'Use2' : id === BLAST ? BLAST_USE[this.activeCharge()?.id] || 'Use' : 'Use';
       sfx.play(`Skill/${pad(id, 7)}/${use}`);
+    }
+    if (branch === 'effect' && DOJO_BURSTS.has(id)) this.darken(300, 800, 1000, 255, ent);
+    // Combo Tempest: its `special` falls over its level's box (mirrored when facing right) at the caster, moved 100px to
+    // the right and 250px up, whichever way they face
+    if (branch === 'effect' && id === 21120006) {
+      const ld = this.skills?.levelData(id, ent === this.player ? undefined : ent?.skillLevel || undefined);
+      if (ld?.lt && ld?.rb) {
+        let l = Number(ld.lt[0]), r = Number(ld.rb[0]);
+        if (ent.facingRight) [l, r] = [-r, -l];
+        const x = Math.round(ent.x), y = Math.round(ent.y);
+        this.playSpecial(id, { left: x + l + 100, right: x + r + 100, top: y + Number(ld.lt[1]) - 250, bottom: y + Number(ld.rb[1]) - 250 }, 0, !!ent.facingRight);
+      }
     }
     if (branch === 'effect' && LOOK_FLASH.has(id)) { this.lookFlash(ent); return; }
     const charged = branch === 'effect' ? this.chargeLook(id, ent) : null;   // (the charge as it is used)
     const node = this.byCharLevel(await this.skills?.ensure(id), ent);
     // a skill with screen art (Bamboo Rain, Rage of Pharaoh...) plays it once over the whole view as its effect shows
-    if (branch === 'effect' && node?.screen) this.vfx?.screen('', Game.fxNode(node.screen));
+    if (branch === 'effect' && node?.screen) this.vfx?.screen('', Game.fxNode(node.screen), true);
     // a held skill's art plays with its numbered layers (keydownend, keydownend0...), behind the character when z < 0
     if (HOLD_ART.has(branch)) {
       for (const { fx, under } of Game.fxLayers(node, branch)) {
@@ -403,31 +510,43 @@ export class GameSkillArt {
     }
     if (branch !== 'effect') { const fx = Game.fxNode(node?.[branch]); if (fx) this.pushEffect(fx, ent, rate); return; }
     // Panic and Coma (the Crusader's and the Dawn Warrior's) have no `effect`: theirs is finish/<orbs>, for the orbs
-    // held as they're used (1 to 10), at the attack's speed; nothing without one
+    // held as they're used (1 to 10), at the attack's speed, never mirrored whichever way you face; nothing without one
     if (FINISHERS.has(id)) {
       const orbs = (ent === this.player ? this.comboValue() : ent?.combo || 0) - 1;
       const fx = orbs > 0 && orbs < 11 ? Game.fxNode(node?.finish?.[orbs]) : null;
-      if (fx) this.pushEffect(fx, ent, rate);
+      if (fx) this.pushEffect(fx, ent, rate, false, null, true);
       return;
     }
     // Charged Blow and Blast: effect/<n> for the charge on
     if (charged !== null) { const fx = Game.fxNode(node?.effect?.[charged]); if (fx) this.pushEffect(fx, ent, rate); return; }
-    // a skill with an effect per pose (Brandish: effect/0 with brandish1, effect/1 with brandish2) plays the one
-    // that goes with the pose being used
-    const posed = node?.action && Object.entries(node.action).find(([, a]) => a === ent?.attack)?.[0];
-    const own = posed !== undefined && node.effect?.[posed] && !node.effect[posed]._canvas ? node.effect[posed] : null;
-    if (own) { this.pushEffect(own, ent, rate); return; }
+    // Brandish: effect/0 with a one-handed sword or axe, effect/1 with a two-handed one, by the weapon held (yours, or
+    // the one the other player is seen holding); with any other weapon its plain `effect`, which has no frames: nothing
+    if (BRANDISHES.has(id)) {
+      const wt = Math.floor((ent === this.player ? this.weaponId() : ent?.look?.weaponId?.() || 0) / 10000) % 100;
+      const side = wt === 30 || wt === 31 ? 0 : wt === 40 || wt === 41 ? 1 : -1;
+      const fx = side >= 0 ? Game.fxNode(node?.effect?.[side]) : null;
+      if (fx) this.pushEffect(fx, ent, rate);
+      return;
+    }
     // otherwise effect, then effect0, effect1... all start together (their blank first frames hold the later ones
     // back), up to the first missing one; Crusher's go up to effect<attackCount>. None without an `effect`.
     if (!node?.effect) return;
     // Flamethrower and Ice Splitter fired from the Battleship use its own art
     const ride = ent === this.player ? this.riding?.item : ent?.mount;
-    if (SHIP_FX.has(id) && node.effect_ship && Math.floor((ride || 0) / 10000) === 193 && !isSkillVehicle(ride)) {
+    // (on any 193xxxx vehicle; left where it was fired, as the plain one is)
+    if (SHIP_FX.has(id) && node.effect_ship && Math.floor((ride || 0) / 10000) === 193) {
       const fx = Game.fxNode(node.effect_ship);
-      if (fx) this.pushEffect(fx, ent, rate);
+      if (fx) this.pushEffect(fx, ent, rate, true);
       return;
     }
-    const last = CRUSHERS.has(id) ? (this.skills.levelData(id)?.attackCount ?? 0) : Infinity;
+    // your Shockwave runs as far as the floor ahead does, 55px a segment (1 to 5): effect, effect0... up to that
+    let last = CRUSHERS.has(id) ? (this.skills.levelData(id)?.attackCount ?? 0) : Infinity;
+    if ((id === 5111006 || id === 15111003) && ent === this.player) {
+      const dir = ent.facingRight ? 1 : -1, x0 = Math.round(ent.x), y0 = Math.round(ent.y);
+      let n = 0;
+      while (n < 5 && this.floorNear(x0 + dir * 55 * (n + 1), y0, 30)) n++;
+      last = Math.max(1, n) - 2;
+    }
     const layers = [node.effect];
     for (let i = 0; i <= last && node[`effect${i}`]; i++) layers.push(node[`effect${i}`]);
     // Double Shot, Blank Shot, Burst Fire and Hypnotize hang on the gun's barrel end; Flamethrower and Ice Splitter
@@ -447,15 +566,19 @@ export class GameSkillArt {
   }
   /**
    * One effect layer on `ent`, following it (or, `stay`, left where it was when cast), at `rate` (an attack's speed
-   * scale); a `fixed` one never flips. `muzzle`: placed on the gun's barrel end ('follow' keeps it there).
+   * scale); a `fixed` one never flips, nor does one played `noFlip`. `muzzle`: placed on the gun's barrel end
+   * ('follow' keeps it there). It plays once, facing the way `ent` faced as it began, even if `ent` turns while it
+   * plays; only `turnWith` art turns with it. (A held skill's art and the looping auras turn with the character: they
+   * are pushed elsewhere.)
    */
-  async pushEffect(node, ent, rate = 1, stay = false, muzzle = null) {
+  async pushEffect(node, ent, rate = 1, stay = false, muzzle = null, noFlip = false, turnWith = false) {
     const from = (muzzle && this.muzzlePoint(ent)) || ent;
-    const anim = new Anim(node, false), at = stay ? { x: from.x, y: from.y, flip: !node.fixed && !!ent.facingRight } : null;
+    const anim = new Anim(node, false), at = stay ? { x: from.x, y: from.y, flip: !node.fixed && !noFlip && !!ent.facingRight } : null;
     await this.assets.preload(anim.frames);
     // art with z below 0 goes behind the character it plays on
     const under = Number(node.z ?? frames(node)[0]?.z ?? 0) < 0;
-    this.fx.push(at ? { anim, ...at, rate } : { anim, follow: ent, rate, fixed: !!node.fixed, muzzle: muzzle === 'follow', under });
+    const flip0 = turnWith ? undefined : !!(ent.facesRight ?? ent.facingRight);
+    this.fx.push(at ? { anim, ...at, rate } : { anim, follow: ent, rate, fixed: !!node.fixed || noFlip, flip0, muzzle: muzzle === 'follow', under });
   }
 
   /**
@@ -483,15 +606,48 @@ export class GameSkillArt {
    * A blow's hit art and sound, each line on its number's beat. `part`: 'sound' or 'art' alone (an art with a
    * hitAfter is started that much ahead of the blow, see hitLead), else both.
    */
-  async playHitEffect(id, mob, by = this.player, dmgs = [1], variant = null, cash = 0, at = null, part = 'both', flip = null) {
+  /**
+   * The hit art a skill's blows pick from, as the client takes it: the level's own (Three Snails' shell for its level),
+   * else the caster's CharLevel tier's, else the skill's. `lv`: the skill's level for another's attack (yours by default).
+   */
+  hitBase(id, by = this.player, lv = null) {
+    const own = this.skills?.levelData(id, lv ?? undefined)?.hit;
+    return own && typeof own === 'object' ? own : this.byCharLevel(this.skills?.node(id), by)?.hit || null;
+  }
+  /** Which of a skill's hit art one monster gets: one of hit/0, hit/1... at random (kept for all its lines); null for one piece. */
+  hitIndex(id, by = this.player, lv = null) {
+    if (!id || CHARGE_LOOKS.has(id)) return null;
+    const k = hitKids(this.hitBase(id, by, lv));
+    return k.length ? Number(k[Math.floor(Math.random() * k.length)]) : null;
+  }
+  async playHitEffect(id, mob, by = this.player, dmgs = [1], variant = null, cash = 0, at = null, part = 'both', flip = null, lv = null, pose = null) {
     const node = id ? this.byCharLevel(await this.skills?.ensure(id), by) : null;
-    // (`variant`: Band of Thieves' look, hit/<n>; Charged Blow's and Blast's charge, hit/0/<n>)
-    const fx = Game.fxNode(CHARGE_LOOKS.has(id) ? node?.hit?.[0]?.[variant ?? 0] : variant !== null && node?.hit?.[variant] ? node.hit[variant] : node?.hit);
+    // (`variant`: Band of Thieves' look, hit/<n>; Charged Blow's and Blast's charge, hit/0/<n>; otherwise which of the
+    // skill's hit art this monster got, picked at random when not given)
+    // (Meso Explosion's blows carry no art at all: its coins' blasts are its look)
+    const artless = id === 4211006;
+    const base = id && !artless ? this.hitBase(id, by, lv) : null;
+    let fx = null;
+    if (CHARGE_LOOKS.has(id)) fx = Game.fxNode(node?.hit?.[0]?.[variant ?? 0]);
+    else if (base) fx = Game.fxNode(variant !== null && base[variant] ? base[variant] : base[this.hitIndex(id, by, lv) ?? -1] || base);
+    // none of its own: the weapon's (see WEAPON_HIT_SWORD), for a character's blow
+    if (!fx && !artless && (by === this.player || typeof by?.look?.weaponId === 'function')) {
+      const wt = Math.floor((by === this.player ? this.weaponId() : by?.look?.weaponId?.() || 0) / 10000) % 100;
+      const kind = WEAPON_HIT_SWORD.has(wt) ? 'sword' : WEAPON_HIT_MACE.has(wt) ? 'mace' : null;
+      if (kind) {
+        const set = (this.weaponHitArt ??= await this.assets.json('Character/Afterimage/hit.img'));
+        const act = pose ?? by?.attack ?? by?.action;
+        fx = Game.fxNode(set?.[kind + (FINISH_POSES.has(act) ? 'F' : Math.random() < 0.5 ? '1' : '2')]);
+      }
+    }
     // Corkscrew Blow and Double Uppercut: hit/0 on the first line, hit/1 on the rest; Barrage, Demolition and a few
     // others: one for the whole attack
     const later = HIT_SPLIT.has(id) && node?.hit?.[1] ? Game.fxNode(node.hit[1]) : fx;
     if (fx) await this.assets.preload(new Anim(fx, false).frames);
     if (later && later !== fx) await this.assets.preload(new Anim(later, false).frames);
+    // Barrage: its one hit art is three layers together, hit/0, hit0/0 and hit1/0
+    const layered = (id === 5121007 || id === 15111004) ? [node?.hit0, node?.hit1].map((n) => Game.fxNode(n)).filter(Boolean) : [];
+    if (layered.length) await this.assets.preload(layered.flatMap((n) => new Anim(n, false).frames));
     // every damage line is its own blow, on the same beat as its number: Magic Claw's two lines sound twice, Lucky
     // Seven's two stars twice... (a miss sounds too, but shows no hit art)
     dmgs.forEach((d, line) => this.after(lineDelay(id, line, ...this.lineTiming(by)), () => {
@@ -519,8 +675,9 @@ export class GameSkillArt {
         const b = mob.hitBox(true);
         spot = { x: Math.min(Math.max(Math.round(mob.x) + at.dx, b.left), b.right), y: Math.min(Math.max(Math.round(mob.y) + at.dy, b.top), b.bottom) };
       } else spot = head();
+      if (line === 0 && id === 3211003) sfx.play(`Skill/${pad(id, 7)}/DelayedHit`);
       const turned = flip ?? !!by?.facingRight;
-      this.fx.push(pin ? { anim: new Anim(art, false), pin, flip: turned } : { anim: new Anim(art, false), x: spot.x, y: spot.y, flip: turned });
+      for (const a of [art, ...(line ? [] : layered)]) this.fx.push(pin ? { anim: new Anim(a, false), pin, flip: turned } : { anim: new Anim(a, false), x: spot.x, y: spot.y, flip: turned });
     }));
   }
 
@@ -529,7 +686,8 @@ export class GameSkillArt {
    * flight worked out already ({sx, sy, tx, ty, ms}: a spell's, see spellFlight).
    */
   async shoot(skillId, from, to, ammoId, onHit, way = null) {
-    let node = skillId ? Game.fxNode((await this.skills?.ensure(skillId))?.ball) : null;
+    const sn = skillId ? await this.skills?.ensure(skillId) : null;
+    let node = sn ? Game.fxNode(this.levelBall(skillId, from) || sn.ball) : null;
     if (!node && ammoId) {
       const t = Math.floor(ammoId / 10000);
       const img = await this.assets.json(`Item/Consume/${pad(t, 4)}.img`);
@@ -539,7 +697,7 @@ export class GameSkillArt {
     if (anim) await this.assets.preload(anim.frames);
     if (way) {
       this.shotSound(from, skillId, ammoId, way.sx, way.sy);
-      this.shots.push({ anim, sx: way.sx, sy: way.sy, tx: way.tx, ty: way.ty, t: 0, dur: way.ms / 1000, flip: way.tx > way.sx, onHit });
+      this.shots.push({ anim, sx: way.sx, sy: way.sy, tx: way.tx, ty: way.ty, t: 0, dur: way.ms / 1000, flip: way.tx > way.sx, onHit, turn: true });
       return;
     }
     const sx = from.x + (from.facingRight ? 20 : -20), sy = from.y - 30;
@@ -550,7 +708,7 @@ export class GameSkillArt {
     const ty = body ? (body.top + body.bottom) / 2 : to?.point ? to.y : to ? to.y - (to.node?._h || 40) / 2 : sy;
     const dur = Math.min(0.45, Math.max(0.12, Math.abs(tx - sx) / 1200));
     this.shotSound(from, skillId, ammoId, sx, sy);
-    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur, flip: tx > sx, onHit });
+    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur, flip: tx > sx, onHit, turn: true });
   }
 
   updateFx(dt) {
@@ -573,11 +731,17 @@ export class GameSkillArt {
 
   drawFx(ctx, cam) {
     const draw = (node, x, y, flip, alpha = 1, zoom = 1) => this.drawFxNode(ctx, cam, node, x, y, flip, alpha, zoom);
-    for (const f of this.fx) if (!(f.under && f.follow)) this.drawFxEntry(ctx, cam, f);
+    for (const f of this.fx) if (!(f.under && f.follow) && (!f.show || f.show())) this.drawFxEntry(ctx, cam, f);
     for (const s of this.shots) {
       if (!s.anim?.node) continue;
-      const k = s.dur ? Math.min(1, s.t / s.dur) : 1;
-      draw(s.anim.node, s.sx + (s.tx - s.sx) * k, s.sy + (s.ty - s.sy) * k, s.flip, s.alpha);
+      const k = s.dur ? Math.min(1, s.t / s.dur) : 1, x = s.sx + (s.tx - s.sx) * k, y = s.sy + (s.ty - s.sy) * k;
+      if (!s.turn || (s.tx === s.sx && s.ty === s.sy)) { draw(s.anim.node, x, y, s.flip, s.alpha); continue; }
+      // a thrown star, arrow, bullet or ball points along its flight, as the client turns it: by the angle of the way
+      // back (its art faces left), mirrored with the rest taken off when that is between 90 and 270 degrees
+      let a = (Math.atan2(-(s.ty - s.sy), -(s.tx - s.sx)) * 180) / Math.PI;
+      if (a < 0) a += 360;
+      const mirror = a > 90 && a < 270;
+      this.drawFxNode(ctx, cam, s.anim.node, x, y, mirror, s.alpha ?? 1, 1, ((mirror ? a - 180 : a) * Math.PI) / 180);
     }
     for (const g of this.grenades) if (g.anim?.node) draw(g.anim.node, g.x, g.y, g.flip);
     // monsters' balls in flight
@@ -610,11 +774,11 @@ export class GameSkillArt {
     if (!node) return;
     if (f.pin) { const q = f.pin(); this.drawFxNode(ctx, cam, node, q.x, q.y, f.flip, (f.alpha ?? 1) * f.anim.alpha, f.anim.zoom, f.angle || 0); return; }
     const at = f.follow && f.muzzle ? this.muzzlePoint(f.follow) || f.follow : f.follow;
-    if (at) this.drawFxNode(ctx, cam, node, at.x, at.y, f.fixed ? false : (f.follow.facesRight ?? f.follow.facingRight), f.anim.alpha, f.anim.zoom);
+    if (at) this.drawFxNode(ctx, cam, node, at.x, at.y, f.fixed ? false : (f.flip0 ?? f.follow.facesRight ?? f.follow.facingRight), f.anim.alpha, f.anim.zoom);
     else this.drawFxNode(ctx, cam, node, f.x, f.y, f.flip, (f.alpha ?? 1) * f.anim.alpha, f.anim.zoom, f.angle || 0);
   }
   /** The effects on `ent` whose layer goes behind it (z below 0: Rapid Fire's wings), drawn before the character. */
   drawUnderFx(ctx, cam, ent) {
-    for (const f of this.fx) if (f.under && f.follow === ent) this.drawFxEntry(ctx, cam, f);
+    for (const f of this.fx) if (f.under && f.follow === ent && (!f.show || f.show())) this.drawFxEntry(ctx, cam, f);
   }
 }

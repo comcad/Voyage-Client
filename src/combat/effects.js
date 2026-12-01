@@ -148,16 +148,18 @@ export class WorldFx {
   clearTombs() { this.tombs.length = 0; }
   bossHp(d) { this.boss = d.hp > 0 ? d : null; }
   /** Map/Effect.img/<name> played once on the screen, centred at (400, 260) by its own origin (as on 800x600). */
-  async screen(name, node = null) {
+  /** Art over the whole view: Map/Effect.img/<name> 40px above its middle, or a skill's `node` (`centre`) at its middle. */
+  async screen(name, node = null, centre = false) {
     if (!node) { this.mapFx ??= await this.assets.json('Map/Effect.img'); node = name.split('/').reduce((n, k) => n?.[k], this.mapFx); }
     if (!node) return;
     const anim = new Anim(node, false);
+    anim.centre = centre;
     await this.assets.preload(anim.frames);
     (this.screens ??= []).push(anim);
   }
   drawScreen(ctx) {
     const im = (n) => this.assets.image(n);
-    for (const a of this.screens || []) drawAt(ctx, im, a.node, VIEW_W / 2, VIEW_H / 2 - 40, a.alpha);
+    for (const a of this.screens || []) drawAt(ctx, im, a.node, VIEW_W / 2, VIEW_H / 2 - (a.centre ? 0 : 40), a.alpha);
   }
   /** A canvas shown at a spot on the map, whole for `hold` ms, then fading out over `fade` ms. */
   flash(node, x, y, hold, fade) {
@@ -434,7 +436,8 @@ export class WorldFx {
   }
   buffList() {
     const now = Date.now(), fp = this.game.familyPrivilege;
-    const list = this.game.buffs.filter((b) => b.until > now && !(b.source === 5221006 && this.game.battleshipHp === 0));
+    // (no icon for Space Dash, the Explorer's or the Cygnus')
+    const list = this.game.buffs.filter((b) => b.until > now && !(b.source === 5221006 && this.game.battleshipHp === 0) && b.source !== 1014 && b.source !== 10001015);
     // a family privilege in use: UIWindow.img/Family/RightIcon/<type>, timed like a buff (no source: nothing ends it)
     if (fp && fp.until > now) list.push({ source: 0, family: fp.type, until: fp.until, dur: fp.dur });
     return list;
@@ -457,7 +460,9 @@ export class WorldFx {
       const left = ship ? (g.battleshipHp ?? shipMax) : b.until - now, total = ship ? shipMax : Math.max(1, b.dur || left);
       const low = ship ? left <= Math.floor(total / 16) : left <= 3000;
       ctx.save();
-      if (low) ctx.globalAlpha = Math.floor(now / 500) % 2 ? 64 / 255 : 210 / 255;   // pulses once it runs low
+      // an icon is one 500ms frame fading from 210 to 64: shown still (at 210) until it runs low, then played over and
+      // over, its shade with it
+      ctx.globalAlpha = (low ? 210 - (146 * (now % 500)) / 500 : 210) / 255;
       // an item's buff: its raw icon centred on UIWindow.img/IconBase/0; a skill's icon is its own box
       const base = b.source < 0 && this.assets.image(this.W?.IconBase?.[0]);
       // (each centred in its slot, as the client places them)

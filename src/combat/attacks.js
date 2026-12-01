@@ -16,7 +16,7 @@ import { openMaker } from '../ui/player/maker.js';
 import { openLegendary } from '../ui/player/legendary.js';
 import { PUPPETS } from '../companions/summons.js';
 import { config } from '../app/config.js';
-import { TELEPORTS, TELEPORT_AFTER_ULTIMATE, DRAGON_ROAR, MONSTER_MAGNETS, BIG_BANGS, EVAN_CHARGES, AMPLIFIERS, FP_COMPOSITION, IL_COMPOSITION, DRAGON_SOUL, EVAN_MAGIC_MASTERY, CRITICAL_MAGIC, EXPLOSION, CHARGE_BLOWS, CORKSCREWS, HEAL, ULTIMATE_SPELLS, AIR_SPELLS, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, SWEEP_STRIKES, BOX_SHOTS, SHOT_LAUNCH, ENERGY_ORB, FULL_ENERGY, ORB_MS_PER_PX, ORB_HOP, ORB_REACH, PIERCING_ARROW, PIERCE_HOLD, HELD_SHOTS, MORTAL_BLOWS, SNIPE, AMMO_OUT, NINJA_STORM, SHADOW_MESO, FINISHERS, ENRAGE, RUSH_DASH, RUSH_LOCK, DASH_TICK, DASH_LOCKED, BACKSPIN, BACKSPIN_LOCK, CORKSCREW_LOCK, CAPSULES, DEMOLITION, SNATCH, RECOIL_SHOT, BARRAGE_PUSH, BULLSEYE, CHARGED_BLOW, ADVANCED_CHARGE, HEAVENS_HAMMER, SHAKERS, VANISH, DARK_SIGHTS, STUN_MASTERY, BERSERK, WIND_WALK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, ASSASSINATE, hypnotized, WEAPON_IMMUNE, immuneTo, MAGIC_IMMUNE, HARD_SKIN, guarded, NO_SWING, FLASH_JUMPS, SOUL_RUSH, COMBAT_STEP, ASSAULTER, BOOMERANG_STEP, DOUBLE_STAB, HEROS_WILLS, DASHES, CHAKRA, MESO_EXPLOSION, NO_PARTNER, SHADOW_PARTNERS, masterySkills, flightMs, BAND_OF_THIEVES, SPARK, MAGIC_AT_ONCE, skillHurts, SEAL } from '../game/shared.js';
+import { TELEPORTS, TELEPORT_AFTER_ULTIMATE, DRAGON_ROAR, MONSTER_MAGNETS, BIG_BANGS, EVAN_CHARGES, AMPLIFIERS, FP_COMPOSITION, IL_COMPOSITION, DRAGON_SOUL, EVAN_MAGIC_MASTERY, CRITICAL_MAGIC, EXPLOSION, CHARGE_BLOWS, CORKSCREWS, HEAL, ULTIMATE_SPELLS, AIR_SPELLS, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, SWEEP_STRIKES, BOX_SHOTS, SHOT_LAUNCH, ENERGY_ORB, FULL_ENERGY, ORB_MS_PER_PX, ORB_HOP, ORB_REACH, PIERCING_ARROW, PIERCE_HOLD, HELD_SHOTS, MORTAL_BLOWS, SNIPE, AMMO_OUT, NINJA_STORM, SHADOW_MESO, FINISHERS, ENRAGE, RUSH_DASH, RUSH_LOCK, DASH_TICK, DASH_LOCKED, BACKSPIN, BACKSPIN_LOCK, CORKSCREW_LOCK, CAPSULES, DEMOLITION, SNATCH, RECOIL_SHOT, BARRAGE_PUSH, BULLSEYE, CHARGED_BLOW, ADVANCED_CHARGE, HEAVENS_HAMMER, SHAKERS, VANISH, DARK_SIGHTS, STUN_MASTERY, BERSERK, WIND_WALK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, ASSASSINATE, hypnotized, WEAPON_IMMUNE, immuneTo, MAGIC_IMMUNE, HARD_SKIN, guarded, NO_SWING, FLASH_JUMPS, SOUL_RUSH, COMBAT_STEP, ASSAULTER, BOOMERANG_STEP, DOUBLE_STAB, HEROS_WILLS, DASHES, CHAKRA, MESO_EXPLOSION, NO_PARTNER, SHADOW_PARTNERS, masterySkills, flightMs, BAND_OF_THIEVES, SPARK, MAGIC_AT_ONCE, skillHurts, SEAL, SHOTLESS, NO_NUMBERS, LATE_BLOWS } from '../game/shared.js';
 import { hitWave, Game } from '../game/game.js';
 
 /** An Aran's basic attacks with a polearm. */
@@ -90,6 +90,10 @@ const IGNORE_DEFENCE = new Set([1311005, 4111004, 4211002, 5121004]);
 const LUCKY_SEVENS = new Set([4001344, 4121007, 14001004, 14111005]), BARRAGES = new Set([5121007, 15111004]);
 /** Rush and Blast count as a swing three times in five; Brandish's second blow is a swing. */
 const RUSHES = new Set([1121006, 1221007, 1321003, 1221009]), BRANDISHES = new Set([1121008, 11111004]);
+/** Final Attacks whose going off plays no cast art: the Dawn Warrior's and the Wind Archer's. */
+const QUIET_FINALS = new Set([11101002, 13101002]);
+/** Brandish's pose by the weapon type held: brandish1 with a one-handed sword or axe, brandish2 with a two-handed one. */
+const BRANDISH_POSE = { 30: 'brandish1', 31: 'brandish1', 40: 'brandish2', 41: 'brandish2' };
 const SHOCKWAVES = new Set([5111006, 15111003]);
 /** Energy Blast and Energy Drain (Marauder, Thunder Breaker) need a full Energy Charge, as Energy Orb does. */
 const ENERGY_BLOWS = new Set([5111002, 5111004, 15101005, 15111001]);
@@ -199,6 +203,9 @@ function wireDelay(skillId, lines, base, scale, weaponId) {
  */
 const RANGE_SWINGS = new Set([1001005, 11001003, 1111005, 1111006, 11111003, 1211002]);
 
+/** How long you stand ready (alert) after an attack, a held or prepared skill starting, or a blow that hurt. */
+const ALERT_MS = 5000;
+
 export class GameAttacks {
   /** What spaces an attacker's damage lines: their weapon and their attack's speed scale. */
   /**
@@ -280,6 +287,8 @@ export class GameAttacks {
     // Shockwave needs floor 55px ahead (within 30px up or down)
     if (SHOCKWAVES.has(id) && !this.floorNear(this.player.x + (this.player.facingRight ? 55 : -55), this.player.y, 30)) return false;
     if (MOVE_LIMITED.has(id) && ((this.map?.info?.fieldLimit || 0) & 2)) return false;
+    // Wind Piercing and Wind Shot only in Eagle Eye's form
+    if ((id === 13111006 || id === 13111007) && !(this.player.morph && this.morphReason === 13111005)) { this.notice('This skill is available only during transformation.'); return false; }
     // buffs fire once per key press; Teleport repeats while the key is held (its own delay paces it)
     if (kind === 'special' && !this.skillKeyPressed && !TELEPORTS.has(id)) return false;
     if (TELEPORTS.has(id) && performance.now() < (this.teleportLock || 0)) return false;
@@ -363,8 +372,9 @@ export class GameAttacks {
       if (!this.skillCostOk(skillId, ld)) return false;
       if (MOVE_LIMITED_SAY.has(skillId) && (this.map?.info?.fieldLimit || 0) & 2) { this.notice('You cannot use that skill on this map.'); return false; }
       if (!sb.weaponOk(skillId, weapon)) {
+        // (Brandish has a check of its own, with the weapon's message)
         this.notice(THREE_SNAILS.has(skillId) ? 'You may only use this skill with a one-handed weapon equipped.'
-          : kind === 'melee' || EQUIPPED_ITEM_SAY.has(skillId) ? 'This skill cannot be used with the equipped item.' : "You cannot use this skill with the weapon you're equipped with.");
+          : (kind === 'melee' && !BRANDISHES.has(skillId)) || EQUIPPED_ITEM_SAY.has(skillId) ? 'This skill cannot be used with the equipped item.' : "You cannot use this skill with the weapon you're equipped with.");
         return false;
       }
       if (skillId === FLAME_GEAR && this.flameGearBlocked(lv)) { this.notice('It cannot be used here.'); return false; }
@@ -390,8 +400,11 @@ export class GameAttacks {
       if (dsb) { this.playSkillEffect(dsb.source, p); this.net?.cancelBuff(dsb.source); }
     }
 
+    // an attack (a held shot too) leaves you ready for 5s
+    this.alertUntil = performance.now() + ALERT_MS;
     if (!opts.held) {
-      const action = prone ? 'proneStab' : swing || opts.pose || spellAct?.[1] || (skillId && sb.action(skillId)) || this.defaultAttackAction(kind);
+      const action = prone ? 'proneStab' : swing || opts.pose || spellAct?.[1] || (BRANDISHES.has(skillId) && BRANDISH_POSE[wcat % 100])
+        || (skillId && sb.action(skillId)) || this.defaultAttackAction(kind);
       p.attack = this.look.has(action) ? action : this.look.attackAction();
       p.frame = 0; p.frameT = 0; p.action = p.attack;
       p.attackScale = this.attackScale(this.attackSpeed(skillId));
@@ -404,8 +417,13 @@ export class GameAttacks {
     const swingSound = kind !== 'magic' && !NO_SWING.has(skillId);
     if (!opts.held) {
       this.after(this.frameTime(pose, trailAt) * scale, () => { this.playAfterimage(pose, trailAt, skillId); if (swingSound) this.playWeaponSound(p); });
-      if (opts.stage2) { this.playSkillEffect(skillId, p, false, 'special'); sfx.play(`Skill/${pad(skillId, 7)}/Use2`); }
-      else if (skillId && !heal) this.playSkillEffect(skillId, p, false, 'effect', scale);
+      if (opts.stage2) { this.playSkillEffect(skillId, p, false, 'special', 0.8); sfx.play(`Skill/${pad(skillId, 7)}/Use2`); }
+      // (the Dawn Warrior's and the Wind Archer's Final Attack going off play no cast art: theirs is the buff's)
+      else if (skillId && !heal && !(opts.final && QUIET_FINALS.has(skillId))) this.playSkillEffect(skillId, p, false, 'effect', scale);
+      // Bamboo Rain and Rage of Pharaoh: black behind you for 4.4s; Combo Tempest: a dimming over everything for 4.1s
+      if (BAMBOO_RAINS.has(skillId) || PHARAOHS.has(skillId)) this.darken(720, 3200, 520, 255, p);
+      if (skillId === 5201006) this.leaveCopy(skillId, p);   // Recoil Shot: and a copy left where it was fired
+      if (skillId === COMBO_TEMPEST) this.darken(2000, 1800, 300, 155, null);
     } else { if (!opts.quiet) sfx.play(`Skill/${pad(skillId, 7)}/Use`); if (swingSound) this.playWeaponSound(p); }
 
     const mobCount = skillId ? ld?.mobCount || 1 : aranPole ? Math.floor((this.stats?.level || 1) / 20) + 2 : 1;
@@ -542,11 +560,11 @@ export class GameAttacks {
         this.linesLanded(t.mob, last);
         if (--t.mob.pendingHits <= 0 && !t.mob.queuedKill) this.releaseDrops(t.mob);   // no kill came after all
         if (t.mob.pendingHits <= 0 && t.mob.queuedKill) {               // the killing blow: hit, then die
-          t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId); if (skillId !== HEAVENS_HAMMER) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip); this.aranComboHit(t.dmg.reduce((a, b) => a + b, 0));
+          t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId); if (!NO_NUMBERS.has(skillId)) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip); this.aranComboHit(t.dmg.reduce((a, b) => a + b, 0));
           this.after(last, () => { if (t.mob.queuedKill) this.finishKill(t.mob); });   // it dies after its last line lands
           return;
         }
-        t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId); if (skillId !== HEAVENS_HAMMER) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip);
+        t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId); if (!NO_NUMBERS.has(skillId)) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip);
         this.aranComboHit(t.dmg.reduce((a, b) => a + b, 0));
         if (t.mob.kind === 'Mob' && !hypnotized(t.mob)) t.mob.chase(p);   // a struck monster comes after you (not a Hypnotized one)
       };
@@ -561,6 +579,8 @@ export class GameAttacks {
         this.after(hitDelay, () => this.shoot(skillId, p, t.mob, 0, null, way));
         this.after(t.delay, land);
       }
+      // (Storm Break, Vampire, Combo Tempest: nothing flies, the blow comes with the swing)
+      else if (projectile && SHOTLESS.has(skillId)) { t.delay = hitDelay; this.after(hitDelay, land); }
       else if (projectile) { t.delay = hitDelay; this.after(hitDelay, () => this.shoot(skillId, p, t.mob, kind === 'ranged' ? ammo : 0, land)); }
       else {
         const base = SWEEP_STRIKES.has(skillId) ? Math.trunc(Math.abs(Math.trunc(p.x) - Math.trunc(t.mob.x)) * 1.5 + hitDelay)
@@ -569,10 +589,12 @@ export class GameAttacks {
         // them from the attack itself); the packet carries the client's time for the target either way (wireDelay)
         t.delay = AT_SEND.has(skillId) ? 0 : base;
         t.wire = wireDelay(skillId, t.dmg.length, base, this.lineTiming(p)[1], weapon);
-        this.after(t.delay, land);
+        // (Meteor Shower's and Blizzard's blows come 360ms after the time their art goes by)
+        this.after(t.delay + (LATE_BLOWS.has(skillId) ? 360 : 0), land);
       }
       if (skillId === CHAIN_LIGHTNING) this.chainLink(hitDelay + hitWave(i, kind, skillId), i ? out[i - 1].mob : null, t.mob, p, skillId);
       // a hit art with a hitAfter starts that far ahead of the blow (Meteor Shower's 1800ms...), as the client queues it
+      if (looks[i] == null) looks[i] = this.hitIndex(skillId, p);
       t.lead = skillId !== HEAVENS_HAMMER ? this.hitLead(skillId, looks[i] ?? null) : 0;
       if (t.lead) this.after(Math.max(0, t.delay - t.lead), () => this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, 'art', t.flip));
     }
@@ -583,7 +605,7 @@ export class GameAttacks {
       const way = this.spellFlight(p, clip || { x: Math.round(p.x) + (p.facingRight ? 300 : -300), y: Math.round(p.y) - 28 });
       this.after(hitDelay, () => this.shoot(skillId, p, null, 0, null, way));
     }
-    else if (projectile && !out.length) this.after(hitDelay, () => this.shoot(skillId, p, clip && { ...clip, point: true }, kind === 'ranged' ? ammo : 0, null));
+    else if (projectile && !out.length && !SHOTLESS.has(skillId)) this.after(hitDelay, () => this.shoot(skillId, p, clip && { ...clip, point: true }, kind === 'ranged' ? ammo : 0, null));
     // Fire Demon, Ice Demon, Fire Strike: their one ball sweeps the box, monsters or none
     if (SWEEPS.has(skillId)) {
       const reachX = Math.abs(Number(ld?.lt?.[0] ?? ld?.lt?.x) || 0), x = Math.round(p.x), y = Math.round(p.y) - 28, dir = p.facingRight ? 1 : -1;
@@ -831,11 +853,14 @@ export class GameAttacks {
    * -1 to -4) and Speed Infusion's; Double Stab is two faster still.
    */
   attackSpeed(skillId = 0) {
-    let speed = this.windows?.info(this.weaponId())?.attackSpeed ?? 6;
+    // a spell (Heal too) goes at 6 and its booster, whatever the wand or staff; anything else at the weapon's speed,
+    // its booster and Speed Infusion
+    const magic = !!skillId && (skillId === HEAL || this.skills?.kind(skillId, this.weaponId()) === 'magic');
+    let speed = magic ? 6 : this.windows?.info(this.weaponId())?.attackSpeed ?? 6;
     const now = Date.now(), active = (this.buffs || []).filter((b) => b.until > now);
     const booster = active.findLast((b) => b.booster !== undefined || BOOSTERS.has(b.source));
     if (booster) speed += booster.booster ?? -2;
-    speed += active.findLast((b) => b.infusion)?.infusion || 0;
+    if (!magic) speed += active.findLast((b) => b.infusion)?.infusion || 0;
     if (skillId === DOUBLE_STAB) speed -= 2;
     return Math.max(2, Math.min(10, speed));
   }

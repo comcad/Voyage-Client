@@ -75,8 +75,14 @@ export class Summon {
       this.node = s;
     });
   }
-  /** stand for walkers, fly for flyers; what the summon shows when nothing else is playing. */
-  get idle() { return this.node?.fly ? 'fly' : 'stand'; }
+  /**
+   * What it shows when nothing else plays, as the client picks it from its movement's stance: walking `move`, flying
+   * `fly`, otherwise `stand` - of what it has (else a flyer's fly, or stand).
+   */
+  get idle() {
+    const want = this.moveAct === 1 ? 'move' : this.moveAct === 6 ? 'fly' : 'stand';
+    return this.node?.[want] ? want : this.node?.fly ? 'fly' : 'stand';
+  }
   anim(state) {
     const n = this.node;
     if (!n) return [];
@@ -90,6 +96,8 @@ export class Summon {
 
   update(dt) {
     if (!this.mine) this.replay(dt);
+    // (its idle pose changing with its movement starts that pose from its first frame)
+    if (this.state === 'idle' && this.idle !== this.idleShown) { this.idleShown = this.idle; this.frame = 0; this.frameT = 0; }
     // frames: summoned / attack / hit / skill play once, then back to idle; die ends the summon
     const fr = this.anim(this.state);
     if (fr.length) {
@@ -176,6 +184,7 @@ export class Summon {
    * goes out as MOVE_SUMMON once a second of it is held: walking (bird: flying) while it moves, standing otherwise.
    */
   record(px, py) {
+    this.moveAct = this.x !== px || this.y !== py ? (this.moveType === BIRD ? 6 : 1) : 2;   // (its idle pose's stance)
     if (this.moveType === STAY || !this.g.net) return;
     this.moveStart ??= { x: Math.trunc(px), y: Math.trunc(py) };
     const moving = this.x !== px || this.y !== py;
@@ -199,7 +208,7 @@ export class Summon {
     if (!p) return;
     const s = p.steps[p.i], k = Math.min(1, (p.t += dt) / (Math.max(1, s.duration || 60) / 1000));
     this.x = p.fromX + (s.x - p.fromX) * k; this.y = p.fromY + (s.y - p.fromY) * k;
-    if (s.stance !== undefined) this.facingRight = !(s.stance & 1);
+    if (s.stance !== undefined) { this.facingRight = !(s.stance & 1); this.moveAct = s.stance >> 1; }
     if (k >= 1) { p.fromX = s.x; p.fromY = s.y; p.t = 0; if (++p.i >= p.steps.length) this.path = null; }
   }
 
@@ -296,10 +305,11 @@ export class Summon {
     g.net?.summonAttack(this, { x: Math.trunc(p.x), y: Math.trunc(p.y) }, hits, SUMMON_ACTIONS[which]);
     this.lastAttack = performance.now();
     this.play(which);
-    for (const h of hits) {
+    g.summonTiles(this, info, !!plan.left, after);
+    hits.forEach((h, i) => {
       h.mob.pendingHits = (h.mob.pendingHits || 0) + 1;
-      g.after(h.delay, () => g.summonHit(this, h.mob, [h.dmg], true, which));
-    }
+      g.after(h.delay, () => g.summonHit(this, h.mob, [h.dmg], true, which, i));
+    });
   }
   /** Its body (this frame's lt / rb, with where it was the tick before): what a monster runs into (a Puppet). */
   hitBox() {
@@ -358,7 +368,16 @@ export class Summon {
     const fr = this.anim(this.state), node = fr[this.frame], img = node && this.g.assets.image(node);
     if (!img) return;
     const o = node.origin || [img.width / 2, img.height];
-    const x = snapPx(this.x - cam.x), y = snapPx(this.y - cam.y);
+    // yours moves a 30ms tick at a time: it is drawn between the last two ticks' places, so it glides whatever the
+    // frame rate (drawn only on its ticks it would stand still every other frame at 60 a second and then jump); a jump
+    // of 60px or more (catching up with you) is not smoothed
+    let px = this.x, py = this.y;
+    if (this.mine && !this.dying && this.prevX !== undefined && Math.abs(this.x - this.prevX) < 60 && Math.abs(this.y - this.prevY) < 60) {
+      const k = Math.min(1, (this.acc || 0) / TICK);
+      px = this.prevX + (this.x - this.prevX) * k; py = this.prevY + (this.y - this.prevY) * k;
+    }
+    this.shown = { x: px, y: py };
+    const x = snapPx(px - cam.x), y = snapPx(py - cam.y);
     ctx.save();
     if (node.a0 !== undefined && node.a0 < 255) ctx.globalAlpha = node.a0 / 255;
     if (this.facingRight) { ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); }

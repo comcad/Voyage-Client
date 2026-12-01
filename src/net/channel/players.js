@@ -143,7 +143,9 @@ export class ChannelPlayers {
         for (let j = 0; j < n; j++) { const d = r.int(); dmg.push(d < 0 ? d + 0x80000000 : d); crit.push(d < 0); }
         targets.push({ oid, dmg, crit });
       }
-      this.emit('attack', { kind, id, level, skill, skillLevel, display, action, facingLeft, speed, mastery, projectile, targets });
+      // a spell held before it went off (Big Bang) says how long, after its targets
+      const charge = kind === 'magic' && r.available >= 4 ? r.int() : 0;
+      this.emit('attack', { kind, id, level, skill, skillLevel, display, action, facingLeft, speed, mastery, projectile, targets, charge });
     };
     on(S.CLOSE_RANGE_ATTACK, readAttack('melee'));
     on(S.RANGED_ATTACK, readAttack('ranged'));

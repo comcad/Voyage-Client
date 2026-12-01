@@ -13,7 +13,7 @@ import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { CharPath } from './movepath.js';
 import { snapPx, PIXEL_SCALE } from '../render/view.js';
-import { HIT_FACE_TIME, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, BOX_SHOTS, SHOT_LAUNCH, HELD_SHOTS, SHAKERS, CHAR_DAM, mountTired, BOOMERANG_STEP, NO_PARTNER, BAND_OF_THIEVES, SPARK } from '../game/shared.js';
+import { HIT_FACE_TIME, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, BOX_SHOTS, SHOT_LAUNCH, HELD_SHOTS, SHAKERS, CHAR_DAM, mountTired, BOOMERANG_STEP, NO_PARTNER, BAND_OF_THIEVES, SPARK, SHOTLESS, NO_NUMBERS, LATE_BLOWS } from '../game/shared.js';
 import { setExpression, drawnRight, hitWave, Game } from '../game/game.js';
 
 class RemotePlayer {
@@ -76,7 +76,10 @@ class RemotePlayer {
     const moving = !(action === 'ladder' || action === 'rope') || this.path;
     if (moving) this.frameT += dt * 1000;
     const k = (this.attack && action === this.attack) || (this.charge && action === this.charge.pose) ? this.attackScale || 1 : 1;   // their weapon's speed
+    // (their held Hurricane / Rapid Fire stays on its third / first frame, as yours does)
+    const holdAt = this.charge && action === this.charge.pose && HOLD_SHOT_IDS.has(this.charge.id) ? (action === 'rapidfire' ? 0 : 2) : -1;
     while (this.frameT >= look.delay(action, this.frame) * k) {
+      if (this.frame === holdAt) { this.frameT = 0; break; }
       this.frameT -= look.delay(action, this.frame) * k;
       const nx = look.nextFrame(action, this.frame, this.back);
       this.frame = nx.frame; this.back = nx.back;
@@ -85,6 +88,15 @@ class RemotePlayer {
     if (this.chat && (this.chat.t -= dt) <= 0) this.chat = null;
   }
 }
+
+/** Others' attacks that darken your screen behind you: Bamboo Rain and Rage of Pharaoh, every beginner's. */
+const REMOTE_DARKENERS = new Set([1009, 10001009, 20001009, 20011009, 1020, 10001020, 20001020, 20011020]);
+/** Others' attacks whose packet gives them no pose: Heal, Hurricane (both), Rapid Fire, Grenade, Spark, Poison Bomb. */
+const REMOTE_NO_POSE = new Set([2301002, 3121004, 13111002, 5221004, 5201002, 15111006, 14111006]);
+/** Held shots whose pose stays on one frame while held: Hurricane (both) and Rapid Fire. */
+const HOLD_SHOT_IDS = new Set([3121004, 13111002, 5221004]);
+/** Others' attacks that play no cast art as they come in: Hurricane (both), Rapid Fire, Grenade, Recoil Shot, Spark, Wind Archer's Final Attack, Poison Bomb. */
+const REMOTE_NO_CAST_ART = new Set([3121004, 13111002, 5221004, 5201002, 5201006, 15111006, 13101002, 14111006]);
 
 export class GamePlayers {
   playerAt(x, y) { for (const rp of this.others.values()) if (this.hitsChar(rp, x, y)) return rp; return null; }
@@ -233,16 +245,30 @@ export class GamePlayers {
     }
     // (an Energy Charge blow plays no action, skill art or shake on its maker)
     if (rp && !holding && a.kind !== 'energy') {
-      rp.attack = this.actionName(a.action); rp.facingRight = !a.facingLeft;
-      rp.frame = 0; rp.frameT = 0; rp.action = rp.attack;
+      // their facing always; their pose (and the 5s ready stance after it) but for Heal, Hurricane, Rapid Fire,
+      // Grenade, Spark and Poison Bomb, whose packets the client takes no pose from
+      const act = this.actionName(a.action);
+      rp.facingRight = !a.facingLeft; rp.skillLevel = a.skillLevel || 0;
+      if (!REMOTE_NO_POSE.has(a.skill)) {
+        rp.attack = act;
+        rp.alertUntil = performance.now() + 5000;   // after it they stand ready (alert) for 5s, as you do
+        rp.frame = 0; rp.frameT = 0; rp.action = rp.attack;
+      }
       rp.attackScale = this.attackScale(Math.max(2, Math.min(10, a.speed ?? 6)));
       if (a.skill === BOOMERANG_STEP) {   // unseen for the pose
         let len = 0; for (let i = 0; i < rp.look.frameCount(rp.attack); i++) len += rp.look.delay(rp.attack, i);
         rp.boomerangUntil = performance.now() + len * rp.attackScale;
       }
-      if (a.skill) this.playSkillEffect(a.skill, rp, false, 'effect', rp.attackScale);
+      // another's Recoil Shot: only the copy left where they fired it
+      if (a.skill === 5201006) this.leaveCopy(a.skill, rp);
+      // another's Bamboo Rain or Rage of Pharaoh darkens your screen behind you, as the client does it
+      if (REMOTE_DARKENERS.has(a.skill)) this.darken(720, 3200, 520, 255, this.player);
+      // (not for another's Hurricane, Rapid Fire, Grenade, Recoil Shot, Spark, Wind Archer's Final Attack or Poison Bomb)
+      if (a.skill && !REMOTE_NO_CAST_ART.has(a.skill) && !(a.skill === 4221001 && (a.display & 0x20))) this.playSkillEffect(a.skill, rp, false, 'effect', rp.attackScale);
+      // their ultimate's rain over its box, their Explosion's or Big Bang's bursts, at their skill's level and charge
+      if (a.kind === 'magic' && a.skill) this.spellArt(a.skill, a.skillLevel, rp, a.charge || 0);
       this.remoteAfterimage(rp, a.skill, a.kind);
-      delay = (a.kind === 'ranged' && SHOT_LAUNCH[a.skill]) || rp.look.attackDelay(rp.attack) * rp.attackScale;
+      delay = (a.kind === 'ranged' && SHOT_LAUNCH[a.skill]) || rp.look.attackDelay(act) * rp.attackScale;
       if (SHAKERS.has(a.skill)) this.startShake(a.skill, 400 - Math.min(400, Math.hypot(rp.x - this.player.x, rp.y - this.player.y)), delay);
     }
     // only a spell with a ball is shot; one without lands where it is
@@ -258,7 +284,7 @@ export class GamePlayers {
       })
       : Promise.resolve(null);
     Promise.all([ball, plan]).then(([hasBall, plan]) => {
-      const shoots = rp && (a.kind === 'ranged' || hasBall);
+      const shoots = rp && (a.kind === 'ranged' || hasBall) && !SHOTLESS.has(a.skill);
       let order = a.targets;
       // a swing's hits go through the monsters from one end, starting on the side where they lie
       if (!shoots && a.kind !== 'magic' && rp && a.skill !== BAND_OF_THIEVES && a.skill !== SPARK) {
@@ -274,17 +300,24 @@ export class GamePlayers {
         if (!e || e.pending) continue;
         fired++;
         e.pendingHits = (e.pendingHits || 0) + 1;
+        // which of the skill's hit art this monster gets, and its hitAfter: the art starts that far ahead of the blow
+        // (Meteor Shower's 1800ms...), as the client's hit queue has it for everyone's attacks
+        if (looks[i] == null) looks[i] = this.hitIndex(a.skill, rp, a.skillLevel || null);
+        const cash = a.kind === 'ranged' && [5020, 5021].includes(Math.floor(a.projectile / 1000)) ? a.projectile : 0;
+        const planned = plan?.targets.find((p) => p.mob === e);
+        const at = planned ? delay + planned.delay : shoots ? null : delay + hitWave(i, a.kind, a.skill, true);
+        const lead = at !== null && a.skill ? this.hitLead(a.skill, looks[i] ?? null, rp, a.skillLevel || null) : 0;
+        if (lead) this.after(Math.max(0, at - lead), () => this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, 'art', null, a.skillLevel || null, rp.attack));
         const land = () => {
           e.takeDamage(t.dmg.reduce((s, x) => s + x, 0));   // the flinch is its controller's to show
-          this.damageNumbers(e, t.dmg, false, a.skill, t.crit, ...this.lineTiming(rp));
-          this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, a.kind === 'ranged' && [5020, 5021].includes(Math.floor(a.projectile / 1000)) ? a.projectile : 0);
+          if (!NO_NUMBERS.has(a.skill)) this.damageNumbers(e, t.dmg, false, a.skill, t.crit, ...this.lineTiming(rp));
+          this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, lead ? 'sound' : 'both', null, a.skillLevel || null, rp.attack);
           const last = lineDelay(a.skill, t.dmg.length - 1, ...this.lineTiming(rp));
           this.linesLanded(e, last);
           if (--e.pendingHits <= 0) { if (e.queuedKill) this.after(last, () => { if (e.queuedKill) this.finishKill(e); }); else this.releaseDrops(e); }
         };
-        const planned = plan?.targets.find((p) => p.mob === e);
-        if (planned) this.after(delay + planned.delay, land);
-        else if (shoots) this.after(delay, () => this.shoot(a.skill, rp, e, a.projectile, land)); else this.after(delay + hitWave(i, a.kind, a.skill, true), land);
+        if (at !== null) this.after(at + (LATE_BLOWS.has(a.skill) ? 360 : 0), land);
+        else this.after(delay, () => this.shoot(a.skill, rp, e, a.projectile, land));
       }
       // a spell that hit nothing we can see still flies, as our own miss does: 300px ahead, stopped by a wall
       if (rp && hasBall && !fired && !AREA_SPELLS.has(a.skill) && a.skill !== CHAIN_LIGHTNING && !SWEEPS.has(a.skill)) {
@@ -298,7 +331,11 @@ export class GamePlayers {
   onPlayerDamaged(d) {
     const rp = this.others.get(d.id);
     // Shadow Shifter dodged it: its art, a MISS
-    if (rp && d.damage === -1 && d.fake) { this.playSkillEffect(d.fake, rp, false, 'special'); setExpression(rp, 2, HIT_FACE_TIME); this.vfx?.damage(rp, [0], 'violet'); return; }
+    if (rp && d.damage === -1 && d.fake) {
+      this.playSkillEffect(d.fake, rp, false, 'special');
+      if (d.fake === 4120002 || d.fake === 4220002) setExpression(rp, 2, HIT_FACE_TIME);   // (Shadow Shifter's, not Guardian's)
+      this.vfx?.damage(rp, [0], 'violet'); return;
+    }
     if (rp) this.vfx?.damage(rp, [d.damage], 'violet');
     if (rp && d.damage > 0) setExpression(rp, 1, HIT_FACE_TIME);
     const dam = rp && d.mobId && CHAR_DAM[d.from];

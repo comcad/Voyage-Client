@@ -50,7 +50,7 @@ export class GameMovement {
       // on a ladder or rope you let go: with no input the plain physics runs, not the climb, and you fall
       if (p.ladder) { p.ladder = null; p.attack = null; p.vx = 0; p.vy = 0; }
       this.coast(dt);
-      this.advanceFrame(p.fh ? look.standAction() : this.airAction(), dt);
+      this.advanceFrame(p.fh ? this.restAction() : this.airAction(), dt);
       return;
     }
     const ms = this.moveStats(), JUMP = PHYS.jump * ms.jump;   // air steering stays unscaled
@@ -81,7 +81,7 @@ export class GameMovement {
         if (CHARGE_BLOWS.has(c.id)) chargingFree = true;
         else {
           if (!p.fh) this.playerFall(dt, 0, 0, ms);
-          this.advanceFrame(c.pose, dt); return;
+          this.advanceFrame(c.pose, dt, -1, p.attackScale || 1); return;
         }
       }
       else this.releaseCharge();
@@ -92,8 +92,12 @@ export class GameMovement {
       k.t += dt;
       if (this.heldSkill() === k.id && !this.dead && !this.hasDisease(STUN)) {
         if (p.fh) p.vx = 0; else this.playerFall(dt, 0, 0, ms);
-        this.advanceFrame(k.pose, dt);
-        if (HELD_SHOTS.has(k.id)) this.hurricaneShot(k);
+        // Hurricane's shoot1 plays to its third frame and stays there, Rapid Fire's rapidfire stays on its first, at the
+        // attack's speed; the shots leave the pose as it is
+        const held = HELD_SHOTS.has(k.id);
+        // (with no pose of its own - Piercing Arrow - you stand, or fall, as you are)
+        this.advanceFrame(k.pose || (p.fh ? this.restAction() : this.airAction()), dt, held ? (k.pose === 'rapidfire' ? 0 : 2) : -1, held ? this.attackScale() : null);
+        if (held) this.hurricaneShot(k);
         if (this.keydown) return;
       } else this.endKeydown();
     }
@@ -267,9 +271,9 @@ export class GameMovement {
       }
       // landing keeps half the speed when you hold the same way (or nothing) and stops you holding the other way
       if (p.fh) p.vx = dir * p.vx >= 0 ? p.vx * 0.5 : 0;
-      action = p.fh ? look.standAction() : this.airAction();
+      action = p.fh ? this.restAction() : this.airAction();
     }
-    action ??= look.standAction();
+    action ??= this.restAction();
 
     const b = map.bounds;
     p.x = Math.max(fh.wallL, Math.min(fh.wallR, p.x));     // the side walls
@@ -358,14 +362,16 @@ export class GameMovement {
     return !id || Math.floor(id / 10000) !== 193 || (id >= 1932001 && id <= 1932011 && id !== 1932006);
   }
 
-  advanceFrame(action, dt) {
+  /** `holdAt`: a frame the pose stops on (a held shot's); `scale`: its speed, in place of the attack's. */
+  advanceFrame(action, dt, holdAt = -1, scale = null) {
     const p = this.player, look = this.look;
     if (!look.has(action)) action = look.standAction();
     if (p.action !== action) { p.action = action; p.frame = 0; p.frameT = 0; p.back = false; }
     p.frameT += dt * 1000;
     let finished = false;
-    const k = p.attack && action === p.attack ? p.attackScale || 1 : 1;   // attacks run at the weapon's speed
+    const k = scale ?? (p.attack && action === p.attack ? p.attackScale || 1 : 1);   // attacks run at the weapon's speed
     while (p.frameT >= look.delay(action, p.frame) * k) {
+      if (p.frame === holdAt) { p.frameT = 0; break; }
       p.frameT -= look.delay(action, p.frame) * k;
       const nx = look.nextFrame(action, p.frame, p.back);
       p.frame = nx.frame; p.back = nx.back;
@@ -386,6 +392,11 @@ export class GameMovement {
   // ------------------------------------------------------------------ sitting
   /** Standing still on a floor: not in the air, on a ladder or rope, nor moving either way. */
   standingStill() { const p = this.player; return !!p.fh && !p.ladder && !(p.vx || 0) && !(p.vy || 0); }
+  /**
+   * Standing on a floor: ready (alert) for 5s after an attack, a held or prepared skill starting, or a blow that hurt
+   * (alertUntil), standing (stand1 / stand2) otherwise. Others see the same, from your movement's stance.
+   */
+  restAction() { return performance.now() < (this.alertUntil || 0) ? 'alert' : this.look.standAction(); }
 
   // ------------------------------------------------------------------ network sync
   currentStance() {
@@ -397,6 +408,7 @@ export class GameMovement {
     else if (!p.fh) st = this.airAction();
     else if (p.action === 'prone') st = 'prone';
     else if (p.action.startsWith('walk')) st = 'walk';
+    if (st === 'stand' && performance.now() < (this.alertUntil || 0)) st = 'alert';
     return stanceByte(st, !p.facingRight);
   }
 

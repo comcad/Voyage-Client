@@ -70,8 +70,14 @@ export const SWEEPS = new Set([2121003, 2221003, 12111006]), SWEEP_STRIKES = new
  * the Aran combos.
  */
 export const BOX_SHOTS = new Set([15111006, 15111007, 11101004, 14101006, 13101005, 21100004, 21110004, 21120006]);
+/** Box shots that throw nothing at all (no star, arrow or ball flies): Storm Break, Vampire, Combo Tempest. */
+export const SHOTLESS = new Set([13101005, 14101006, 21120006]);
 /** When a shot leaves (ms into the attack), whatever the attack speed: Double Shot, Burst Fire, Cannon, Torpedo, Shark Wave. */
-export const SHOT_LAUNCH = { 5001003: 90, 5210000: 90, 5221007: 180, 5221008: 600, 15111007: 449 };
+export const SHOT_LAUNCH = { 5001003: 90, 5210000: 90, 5221007: 180, 5221008: 600, 15111007: 449, 3221001: 300, 13111006: 618, 13111007: 561 };
+/** Blows that show no damage number, for anyone: Heaven's Hammer, Hypnotize, Combo Tempest. */
+export const NO_NUMBERS = new Set([1221011, 5221009, 21120006]);
+/** Blows that land 360ms after their art's time (taken as for any other): Meteor Shower (both), Blizzard. */
+export const LATE_BLOWS = new Set([2121007, 12111003, 2221007]);
 /**
  * Energy Orb: only with a full Energy Charge. Its orb goes from 25px in front to the middle of the first monster on its
  * line, then on to the nearest monster ahead within 150px (up or down too, and no more than 400px past the first),

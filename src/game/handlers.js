@@ -46,6 +46,9 @@ import { EnergyBarWin } from '../ui/hud/energybar.js';
 import { GuildBBSWin } from '../ui/social/guildbbs.js';
 import { FredrickWin } from '../ui/trade/fredrick.js';
 import { TELEPORTS, TAB_NAMES, QUEST_GREY, HELD_SHOTS, COMBO_MASK, MORPH, GHOST_MASK, BERSERK, DS_MASK, WW_MASK, CHAR_DAM, BARRIER_MASK, HYPNOTIZE, isSkillVehicle, mountTired, SP_MASK, CHAT_COLORS, GROUP_KEYS } from './shared.js';
+import { DASH_LOOPS } from '../combat/casting.js';
+/** The beginners' Invincible Barrier and Power Explosion, every job group's: their `repeat` loops while they last. */
+const DOJO_REPEATS = new Set([1010, 1011, 10001010, 10001011, 20001010, 20001011, 20011010, 20011011]);
 import { setExpression, Game } from './game.js';
 
 /** ENABLE_TV's error codes. */
@@ -574,8 +577,9 @@ export class GameHandlers {
         if (!sm || sm.mine) return;
         const which = (dir & 0x7f) === 5 && sm.node?.attack2 ? 'attack2' : 'attack1';
         sm.facingRight = !(dir & 0x80); sm.play(which);
+        this.summonTiles(sm, sm.node?.[which]?.info, !sm.facingRight, Number(sm.node?.[which]?.info?.attackAfter) || 300);
         this.after(sm.node?.[which]?.info?.attackAfter || 300, () => {
-          for (const h of hits) { const m = this.lifeByOid.get(h.mob); if (m) this.summonHit(sm, m, [h.dmg], false, which); }
+          hits.forEach((h, i) => { const m = this.lifeByOid.get(h.mob); if (m) this.summonHit(sm, m, [h.dmg], false, which, i); });
         });
       }),
       // a struck summon: the attack's hit art on it (and its CharDam sound), and when it was hurt its hit pose for 1.5s
@@ -679,7 +683,7 @@ export class GameHandlers {
       foreignCancel: later((id, m1, m2) => this.onOther(id, (rp) => {
         if (rp.diseases) rp.diseases = rp.diseases.filter((x) => !((x.m1 & m1) || (x.m2 & m2)));
         if (BigInt.asUintN(64, BigInt(m2)) & COMBO_MASK) rp.combo = 0;
-        if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) rp.mount = 0;
+        if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) { if (rp.mount) this.mountArt(rp, rp.mount); rp.mount = 0; }
         if (BigInt.asUintN(64, BigInt(m2)) & DS_MASK || BigInt.asUintN(64, BigInt(m1)) & WW_MASK) rp.hidden = false;
         if (BigInt.asUintN(64, BigInt(m2)) & SP_MASK) rp.partner = false;
         if (BigInt.asUintN(64, BigInt(m2)) & MORPH) this.setMorph(rp, 0);
@@ -704,7 +708,7 @@ export class GameHandlers {
         await this.assets.preload(anim.frames);
         this.fx.push({ anim, follow: ent, flip: false });
       }),
-      foreignMount: later((id, item) => this.onOther(id, (rp) => { rp.mount = item; this.mountData(item); })),
+      foreignMount: later((id, item) => this.onOther(id, (rp) => { rp.mount = item; this.mountData(item); if (item) this.mountArt(rp, item); })),
       foreignPartner: later((id) => this.onOther(id, (rp) => { rp.partner = true; })),
       foreignHidden: later((id) => this.onOther(id, (rp) => { rp.hidden = true; })),
       foreignCombo: later((id, value) => { const rp = this.others.get(id); if (rp) rp.combo = value; }),
@@ -713,7 +717,11 @@ export class GameHandlers {
       foreignBuffs: later((id, st) => this.onOther(id, (rp) => {
         if (st.soulArrow) rp.soulArrow = true;
         if (st.weaponCharge) rp.weaponCharge = st.weaponCharge;
-        if (st.dashSpeed || st.dashJump) rp.dash = (st.dashSpeed || st.dashJump).reason;
+        if (st.dashSpeed || st.dashJump) {
+          const id = (st.dashSpeed || st.dashJump).reason;
+          rp.dash = id;
+          if (DASH_LOOPS.has(id)) this.dashLoop(rp, id, () => rp.dash === id && this.others.get(rp.id) === rp);
+        }
         if (st.partyBooster) rp.speedInfusion = st.partyBooster.value;
         if (st.energyCharged) { rp.energy = st.energyCharged.value; this.energyAura(rp, st.energyCharged.reason); }
         if (st.barrier) { rp.barrier = true; this.barrierShield(rp); }
@@ -843,17 +851,24 @@ export class GameHandlers {
       buff: (b) => {
         // the Battleship (1932000) given while on a ladder or rope: the client turns it down itself
         if (b.mount && Math.floor(b.mount / 10000) === 193 && !isSkillVehicle(b.mount) && this.player.ladder) { this.net?.cancelBuff(5221006); return; }
-        if (b.mount) { this.riding = { item: b.mount, skill: b.source }; this.mountData(b.mount); if (b.source === 5221006) this.battleshipHp = undefined; }
+        if (b.mount) { this.riding = { item: b.mount, skill: b.source }; this.mountData(b.mount); if (b.source === 5221006) this.battleshipHp = undefined; this.after(0, () => this.mountArt(this.player, b.mount)); }
         if (b.morph) { this.morphReason = b.morphSource; this.setMorph(this.player, b.morph); }
         if (b.ghost) this.setGhost(this.player, b.ghost);
         this.buffs = this.buffs.filter((x) => x.source !== b.source);
         if (BigInt.asUintN(64, BigInt(b.m2 ?? 0)) & BARRIER_MASK) this.after(0, () => this.barrierShield(this.player));
+        if (DASH_LOOPS.has(b.source)) this.after(0, () => this.dashLoop(this.player, b.source, () => this.buffs.some((x) => x.source === b.source && x.until > Date.now())));
+        // Invincible Barrier / Power Explosion: their `repeat` loops on you, never mirrored, while it lasts
+        if (DOJO_REPEATS.has(b.source) && !(this.repeatFx ??= new Set()).has(b.source)) {
+          this.repeatFx.add(b.source);
+          const on = () => this.buffs.some((x) => x.source === b.source && x.until > Date.now()) || (this.repeatFx.delete(b.source), false);
+          this.after(0, () => this.loopSkillEffect(b.source, this.player, 'repeat', on, 1, true).then((f) => { if (!f) this.repeatFx.delete(b.source); }));
+        }
         this.buffs.push({ source: b.source, until: Date.now() + b.duration, dur: b.duration, m1: b.m1, m2: b.m2, hbHp: b.hbHp, hbMp: b.hbMp, sharpEyes: b.sharpEyes, speed: b.speed, jump: b.jump,
           watk: b.watk, matk: b.matk, hands: b.hands, acc: b.acc, booster: b.booster, infusion: b.infusion, mapleWarrior: b.mapleWarrior, combo: b.combo, stance: b.stance, wdef: b.wdef, mdef: b.mdef, avoid: b.avoid,
           infinity: b.infinity, concentrate: b.concentrate });
       },
       cancelBuff: (m1, m2) => {
-        if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) this.riding = null;
+        if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) { if (this.riding?.item) this.mountArt(this.player, this.riding.item); this.riding = null; }
         if (BigInt.asUintN(64, BigInt(m2)) & MORPH) this.setMorph(this.player, 0);
         if (BigInt.asUintN(64, BigInt(m2)) & GHOST_MASK) this.setGhost(this.player, 0);
         this.buffs = this.buffs.filter((b) => !((b.m1 & m1) || (b.m2 & m2)));
@@ -863,12 +878,6 @@ export class GameHandlers {
       affected: later(async (chrId, skillId) => {
         const ent = chrId === null ? this.player : this.others.get(chrId);
         if (!ent) return;
-        const node = this.byCharLevel(await this.skills?.ensure(skillId), ent);
-        if (ent === this.player && Number(node?.affected?.repeat)) {
-          const keep = () => this.buffs.some((b) => b.source === skillId && b.until > Date.now());
-          this.after(0, () => this.loopSkillEffect(skillId, ent, 'affected', keep));
-          return;
-        }
         this.playSkillEffect(skillId, ent, false, 'affected');
       }),
       skillSpecial: later((chrId, skillId) => { const ent = chrId === null ? this.player : this.others.get(chrId); if (ent) this.playSkillEffect(skillId, ent, false, 'special'); }),
@@ -889,7 +898,8 @@ export class GameHandlers {
         }
         this.skillPose(rp, skillId, skillLevel);
       }),
-      skillPose: later((chrId, skillId, level) => this.skillPose(this.player, skillId, level)),
+      // the server's word that a skill went off on you (MP Eater draining): its pose and its cast art, as another's
+      skillPose: later((chrId, skillId, level) => { this.skillPose(this.player, skillId, level); this.playSkillEffect(skillId, this.player, true); }),
       // a skill being charged or wound up: they stand in its prepare pose (or as they are, for a pose the client
       // doesn't know), with its prepare art, then its keydown art from its prepare time on, until it goes off
       // the action the packet names (facing as it says, at its speed), held - a keydown skill's until it's let go
@@ -903,9 +913,9 @@ export class GameHandlers {
         const charge = { id: skillId, pose, until: performance.now() + (node.keydown ? Infinity : 2000) };
         rp.charge = charge;
         const keep = () => rp.charge === charge && this.others.get(chrId) === rp;
-        if (frames(node.prepare).length) this.playSkillEffect(skillId, rp, false, 'prepare');
+        if (frames(node.prepare).length) this.playSkillEffect(skillId, rp, false, 'prepare', rp.attackScale);
         const at = Number(node.prepare?.time) || 0;
-        if (node.keydown) this.after(at, () => { if (keep()) this.loopSkillEffect(skillId, rp, 'keydown', keep); });
+        if (node.keydown) this.after(at, () => { if (keep()) this.loopSkillEffect(skillId, rp, 'keydown', keep, rp.attackScale); });
       }),
       // let go: Hurricane and Rapid Fire end with their keydownend art
       foreignSkillCancel: later((chrId, skillId) => {

@@ -13,6 +13,7 @@ import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { UI_W, snapPx } from '../render/view.js';
 import { TELEPORTS, TELEPORT_DELAY, DRAGON_ROAR, MONSTER_MAGNETS, CHARGE_HOLD, AMPLIFIERS, EXPLOSION, CORKSCREWS, CHARGE_BLOWS, HEAL, RESURRECTION, AIR_SPELLS, FULL_ENERGY, HURRICANE_GAP, TICK, PIERCING_ARROW, PIERCE_HOLD, RAPID_FIRE, HELD_SHOTS, AMMO_OUT, SHADOW_MESO, FINISHERS, ORB_RADIUS, ORB_TURN_MS, SHADOW_STARS, WINGS, BERSERK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, BARRIER_MASK, GRENADES, GRENADE_REUSES, GAUGE1, GAUGED, CHARGE_LOOKS, HOLD_ART, MONSTER_RIDERS, FLASH_JUMPS_NW, REVERSE } from '../game/shared.js';
 import { Game } from '../game/game.js';
+import { PUPPETS } from '../companions/summons.js';
 
 /** fieldLimit bit: no movement skills (Teleport, Monster Magnet...) on this map. */
 const FIELD_NO_MOVEMENT_SKILLS = 0x2;
@@ -49,6 +50,14 @@ const MYSTIC_DOOR = 2311002, SMOKESCREEN = 4221006;
 /** Buffs whose request waits 1000ms after the last one (others 300): Smokescreen and Recovery Aura. */
 const SLOW_REQUESTS = new Set([SMOKESCREEN, 22161003]);
 
+/** Another player's movement stances that are off the floor (no Dash loop shows then). */
+const AIRBORNE = new Set(['jump', 'fly', 'ladder', 'rope']);
+/** The skills whose `special` loops while their dash is on: Dash (Pirate, Thunder Breaker), Space Dash (Explorer, Cygnus). */
+export const DASH_LOOPS = new Set([5001005, 15001003, 1014, 10001015]);
+
+/** How long you stand ready (alert) after an attack, a held or prepared skill starting, or a blow that hurt. */
+const ALERT_MS = 5000;
+
 export class GameCasting {
 
   /**
@@ -79,8 +88,9 @@ export class GameCasting {
     if (MONSTER_MAGNETS.has(id)) this.reuseAt = { ...this.reuseAt, [id]: performance.now() + 2000 };   // 2s from the hold starting
     this.catchBreath();
     this.net?.skillEffect(id, lv, known ? this.actionId(pose) : 0x7fff, !p.facingRight, this.attackSpeed());
-    if (node?.keydown) this.loopSkillEffect(id, p, 'keydown', () => this.charging?.id === id);
-    if (frames(node?.prepare).length) this.playSkillEffect(id, p, false, 'prepare');
+    this.alertUntil = performance.now() + ALERT_MS;   // (a skill being prepared leaves you ready for 5s)
+    if (node?.keydown) this.loopSkillEffect(id, p, 'keydown', () => this.charging?.id === id, p.attackScale);
+    if (frames(node?.prepare).length) this.playSkillEffect(id, p, false, 'prepare', p.attackScale);
     this.holdLoop(id);
     return true;
   }
@@ -128,7 +138,7 @@ export class GameCasting {
     this.grenades.push({ anim, x: at.x, y: at.y - 28, vx: dir * v, vy: -v, t: 0, flip: right, land: (x, y) => {
       land?.(x, y);
       const sp = Game.fxNode(node?.special);
-      if (sp) { const a = new Anim(sp, false); this.assets.preload(a.frames).then(() => this.fx.push({ anim: a, x, y, flip: right })); }
+      if (sp) { const a = new Anim(sp, false); this.assets.preload(a.frames).then(() => this.fx.push({ anim: a, x, y, flip: right, rate: 0.8 })); }
     } });
   }
   /** Grenades in the air: they fall and go off on the first floor they reach (or after 3s). */
@@ -184,33 +194,57 @@ export class GameCasting {
     ent.attack = act; ent.action = act; ent.frame = 0; ent.frameT = 0;
   }
   /** Another player's full Energy Charge: its effect/1 on them, looping, until it's spent. */
+  /**
+   * Dash (the Pirate's and the Thunder Breaker's) and Space Dash: their `special` loops on whoever has it on for as long
+   * as it lasts (`keep`), seen only while they stand on a floor, turning with them.
+   */
+  async dashLoop(ent, id, keep) {
+    if (ent.dashFx === id) return;
+    ent.dashFx = id;
+    const done = () => { if (ent.dashFx === id) ent.dashFx = null; return false; };
+    const fx = Game.fxNode((await this.skills?.ensure(id))?.special);
+    if (!fx || !keep()) { done(); return; }
+    const anim = new Anim(fx, true);
+    await this.assets.preload(anim.frames);
+    if (!keep()) { done(); return; }
+    const show = ent === this.player ? () => !!this.player.fh && !this.player.ladder : () => !AIRBORNE.has(ent.state);
+    this.fx.push({ anim, follow: ent, show, keep: () => (ent.dashFx === id && keep()) || done() });
+  }
   async energyAura(rp, id) {
     if ((rp.energy || 0) < FULL_ENERGY || rp.energyFx) return;
     rp.energyFx = true;
-    const keep = () => (rp.energy || 0) >= FULL_ENERGY && this.others.get(rp.id) === rp;
-    const fx = Game.fxNode((await this.skills?.ensure(id))?.effect?.[1]);
-    if (!fx || !keep()) { rp.energyFx = null; return; }
-    const anim = new Anim(fx, true);
-    await this.assets.preload(anim.frames);
-    this.fx.push({ anim, follow: rp, keep: () => keep() || (rp.energyFx = null) });
+    this.energyFull(rp, id, () => (rp.energy || 0) >= FULL_ENERGY && this.others.get(rp.id) === rp, () => { rp.energyFx = null; return false; });
   }
-  /** A full Energy Charge shows its effect/1 on you, looping, until the charge is spent. */
   async energyOrb() {
     if ((this.energy || 0) < FULL_ENERGY || this.energyFx) return;
     const id = Math.floor((this.stats?.job || 0) / 1000) === 1 ? THUNDER_ENERGY_CHARGE : ENERGY_CHARGE;
     this.energyFx = true;
-    const fx = Game.fxNode((await this.skills?.ensure(id))?.effect?.[1]);
-    const keep = () => (this.energy || 0) >= FULL_ENERGY && !this.dead;
-    if (!fx || !keep()) { this.energyFx = null; return; }
-    const anim = new Anim(fx, true);
-    await this.assets.preload(anim.frames);
-    this.fx.push({ anim, follow: this.player, keep: () => keep() || (this.energyFx = null) });
+    this.energyFull(this.player, id, () => (this.energy || 0) >= FULL_ENERGY && !this.dead, () => { this.energyFx = null; return false; });
   }
-  async loopSkillEffect(id, ent, branch, keep) {
+  /**
+   * Energy Charge filling up, yours or another's: its effect/0 once (with its Use, where it has one), then from 1.35s
+   * later its effect/1 over and over for as long as the gauge stays full. `done` clears the mark and returns false.
+   */
+  async energyFull(ent, id, keep, done) {
+    const node = await this.skills?.ensure(id);
+    if (!keep()) { done(); return; }
+    const once = Game.fxNode(node?.effect?.[0]), loop = Game.fxNode(node?.effect?.[1]);
+    if (once) this.pushEffect(once, ent);
+    sfx.play(`Skill/${pad(id, 7)}/Use`);
+    this.after(1350, async () => {
+      if (!loop || !keep()) { done(); return; }
+      const anim = new Anim(loop, true);
+      await this.assets.preload(anim.frames);
+      if (!keep()) { done(); return; }
+      this.fx.push({ anim, follow: ent, keep: () => keep() || done() });
+    });
+  }
+  /** `branch` of skill id looping on `ent` while keep() holds, at `rate`; `fixed`: never mirrored. */
+  async loopSkillEffect(id, ent, branch, keep, rate = 1, fixed = false) {
     const node = await this.skills?.ensure(id);
     const layers = HOLD_ART.has(branch) ? Game.fxLayers(node, branch) : [{ fx: Game.fxNode(node?.[branch]), under: false }].filter((l) => l.fx);
     if (!layers.length || !keep()) return;
-    const shown = layers.map(({ fx, under }) => ({ anim: new Anim(fx, true), follow: ent, keep, under }));
+    const shown = layers.map(({ fx, under }) => ({ anim: new Anim(fx, true), follow: ent, keep, under, rate, fixed }));
     await this.assets.preload(shown.flatMap((f) => f.anim.frames));
     if (!keep()) return;
     this.fx.push(...shown);
@@ -274,25 +308,30 @@ export class GameCasting {
     if (this.player.ladder) return false;
     const p = this.player, sb = this.skills, ld = sb.levelData(id, lv), wcat = Math.floor(this.weaponId() / 10000);
     if (!this.skillKeyPressed || p.attack) return false;
+    // lying down, Hurricane / Rapid Fire / Piercing Arrow is the plain attack instead (the prone stab)
+    if (p.fh && (p.action === 'prone' || p.action === 'proneStab')) return this.attack(0);
     if (this.net) {
       if (!sb.weaponOk(id, this.weaponId())) { this.notice("You cannot use this skill with the weapon you're equipped with."); return false; }
+      // out of arrows, stars or bullets: said, and the plain attack (a swing) instead
       if (!this.hasAmmo(id)) {
         this.notice(AMMO_OUT[wcat] || AMMO_OUT[145]);
-        return id === RAPID_FIRE ? this.attack(0) : false;
+        return this.attack(0);
       }
       if (!this.skillCostOk(id, ld)) return false;
     }
     if (!this.canExclusive(300)) return false;   // the start waits its turn: nothing waiting for an answer, 300ms apart
     // a monster within the weapon's swing gets the swing (or a Mortal Blow) and Hurricane / Rapid Fire doesn't start
     if (HELD_SHOTS.has(id) && this.swingsClose()) return this.attack(0);
-    const action = sb.node(id)?.prepare?.action;
-    const pose = action && this.look.has(action) ? action : this.defaultAttackAction('ranged');
+    // a prepare action the client has no pose for (Piercing Arrow's "dash") sets none and goes out as none
+    const action = sb.node(id)?.prepare?.action, known = !action || ACTIONS.includes(action);
+    const pose = !action ? this.defaultAttackAction('ranged') : known && this.look.has(action) ? action : null;
     // Rapid Fire's last shot is remembered between holds: a new hold fires at once unless one went under 101ms ago
     const start = performance.now(), last = id === RAPID_FIRE && this.rapidFireAt ? this.rapidFireAt - start : -Infinity;
     this.keydown = { id, lv, t: 0, tick: 0, last, start, pose };
     p.frame = 0; p.frameT = 0;
     this.catchBreath();
-    this.net?.skillEffect(id, lv, this.actionId(pose), !p.facingRight, this.attackSpeed());
+    this.net?.skillEffect(id, lv, pose ? this.actionId(pose) : 0x7fff, !p.facingRight, this.attackSpeed());
+    this.alertUntil = performance.now() + ALERT_MS;   // (a skill being prepared leaves you ready for 5s)
     if (LOOP_HOLDS.has(id)) this.holdLoop(id); else sfx.play(`Skill/${pad(id, 7)}/Use`);
     this.keydownArt(this.keydown);
     return true;
@@ -305,7 +344,7 @@ export class GameCasting {
     const node = await this.skills.ensure(k.id), p = this.player;
     const prep = Game.fxLayers(node, 'prepare'), loop = Game.fxLayers(node, 'keydown');
     const show = async (layers, repeat) => {
-      const shown = layers.map(({ fx, under }) => ({ anim: new Anim(fx, repeat), follow: p, under }));
+      const shown = layers.map(({ fx, under }) => ({ anim: new Anim(fx, repeat), follow: p, under, rate: this.attackScale() }));
       await this.assets.preload(shown.flatMap((f) => f.anim.frames));
       if (this.keydown !== k) return [];
       this.fx.push(...shown); return shown;
@@ -397,11 +436,16 @@ export class GameCasting {
     // its request waits its turn: nothing waiting for an answer, and 300ms from the last request sent or answered
     // (Mystic Door 200, Smokescreen and Recovery Aura 1000)
     if (!this.canExclusive(id === MYSTIC_DOOR ? 200 : SLOW_REQUESTS.has(id) ? 1000 : 300)) return false;
-    // a buff with a pose of its own doesn't go while the last pose (a cast, a swing) is still playing
-    if (this.skills.action(id) && p.attack) return false;
+    // a buff poses only when its data names a pose (on a ladder or rope, ladder2 / rope2 instead), at the pose's own
+    // speed whatever the last attack's was; such a buff doesn't go while the last pose (a cast, a swing) is still
+    // playing. One that names none (Hero's Will, a mount, Dash...) leaves you as you are.
+    // a summon (but a Puppet) is only cast standing on a floor
+    if (node?.summon && !PUPPETS.has(id) && !p.fh) return false;
+    const own = this.skills.action(id);
+    if (own && p.attack) return false;
     if (BUFF_SPOT.has(id) && !this.spotAllows('buff', 20)) return false;
-    const action = p.ladder ? (p.ladder.l ? 'ladder2' : 'rope2') : this.skills.action(id) || 'alert2';
-    if (this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; }
+    const action = own && (p.ladder ? (p.ladder.l ? 'ladder2' : 'rope2') : own);
+    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = 1; }
     if (id === RESURRECTION) {
       // the members it brings back; in a party with nobody to bring back you cast, but nothing goes out (no MP, no
       // cooldown)
@@ -666,7 +710,8 @@ export class GameCasting {
     const k = (p.facingRight ? 1 : -1) * (ld?.x || 0), v = p.vx || 0;
     p.vx = k > 0 ? (v < k ? Math.min(v + k, k) : v) : (v > k ? Math.max(v + k, k) : v);
     const action = this.skills.action(id);
-    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; }
+    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = 1; }
+    this.playSkillEffect(id, p);
     this.reuseAt = { ...this.reuseAt, [id]: performance.now() + COMBAT_STEP_REUSE };
     return true;
   }
@@ -685,10 +730,13 @@ export class GameCasting {
     this.chakra = { x: ld?.x || 100 };
     this.catchBreath();
     this.net?.skillEffect(id, lv, this.actionId(pose), !p.facingRight, this.attackSpeed());
-    this.playSkillEffect(id, p, false, 'prepare');
+    this.alertUntil = performance.now() + ALERT_MS;   // (a skill being prepared leaves you ready for 5s)
+    this.playSkillEffect(id, p, false, 'prepare', p.attackScale);
     this.after(this.frameTime(pose, this.look.frameCount(pose)) * p.attackScale, () => {
       this.chakra = null;
       if (this.dead || !this.canExclusive(300)) return;
+      const own = this.skills.action(id);
+      if (own && this.look.has(own)) { p.attack = own; p.frame = 0; p.frameT = 0; p.action = own; p.attackScale = 1; }
       this.playSkillEffect(id, p);
       this.net?.specialMove(id, lv, null);
       if (this.net) this.lockExclusive();   // until the server's answer

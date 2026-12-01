@@ -127,7 +127,7 @@ export class GameLooks {
   /** Etc/EmotionEffect.img/<expression>: art some expressions show beside the face. */
   async emotionEffect(ent, n) {
     const node = (this.emotionFx ??= await this.assets.json('Etc/EmotionEffect.img'))?.[EMOTES[n - 1]];
-    if (frames(node).length) this.pushEffect(node, ent);
+    if (frames(node).length) this.pushEffect(node, ent, 1, false, null, false, true);
   }
 
   /**

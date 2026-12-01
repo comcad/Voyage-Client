@@ -16,7 +16,9 @@ export const RANGED_WEAPONS = new Set([145, 146, 147, 149]); // bow, crossbow, c
  * Arrow, Power Crash and Magic Crash, Ninja Ambush (they weaken monsters; the server finds them).
  */
 const NOT_ATTACKS = new Set([1211003, 1211004, 1211005, 1211006, 1211007, 1211008, 1221003, 1221004, 11111007, 3101004, 3201004,
-  13101003, 1311007, 1211009, 4121004, 4221004]);
+  13101003, 1311007, 1211009, 4121004, 4221004,
+  // the Thunder Breaker's Lightning Charge and Spark and the Aran's Snow Charge: buffs, cast as one
+  15101006, 15111006, 21111005]);
 /**
  * Skills that only ever go off by themselves, so a hotkey does nothing: Endure, the Final Attacks, Advanced Combo,
  * Guardian, Advanced Charge, Berserk, Hex of the Beholder, Critical Shot / Throw, Mortal Blow, Venomous Star / Stab and Vanish.
@@ -50,7 +52,7 @@ export const NO_AMMO_SHOTS = new Set([11101004, 15111007, 4121003, 4221003, 4111
 const SKILL_WEAPONS = {
   1101004: [30, 40], 1101005: [31, 41], 1201004: [30, 40], 1201005: [32, 42], 1301004: [43], 1301005: [44], 11101001: [30, 40],
   1111003: [30, 40], 1111005: [30, 40], 1111004: [31, 41], 1111006: [31, 41], 11111002: [30, 40], 11111003: [30, 40],
-  1121006: [30, 40, 31, 41], 1121008: [30, 40, 31, 41], 11111004: [30, 40], 1221007: [30, 40, 32, 42], 1211002: [30, 40, 32, 42],
+  1121006: [30, 40, 31, 41], 1121008: [30, 40, 31, 41], 11111004: [30, 40, 31, 41], 1221007: [30, 40, 32, 42], 1211002: [30, 40, 32, 42],
   1321003: [43, 44], 1311005: [43, 44], 1311006: [43, 44],
   1211003: [30, 40], 1211005: [30, 40], 1211007: [30, 40], 1221003: [30, 40], 11101002: [30, 40], 11111007: [30, 40],
   1211004: [32, 42], 1211006: [32, 42], 1211008: [32, 42], 1221004: [32, 42], 14101006: [47],

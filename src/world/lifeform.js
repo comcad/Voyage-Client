@@ -710,6 +710,7 @@ export class Life {
     }
     for (const e of this.statusArt.values()) {
       e.anim?.update(dt * 1000);
+      for (const l of e.layers || []) l.anim.update(dt * 1000);
       if (e.doom) for (const a of [e.doom.stand, e.doom.move, e.doom.mark]) a?.update(dt * 1000);
     }
     if (this.state === 'regen') { if (anim.done) this.setState(this.flying ? 'fly' : 'stand'); return; }
@@ -1034,7 +1035,28 @@ export class Life {
     const bm = this.beaconMark?.node, bimg = bm && assets.image(bm);
     if (bimg) { const bo = bm.origin || [0, 0]; ctx.drawImage(bimg, Math.round(hx - bo[0]), Math.round(hy - bo[1])); }
     const icons = [], shown = this.turnShown;
+    // where a skill's status art sits, by its pos; and drawn turned with the monster (it is drawn facing left)
+    const at = (pos) => {
+      const box = typeof this.hitBox === 'function' ? this.hitBox(true) : null;
+      if (pos === 1) return [this.x - cam.x, this.y - cam.y];
+      if (pos === 2 || !box) return [hx, hy];
+      if (pos === 3) return [(box.left + box.right) / 2 - cam.x, (box.top + box.bottom) / 2 - cam.y];
+      return [Math.min(Math.max(this.x, box.left), box.right) - cam.x, Math.min(Math.max(this.y, box.top), box.bottom) - cam.y];
+    };
+    const put = (n, img, x, y, turn) => {
+      const no = n.origin || [0, 0];
+      if (!turn) { ctx.drawImage(img, Math.round(x - no[0]), Math.round(y - no[1])); return; }
+      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(img, -no[0], -no[1]); ctx.restore();
+    };
     for (const e of this.statusArt.values()) {
+      if (e.own && !e.doom) {
+        const n = e.anim?.done || (e.turn && e !== shown) ? null : e.anim?.node, img = n && assets.image(n);
+        if (img) put(n, img, ...at(e.pos), right);
+        for (const l of e.layers || []) { const ln = l.anim.done ? null : l.anim.node, li = ln && assets.image(ln); if (li) put(ln, li, ...at(l.pos), right); }
+        const icon = e.icon && assets.image(e.icon);
+        if (icon) icons.push([e.icon, icon]);
+        continue;
+      }
       // a one-shot animation (Doom's puff) is gone once played; Doom's puff is at the feet, everything else over the
       // head; of the turning ones only the one whose turn it is
       const n = e.anim?.done || (e.turn && e !== shown) ? null : e.anim?.node, img = n && assets.image(n);
@@ -1079,7 +1101,7 @@ export class Life {
     return mod;
   }
   /** Doomed: once the puff has played, it is drawn (and walks) as the Blue Snail. */
-  get doomArt() { for (const e of this.statusArt.values()) if (e.doom && (!e.anim || e.anim.done)) return e.doom; return null; }
+  get doomArt() { for (const e of this.statusArt.values()) if (e.doom) return e.doom; return null; }
   /** Frozen, stunned or caught in a Shadow Web: it can't move or attack until that wears off. */
   get held() { return !!(this.status.second & (MOB_STUN | MOB_FREEZE | MOB_WEB)); }
   get frozen() { return !!(this.status.second & MOB_FREEZE); }

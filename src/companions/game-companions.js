@@ -25,6 +25,9 @@ const PET_GONE = { 1: "The pet went back home because it's hungry.", 2: "The pet
 const PET_DOLL_TIME = 0x0217E646BB058000n;   // a dateDead from 2079 on: a doll
 const FOLLOW_THE_LEAD = { 0: 8, 1: 10000018, 2: 20000024 };
 
+/** Summons whose first monster gets hit/0 and every other one hit/1: Phoenix, Frostprey, Gaviota. */
+const FIRST_OTHER_HIT = new Set([3121006, 3221005, 5211002]);
+
 export class GameCompanions {
 
 
@@ -561,8 +564,23 @@ export class GameCompanions {
     return a === 1 ? 0 : a === 2 ? d * 0.5 : a === 3 ? Math.min(Math.max(d, d * 1.5), 199999) : d;
   }
 
-  /** A summon's blow landing: the monster flinches, the numbers show and attack1's hit art plays on it. */
-  async summonHit(sm, mob, dmgs, mine, which = 'attack1') {
+  /**
+   * Phoenix and Frostprey: their `tile` laid over the attack's box (its range on the side it faces, 100px deeper)
+   * from 200ms after the attack's delay, as the client lays it after each of their attacks.
+   */
+  summonTiles(sm, info, left, after) {
+    const r = info?.range;
+    if ((sm.skill !== 3121006 && sm.skill !== 3221005) || !r?.lt || !r?.rb) return;
+    const sx = Math.trunc(sm.x), sy = Math.trunc(sm.y);
+    const box = left ? { left: sx + r.lt[0], right: sx + r.rb[0] } : { left: sx - r.rb[0], right: sx - r.lt[0] };
+    this.skills?.ensure(sm.skill).then((n) => this.scatterTiles(n, { ...box, top: sy + r.lt[1], bottom: sy + r.rb[1] + 100 }, after + 200));
+  }
+  /**
+   * A summon's blow landing: the monster flinches, the numbers show and the summon skill's own `hit` plays on it, as a
+   * player's attack's does (the art under the summon's pose is never used). Phoenix, Frostprey and Gaviota: hit/0 on
+   * the first monster of the attack (`index` 0), hit/1 on the rest.
+   */
+  async summonHit(sm, mob, dmgs, mine, which = 'attack1', index = 0) {
     if (mine) {
       if (--mob.pendingHits <= 0 && !mob.queuedKill) this.releaseDrops(mob);
       const kill = mob.pendingHits <= 0 && mob.queuedKill, last = lineDelay(0, dmgs.length - 1);
@@ -572,11 +590,7 @@ export class GameCompanions {
       if (kill) this.after(last, () => { if (mob.queuedKill) this.finishKill(mob); });
     } else { mob.hit(dmgs.reduce((a, b) => a + b, 0), sm.x > mob.x); this.damageNumbers(mob, dmgs, false); }
     dmgs.forEach((d, line) => this.hitSound(sm.skill, mob, d, line));
-    const node = sm.node?.[which]?.info?.hit || sm.node?.attack1?.info?.hit;
-    if (!node) return;
-    const anim = new Anim(node, false);
-    await this.assets.preload(anim.frames);
-    this.fx.push({ anim, x: mob.x, y: mob.y - (mob.node?._h || 40) / 2, flip: sm.facingRight });
+    await this.playHitEffect(sm.skill, mob, sm, dmgs, FIRST_OTHER_HIT.has(sm.skill) ? (index ? 1 : 0) : null, 0, null, 'art');
   }
   /** SUMMON_SKILL: another player's summon plays a pose (0 stand ... 6-11 skill1-skill6, 12 hit, 13 die, 14 say), facing by bit 7. */
   summonPose(owner, oid, action, cosmic = false) {

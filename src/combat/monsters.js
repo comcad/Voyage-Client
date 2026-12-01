@@ -55,6 +55,9 @@ const CURSE_TEXT = {
   136: 'The fear of darkness has overtaken you! Your range of vision has been narrowed.',
 };
 
+/** How long you stand ready (alert) after an attack, a held or prepared skill starting, or a blow that hurt. */
+const ALERT_MS = 5000;
+
 export class GameMonsters {
   /**
    * Poison, Ninja Ambush and Venom on a monster: the client shows what each does, every second, as a number over it -
@@ -318,6 +321,7 @@ export class GameMonsters {
     const ec = Math.floor((this.stats?.job || 0) / 1000) === 1 ? THUNDER_ENERGY_CHARGE : ENERGY_CHARGE;
     if (!this.skills.level(ec) || roll >= Math.max(0, Math.min(100, Number(this.skills.levelData(ec)?.prop) || 0))) return false;
     this.playSkillEffect(ec, this.player, false, 'special');
+    sfx.play(`Skill/${pad(ec, 7)}/Use2`);
     return true;
   }
   /**
@@ -378,6 +382,7 @@ export class GameMonsters {
     const stood = this.holdsStance();
     this.net.takeDamage({ damage, mobId: m.spawn.id, oid: m.oid, direction: fromRight ? 1 : 0, from, stance: stood, element });
     this.catchBreath();
+    this.alertUntil = performance.now() + ALERT_MS;   // a blow that hurt leaves you ready for 5s
     // a blow ends Hurricane and Rapid Fire (not the skills being charged)
     if (this.keydown && HELD_SHOTS.has(this.keydown.id)) this.endKeydown();
     // Meso Guard: half the blow is paid in mesos (x% of it), as far as they go; the number shows what you lose
@@ -449,7 +454,8 @@ export class GameMonsters {
     if (s.second & DOT_BITS) for (let b = 1; b; b <<= 1) if (s.second & DOT_BITS & b) (m.dots ??= new Map()).set(b >>> 0, { value: s.value, source: s.source });
     if (s.first & 0x4) m.takenPct = s.value;
     const low = s.source & 0xffff, high = s.source >>> 16, mobSkill = s.source > 0 && low >= 100 && low <= 200 && high > 0 && high < 256;
-    let node = null, icon = null, doom = null;
+    let node = null, icon = null, doom = null, own = false;
+    const extra = [];
     const hasFrames = (n) => n && Object.keys(n).some((k) => /^\d+$/.test(k));
     // a monster skill's art doesn't show on Zakum's arms or Horntail's parts other than its heads
     const id = Number(m.spawn?.id), bare = (id % 8800000 > 2 && id % 8800000 < 11) || (id % 8810000 > 4 && id % 8810000 < 21);
@@ -460,7 +466,10 @@ export class GameMonsters {
     }
     else if (s.source > 0 && !mobSkill) {
       const sk = await this.skills?.ensure(s.source);
-      node = sk?.mob;
+      node = sk?.mob; own = true;
+      // its further layers (mob0, mob1...) play with it, up to the first missing (Shadow Web's and Ninja Ambush's
+      // looping mob0); Doom's mob0 is its mark, below
+      if (!(s.second & MOB_DOOM)) for (let i = 0; hasFrames(sk?.[`mob${i}`]); i++) extra.push(sk[`mob${i}`]);
       // Doom: the puff (mob) plays once at its feet, then it is the Blue Snail (Mob 0100101 - the client's
       // template for it) walking at that snail's speed, with the skill's pulsing mark (mob0) over its head
       if (s.second & MOB_DOOM) {
@@ -469,13 +478,20 @@ export class GameMonsters {
           mark: hasFrames(sk?.mob0) ? new Anim(sk.mob0, true) : null };
       }
     }
-    const anim = hasFrames(node) ? new Anim(node, !doom) : null;
+    // a skill's art loops only when it says repeat (stun stars, poison bubbles); otherwise it plays once as the status
+    // goes on (a Crash, Slow, Dispel); a monster skill's loops
+    const loops = (n) => (own ? Number(n?.repeat) > 0 : true);
+    const anim = hasFrames(node) ? new Anim(node, !doom && loops(node)) : null;
     if (anim) await this.assets.preload(anim.frames);
+    const layers = extra.map((n) => ({ anim: new Anim(n, loops(n)), pos: Number(n.pos) || 0 }));
+    if (layers.length) await this.assets.preload(layers.flatMap((l) => l.anim.frames));
     if (doom) await this.assets.preload([doom.stand, doom.move, doom.mark].filter(Boolean).flatMap((a) => a.frames));
     if (icon) await this.assets.preload([icon]);
     // looping art with repeat (Weapon / Magic Immunity) takes turns with the monster's others of its kind
     const turn = !!anim && !doom && Number(node?.repeat) > 0;
-    m.addStatus(s.first, s.second, s.source, { anim, icon, doom, turn, value: s.value });
+    // a skill's art sits by its pos (1 feet, 2 head, 3 body's middle, none its spot kept in its body) and turns with
+    // the monster; a monster skill's over its head
+    m.addStatus(s.first, s.second, s.source, { anim, icon, doom, turn, value: s.value, own, pos: Number(node?.pos) || 0, layers });
   }
 
   /** Skill/MobSkill.img/<skill>/level/<level>: a monster skill's art (effect on the caster, affected on the cursed). */

@@ -267,6 +267,7 @@ export class GameDraw {
    */
   drawOrdered(ctx, cam, o) {
     const e = o.ent;
+    if (this.darkens?.length) this.drawDarkens(ctx, cam, e);   // a darkening that lies just behind this one
     if (o.kind === 0) { e.draw(ctx, cam, this.assets); return; }
     if (o.kind === 2) { e.draw(ctx, cam); return; }
     if (o.kind === 4) { this.boards.drawMerchant(ctx, cam, e); return; }

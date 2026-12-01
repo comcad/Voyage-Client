@@ -494,6 +494,7 @@ export class Game {
     map.drawPortals(ctx, cam);
     this.drawMists(ctx, cam);   // over every page of the map and all who stand in it, where effects are
     this.drawRingFx(ctx, cam);
+    this.drawDarkens(ctx, cam, null);   // one over the whole world (Combo Tempest's), under the skill art
     this.drawFx(ctx, cam);
     this.drawWeddingFx(ctx, cam, this.frameDt || 0);
     this.drawKeyGauge(ctx, cam);
