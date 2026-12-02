@@ -277,7 +277,7 @@ export class GameSkillArt {
     const anim = node ? new Anim(node, true) : null;
     if (anim) await this.assets.preload(anim.frames);
     if (!quiet) this.shotSound(ent, skillId, ammoId, sx, sy);
-    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: tx > sx, turn: true });
+    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: tx > sx, turn: true, spin: Number(node?.rotatePeriod) || 0 });
   }
   /**
    * A level's own ball, when its level has one (Three Snails' shell for its level, Shadow Meso's coins growing every 10
@@ -697,7 +697,7 @@ export class GameSkillArt {
     if (anim) await this.assets.preload(anim.frames);
     if (way) {
       this.shotSound(from, skillId, ammoId, way.sx, way.sy);
-      this.shots.push({ anim, sx: way.sx, sy: way.sy, tx: way.tx, ty: way.ty, t: 0, dur: way.ms / 1000, flip: way.tx > way.sx, onHit, turn: true });
+      this.shots.push({ anim, sx: way.sx, sy: way.sy, tx: way.tx, ty: way.ty, t: 0, dur: way.ms / 1000, flip: way.tx > way.sx, onHit, turn: true, spin: Number(node?.rotatePeriod) || 0 });
       return;
     }
     const sx = from.x + (from.facingRight ? 20 : -20), sy = from.y - 30;
@@ -708,7 +708,7 @@ export class GameSkillArt {
     const ty = body ? (body.top + body.bottom) / 2 : to?.point ? to.y : to ? to.y - (to.node?._h || 40) / 2 : sy;
     const dur = Math.min(0.45, Math.max(0.12, Math.abs(tx - sx) / 1200));
     this.shotSound(from, skillId, ammoId, sx, sy);
-    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur, flip: tx > sx, onHit, turn: true });
+    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur, flip: tx > sx, onHit, turn: true, spin: Number(node?.rotatePeriod) || 0 });
   }
 
   updateFx(dt) {
@@ -735,21 +735,24 @@ export class GameSkillArt {
     for (const s of this.shots) {
       if (!s.anim?.node) continue;
       const k = s.dur ? Math.min(1, s.t / s.dur) : 1, x = s.sx + (s.tx - s.sx) * k, y = s.sy + (s.ty - s.sy) * k;
-      if (!s.turn || (s.tx === s.sx && s.ty === s.sy)) { draw(s.anim.node, x, y, s.flip, s.alpha); continue; }
+      // a ball with a rotatePeriod (Avenger's star) also spins, a whole turn in that many ms from when it leaves:
+      // clockwise mirrored (flying right), the other way not
+      const spun = (mirror) => (s.spin ? ((360 * s.t * 1000) / s.spin) * (mirror ? 1 : -1) : 0);
+      if (!s.turn || (s.tx === s.sx && s.ty === s.sy)) { this.drawFxNode(ctx, cam, s.anim.node, x, y, s.flip, s.alpha ?? 1, 1, (spun(s.flip) * Math.PI) / 180); continue; }
       // a thrown star, arrow, bullet or ball points along its flight, as the client turns it: by the angle of the way
       // back (its art faces left), mirrored with the rest taken off when that is between 90 and 270 degrees
       let a = (Math.atan2(-(s.ty - s.sy), -(s.tx - s.sx)) * 180) / Math.PI;
       if (a < 0) a += 360;
       const mirror = a > 90 && a < 270;
-      this.drawFxNode(ctx, cam, s.anim.node, x, y, mirror, s.alpha ?? 1, 1, ((mirror ? a - 180 : a) * Math.PI) / 180);
+      this.drawFxNode(ctx, cam, s.anim.node, x, y, mirror, s.alpha ?? 1, 1, (((mirror ? a - 180 : a) + spun(mirror)) * Math.PI) / 180);
     }
     for (const g of this.grenades) if (g.anim?.node) draw(g.anim.node, g.x, g.y, g.flip);
     // monsters' balls in flight
     for (const m of this.map.life) {
       for (const l of m.lands || []) {
         if (!l.anim?.node || l.age < l.start || l.age >= l.end) continue;
-        const k = (l.age - l.start) / Math.max(1, l.end - l.start);
-        this.drawFxNode(ctx, cam, l.anim.node, l.sx + (l.ex - l.sx) * k, l.sy + (l.ey - l.sy) * k, l.flip, 1, 1, l.angle);
+        const k = (l.age - l.start) / Math.max(1, l.end - l.start), spun = l.spin ? (2 * Math.PI * (l.age - l.start)) / l.spin : 0;
+        this.drawFxNode(ctx, cam, l.anim.node, l.sx + (l.ex - l.sx) * k, l.sy + (l.ey - l.sy) * k, l.flip, 1, 1, (l.angle || 0) + spun);
       }
     }
   }

@@ -587,13 +587,15 @@ export class GameMonsters {
       const frames = new Anim(warn, false).frames;
       this.assets.preload(frames).then(() => { for (const l of spots) this.fx.push({ anim: new Anim(warn, false), x: l.warn.x, y: l.warn.y, flip: false }); });
     }
-    // a ball: its art, turned along its line (flipped when it flies to the right)
-    const ballArt = a.info.ball && Game.fxNode(a.info.ball);
+    // a ball: its art (which faces left) turned along its line by the whole angle of the way back, never mirrored;
+    // with a rotatePeriod it also spins a whole turn in that many ms, clockwise flying right, the other way left
+    const ballArt = a.info.ball && Game.fxNode(a.info.ball), spin = Number(a.info.ball?.rotatePeriod) || 0;
     for (const l of lands) {
       if (!l.ball || !ballArt) continue;
       const dx = l.ex - l.sx, dy = l.ey - l.sy, deg = (Math.atan2(-dy, -dx) * 180) / Math.PI;
-      l.flip = deg > 90 || deg < -90;
-      l.angle = l.flip ? Math.atan2(dy, dx) : (deg * Math.PI) / 180;
+      l.flip = false;
+      l.angle = (deg * Math.PI) / 180;
+      l.spin = spin ? (deg > 90 || deg < -90 ? spin : -spin) : 0;
       l.anim = new Anim(ballArt, true);
       this.assets.preload(l.anim.frames);
     }
