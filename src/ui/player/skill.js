@@ -40,6 +40,17 @@ class AranTipWin extends Win {
   constructor(mgr, tip) { super(mgr, tip, 0, 0); this.buttons = []; this.closeBtn = null; }
   down() { this.mgr.close(this); }
 }
+/**
+ * AranSkillGuide/<n> (an Aran's tab not reached yet: that job advancement's guide, as the original shows it), from the
+ * screen's top-left corner, closed by its own close button, which sits on the X drawn in every page (733, 35).
+ */
+class AranGuideWin extends Win {
+  constructor(mgr, page, close) {
+    super(mgr, page, 0, 0);
+    this.buttons = []; this.closeBtn = null;
+    if (close) this.button(close, 733, 35, () => mgr.close(this));
+  }
+}
 
 const SKILL_GUIDE = [
   { box: { x: -162, y: -2, w: 158, h: 77 }, arrow: 'seArrow', tip: [11, 103], lines: ['Place the mouse cursor', 'over the skill icon', 'for details about', 'a specific skill.'] },
@@ -57,7 +68,8 @@ export class SkillWin extends Win {
     this.M = mgr.W.SkillMacro; this.mSel = -1; this.mFirst = 0;
     const macro = this.button(mgr.B.BtMacro, 120, 265, () => this.toggleMacro());
     macro.tip = () => lineTip('You may open/close your own skill window.');
-    // an Aran's tabs not reached yet: Tab/AranButton/Bt<i>, each opening Skill/tip<i - 1>
+    // an Aran's tabs not reached yet: Tab/AranButton/Bt<i>, each opening that job's guide (AranSkillGuide/<i - 1>;
+    // Skill/tip<i - 1> without one)
     this.aranBtns = [1, 2, 3, 4].map((i) => {
       const b = W.Tab.AranButton?.[`Bt${i}`] && this.button(W.Tab.AranButton[`Bt${i}`], 3 + 34 * i, 23, () => this.aranTip(i));
       if (b) b.visible = false;
@@ -89,6 +101,12 @@ export class SkillWin extends Win {
   }
   onClose() { this.nameField?.show(false); this.macroOpen && this.toggleMacro(false); }
   aranTip(i) {
+    const guide = this.mgr.W.AranSkillGuide, page = guide?.[i - 1];
+    if (page) {
+      const g = new AranGuideWin(this.mgr, page, guide.BtClose);
+      this.mgr.assets.preload(g.frames()).then(() => this.mgr.show(g, null));
+      return;
+    }
     const tip = this.W[`tip${i - 1}`];
     if (!tip) return;
     const w = new AranTipWin(this.mgr, tip);
