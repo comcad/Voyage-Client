@@ -620,7 +620,9 @@ export class GameHandlers {
         if (aggro && e && !e.pending && e.aggro?.kind !== 'Mob') e.chase(this.player);      // the server wants it after us (not off a monster it was set on)
       }),
       // (one still loading: its placeholder is marked, and it comes in not controlled)
-      stopControl: later((oid) => { const e = this.lifeByOid.get(oid); if (e) { e.controlled = false; e.aggro = null; } }),
+      // (no longer ours: waiting on the answer to a move, none of our blows moves it until its new controller's first
+      // move; answered with leave to attack, the same; answered without, they do)
+      stopControl: later((oid) => { const e = this.lifeByOid.get(oid); if (e) { e.controlled = false; e.aggro = null; e.ctlState = e.moveWait ? -1 : e.moveAggro ? -3 : -2; } }),
       reactorSpawn: later((d) => this.spawnReactor(d)),
       weddingProgress: later((...a) => this.weddingProgress(...a)),
       weddingEnd: later(() => this.weddingEnd()),
@@ -741,9 +743,16 @@ export class GameHandlers {
       }),
       reactorHit: later((d) => { const r = this.reactors?.get(d.oid); if (r) r.hit(d.state, d.delay, d.index, d.block); }),
       reactorDestroy: later((d) => { const r = this.reactors?.get(d.oid); if (r) r.destroy(d.state); }),
-      moveMob: later((oid, start, moves, act, skill, level, data = 0) => {
+      moveMob: later((oid, start, moves, act, skill, level, data = 0, possible = false) => {
         const e = this.lifeByOid.get(oid);
         if (!e || e.pending || e.controlled) return;
+        // while it plays a move our own blow gave it, its controller's ordinary moves are passed over, as the client
+        // does: one saying it may attack next, or an attack, takes it back (breaking off ours). Its last move's say
+        // decides whether our next blow moves it (see Life.movable)
+        const attack = act >= 24 && act <= 41;
+        if (e.ctlState === 1 && !possible && !attack) return;
+        if (e.ctlState === 1) e.cutPath();
+        e.ctlState = possible ? -3 : -2;
         // a path that opens with a blow's push is its controller's hit move. The server passes its act on as -1 (none),
         // so it would queue behind what was still to play - the monster walking on, then thrown back from where it
         // was struck: here it is taken as the hit it is, played at once with the hit pose, facing the blow
@@ -878,6 +887,7 @@ export class GameHandlers {
       cancelBuff: (m1, m2) => {
         if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) { if (this.riding?.item) this.mountArt(this.player, this.riding.item); this.riding = null; }
         if (BigInt.asUintN(64, BigInt(m2)) & MORPH) this.setMorph(this.player, 0);
+        if (BigInt.asUintN(64, BigInt(m1)) & 0x1000000000n) this.clearAranCombo();
         if (BigInt.asUintN(64, BigInt(m2)) & GHOST_MASK) this.setGhost(this.player, 0);
         this.buffs = this.buffs.filter((b) => !((b.m1 & m1) || (b.m2 & m2)));
         this.diseases = (this.diseases || []).filter((d) => !((d.m1 & m1) || (d.m2 & m2)));

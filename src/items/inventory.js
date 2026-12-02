@@ -286,9 +286,10 @@ export class GameInventory {
   }
   /** The slot an equip goes to: a cash one (info/cash) covers the regular slot from its cash slot, 100 below. */
   /** A ring put on a ring slot of your choice (dragged onto its cell): the cash slot over it for a cash ring. */
-  equipRing(slot, it, cell) {
+  async equipRing(slot, it, cell) {
     if (!this.handsFree()) return;
     if (this.forcedRefusal('equipment')) return;
+    if (await this.itemGone(it.id)) { this.windows.notice('This item cannot be equipped.'); return; }
     const cash = it.cash || !!this.windows?.info(it.id)?.cash, dst = cash ? cell - 100 : cell, clash = this.ringClash(it.id, dst, true);
     if (clash) { this.windows.notice(clash); return; }
     if (!this.canEquip(it.id)) { this.windows.notice('Your stats are too low to equip this item.'); return; }
@@ -312,8 +313,11 @@ export class GameInventory {
    * cash weapon worn), a cash shield needs a shield, pet equipment needs its pet (petSlotRefusal), the requirements, a
    * cash taming mob / saddle needs a real one, and an item that can't be traded once worn asks first.
    */
+  /** An item the game has no data for (a custom item taken back out of the game): it can only be dropped. */
+  async itemGone(id) { return !(await itemInfo(this.assets, id)); }
   async equipChecked(slot, it, dst) {
     if (this.forcedRefusal('equipment')) return;
+    if (await this.itemGone(it.id)) { this.windows.notice('This item cannot be equipped.'); return; }
     const id = it.id, cat = Math.floor(id / 10000), worn = this.inventory?.equipped || {}, info = this.windows?.info(id) || {};
     const refuse = (t) => { this.windows.notice(t); };
     if (Number(info.onlyEquip) && Object.values(worn).some((w) => w?.id === id)) return refuse('You can only be equipped with 1 Unique Equipped Item.');

@@ -947,6 +947,8 @@ export class GameCasting {
       this.assets.preload(this.comboCommands.flatMap((p) => p.anim.frames));
     }
   }
+  /** The Aran's combo spent (a combo skill gone off: the server's count goes to 0 with it): the count and the guide go. */
+  clearAranCombo() { this.aranCombo = 0; this.comboArt = null; this.comboCommands = []; }
   /** 3s after the last count, an Aran's combo ends: back to 0 and CANCEL_BUFF for Combo Ability (the tutorial's at 2000). */
   updateAranCombo(dt) {
     for (const p of [...(this.comboArt?.parts || []), ...(this.comboCommands || [])]) p.anim.update(dt * 1000);

@@ -188,12 +188,12 @@ export class KeyCommands {
     return false;
   }
 
-  /** Cast now, as from its key, facing `left` when given. */
+  /** Cast now, as from its key, facing `left` when given; a command's skill goes by its level alone, as the client's. */
   cast(id, left) {
     const g = this.game;
     if (left !== undefined && g.player) g.player.facingRight = !left;
     g.skillKeyPressed = true;
-    const ok = g.useSkill(id);
+    const ok = g.useSkill(id, null);
     g.skillKeyPressed = false;
     return ok;
   }
@@ -253,14 +253,14 @@ export class KeyCommands {
   smash(now, left) {
     const id = this.comboSkill([COMBO_TEMPEST, COMBO_FENRIR, COMBO_SMASH]);
     if (!id) return false;
-    if (now) return this.cast(id, left);
+    if (now) { const ok = this.cast(id, left); if (ok) this.game.clearAranCombo(); return ok; }
     this.enqueue({ does: 'smash', arg: left }, false);
     return false;
   }
   drain(now) {
     const id = this.comboSkill([COMBO_BARRIER, COMBO_DRAIN]);
     if (!id) return false;
-    if (now) return this.cast(id);
+    if (now) { const ok = this.cast(id); if (ok) this.game.clearAranCombo(); return ok; }
     this.enqueue({ does: 'drain' }, false);
     return false;
   }

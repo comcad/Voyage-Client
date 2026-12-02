@@ -479,26 +479,58 @@ export class Life {
   flinch(dmg, fromRight, strong = false, by = null, opts = {}) {
     if (!this.alive || this.kind !== 'Mob' || this.dying) return;
     const stanceBefore = this.stance;
-    if (dmg < (this.src.info?.pushed ?? 1)) return;
+    // a carry (Rolling Spin's only from a blow that did damage) or a toss (from one that did) goes however light the blow
+    const carry = opts.carry && (opts.carry.type !== 6 || dmg > 0) ? opts.carry : null, toss = !!opts.toss && dmg > 0;
+    // tossed and still up in the air, nothing but another toss moves it
+    if (this.tossed && !this.fh && !this.flying && !toss) return;
+    if (dmg < (this.src.info?.pushed ?? 1) && !carry && !toss) return;
     if (this.state === 'hit1' && this.hitTimer > 0 && !opts.again) return;
-    if (this.attacking) return;   // a monster mid-attack keeps its attack pose (the client's)
     if (!this.canMove) { if (POSE_ONLY_HITS.has(opts.skill)) this.hitPose(fromRight); return; }
-    if (this.online && !this.controlled) return;
-    this.facingRight = fromRight;
-    if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
+    const mine = this.movable();
+    if (!mine) return;
+    // (a monster mid-attack or casting keeps its pose and facing - it is still moved)
+    if (!this.attacking) {
+      this.facingRight = fromRight;
+      if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
+    }
     // fromRight: the blow came from the right, so it slides away to the left
-    if (this.controlled || !this.online) this.cutPath();
+    this.cutPath();
+    if (this.online && !this.controlled) this.ctlState = 1;   // playing our own move for it now
+    // carried to a spot (Final Charge and Rush: type 5; Rolling Spin: 6) or tossed up (Final Toss): see planHit
+    if (carry || toss) {
+      let pull;
+      if (toss) { pull = { toss: true }; if (this.hitPoseMs() >= 90) this.tossed = true; }
+      else {
+        // type 5 sets off at 700px/s the way the blow went (300 within 99px of the spot), 6 at 300px/s out to its side
+        // (not at all once it is past the spot)
+        const x = Math.trunc(this.x);
+        const v = carry.type === 6 ? (carry.side < 0 ? (x < carry.x ? 0 : -300) : (carry.x < x ? 0 : 300)) : (fromRight ? -1 : 1) * (Math.abs(x - carry.x) > 99 ? 700 : 300);
+        pull = { x: carry.x, carry: true, v, near: carry.type === 6 ? 40 : 100 };
+      }
+      if (!this.online) {
+        if (toss) { if (this.fh) { this.fh = null; this.y = Math.floor(this.y - 1); } this.vx = 0; this.vy = -650; }
+        else if (!this.flying) this.pull = { x: pull.x, stop: 0 };
+        return;
+      }
+      this.planHit(this.hitPoseMs(), stanceBefore, by, pull);
+      return;
+    }
     // a flyer we control is pushed straight back (see planFlyHit)
     if (this.flying) this.flyPush = { v: (fromRight ? -1 : 1) * (strong ? 300 : 130), brake: strong ? 200 : 400 };
     // one that can't move (no move, jump or fly: Horntail's and Zakum's parts) isn't pushed
-    if (!this.flying && this.canMove && (this.controlled || !this.online)) {
+    if (!this.flying && this.canMove) {
       const push = (fromRight ? -1 : 1) * (strong ? 300 : 130);
       // on the ground it slides back; in the air the blow sets its sideways speed, stops its rise and it falls on
       this.hitBrake = strong ? 200 : 400; this.hitLanded = false;
       if (this.fh) { this.recoil = push; this.recoilBrake = this.hitBrake; } else { this.vx = push; this.vy = 0; }
     }
-    if (this.controlled && this.online) this.planHit(this.hitPoseMs(), stanceBefore, by);
+    if (this.online) this.planHit(this.hitPoseMs(), stanceBefore, by);
   }
+  /**
+   * Whether a blow of ours moves it, as the client decides: one we control (or any, offline); one another player
+   * controls when the last move it sent didn't say it may attack next; one already playing a move our blow gave it.
+   */
+  movable() { return !this.online || this.controlled || this.ctlState === -2 || this.ctlState === 1; }
   /** Its hit pose alone (another's controller struck it, or one that can't move), facing `fromRight`. */
   hitPose(fromRight) {
     if (!this.anims.hit1 || !this.alive || this.attacking) return;
@@ -532,7 +564,43 @@ export class Life {
       } else moves.push({ cmd: 0, x, y, vx, vy, fh, stance: st, duration: ms });
     };
     let t = 0;
-    if (poseMs >= 90 && pull) {
+    if (poseMs >= 90 && pull?.toss) {
+      // tossed (Final Toss): 1px up off its floor, set off straight up at 650px/s with no speed across (the client's
+      // jump-like element 22), and through its hit pose it falls as it would
+      if (sim.fh) { sim.fh = null; sim.y = Math.floor(sim.y - 1); }
+      sim.vx = 0; sim.vy = -650; sim.recoil = 0;
+      moves.push({ cmd: 22, rx: 0, ry: -650, stance, duration: 0 });
+      for (; t < poseMs; ) {
+        const ms = Math.min(30, poseMs - t), px = sim.x, py = sim.y;
+        sim.hitFall(ms / 1000);
+        add(px, py, stance, ms, 0);
+        t += ms;
+      }
+      sim.vx = 0;
+    } else if (poseMs >= 90 && pull?.carry) {
+      // carried (Final Charge, Rush, Rolling Spin): set off at pull.v. Each 30ms on a floor, until within 9px of pull.x
+      // or past it: on at that speed, or within 100px of it a third as fast and set right onto it. A floor's edge or a
+      // wall holds it where it was, a third as fast. In the air it falls as from a blow, carried at that speed.
+      const side = Math.sign(sim.x - pull.x);
+      let v = pull.v;
+      sim.recoil = 0;
+      if (!sim.fh) { sim.vx = v; sim.vy = 0; }
+      moves.push({ cmd: 2, rx: v, ry: 0, stance, duration: 0 });
+      for (; t < poseMs; ) {
+        const ms = Math.min(30, poseMs - t), px = sim.x, py = sim.y;
+        if (sim.fh) {
+          const off = sim.x - pull.x, d = Math.abs(off), { fh, x, y } = sim;
+          let dx = 0;
+          if (v && d > 9 && Math.sign(off) === side) {
+            if (d < 100) { v /= 3; dx = v ? Math.sign(v) * d : 0; } else dx = (v * ms) / 1000;
+          } else v = 0;
+          if (dx && sim.footholds.walk(sim, dx) !== 'ok') { sim.fh = fh; sim.x = x; sim.y = y; v /= 3; }
+        } else sim.hitFall(ms / 1000);
+        add(px, py, stance, ms, sim.fh ? v : 0);
+        t += ms;
+      }
+      sim.vx = 0;
+    } else if (poseMs >= 90 && pull) {
       // drawn in (Monster Magnet): set off at 1000px/s toward pull.x (none when already within pull.stop of it), on
       // at that speed; each 30ms within pull.stop + 40 of it, it is set pull.stop from it and goes a third as fast.
       // A floor's edge or a wall holds it where it was, a third as fast too. In the air it falls as from a blow.
@@ -624,17 +692,20 @@ export class Life {
   /**
    * Caught by Monster Magnet, as the hit lands: one we control (any, offline) that can move, isn't mid-attack and
    * isn't still in a hit pose takes its hit pose facing the caster, and is drawn toward where the caster stood (`at`)
-   * for as long as the pose plays (none under 90ms): to its width + 45px from them. Then it goes after `by`. One we
+   * for as long as the pose plays (none under 90ms): to its frame's origin x + 45px from them. Then it goes after `by`. One we
    * don't control shows its controller's move.
    */
   magnetPull(at, fromRight, by = null) {
-    if (!this.alive || this.kind !== 'Mob' || this.dying || !this.canMove || this.attacking) return;
+    if (!this.alive || this.kind !== 'Mob' || this.dying || !this.canMove) return;
     if (this.state === 'hit1' && this.hitTimer > 0) return;
-    if (this.online && !this.controlled) return;
-    const stanceBefore = this.stance, pull = { x: at.x, y: at.y, stop: (this.node?._w || 40) + 45 };
-    this.facingRight = fromRight;
-    if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
+    if (!this.movable()) return;
+    const stanceBefore = this.stance, pull = { x: at.x, y: at.y, stop: Math.max(0, this.node?.origin?.[0] || 0) + 45 };
+    if (!this.attacking) {   // (mid-attack it keeps its pose and facing, and is still drawn in)
+      this.facingRight = fromRight;
+      if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
+    }
     this.cutPath();
+    if (this.online && !this.controlled) this.ctlState = 1;
     if (!this.online) { if (!this.flying) this.pull = { x: pull.x, stop: pull.stop }; return; }
     this.planHit(this.hitPoseMs(), stanceBefore, by, pull);
   }
@@ -646,12 +717,13 @@ export class Life {
   planFlyPull(stance, poseMs, pull) {
     if (poseMs < 90) return;
     const fh = this.footholds, start = { x: Math.round(this.x), y: Math.round(this.y) };
-    let x = this.x, y = Math.max(fh.ceiling, Math.min(fh.ground - 1, this.y)), v = Math.abs(pull.x - x) >= pull.stop ? Math.sign(pull.x - x) * 1000 : 0, vy = 0;
+    let x = this.x, y = Math.max(fh.ceiling, Math.min(fh.ground - 1, this.y)), vy = 0;
+    let v = pull.carry ? pull.v : Math.abs(pull.x - x) >= pull.stop ? Math.sign(pull.x - x) * 1000 : 0;
     const moves = [{ cmd: 2, rx: Math.trunc(v), ry: 0, stance, duration: 0 }];
     for (let t = 0; t < poseMs; ) {
       const ms = Math.min(30, poseMs - t), dt = ms / 1000, v0 = v, vy0 = vy;
-      if (Math.abs(x - pull.x) < pull.stop + 40) v /= 3;
-      vy = y >= pull.y ? -100 : 100;
+      if (Math.abs(x - pull.x) < (pull.carry ? pull.near : pull.stop + 40)) v /= 3;
+      vy = pull.carry ? 0 : y >= pull.y ? -100 : 100;
       x = Math.max(fh.wallL, Math.min(fh.wallR - 1, x + (v0 + v) * dt * 0.5));
       y = Math.max(fh.ceiling, Math.min(fh.ground - 1, y + (vy0 + vy) * dt * 0.5));
       const e = { cmd: 0, x: Math.trunc(x), y: Math.trunc(y), vx: Math.trunc(v), vy: Math.trunc(vy), fh: 0, stance, duration: ms }, l = moves[moves.length - 1];

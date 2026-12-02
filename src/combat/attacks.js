@@ -95,6 +95,12 @@ const QUIET_FINALS = new Set([11101002, 13101002]);
 /** Brandish's pose by the weapon type held: brandish1 with a one-handed sword or axe, brandish2 with a two-handed one. */
 const BRANDISH_POSE = { 30: 'brandish1', 31: 'brandish1', 40: 'brandish2', 41: 'brandish2' };
 const SHOCKWAVES = new Set([5111006, 15111003]);
+/** Combo Smash and Combo Fenrir: one ball that flies their whole range at 1ms a px. Final Charge: a short charge. */
+const COMBO_BALLS = new Set([21100004, 21110004]), FINAL_CHARGE = 21100002;
+/** Final Toss tosses what it strikes up; Rolling Spin throws it out to its side (see the targets' toss and carry). */
+const FINAL_TOSS = 21110003, ROLLING_SPIN = 21110006;
+/** The Aran's combo skills: shots, though a polearm swings them (its trail as a swing's). */
+const POLE_SHOTS = new Set([21100004, 21110004, 21120006]);
 /** Energy Blast and Energy Drain (Marauder, Thunder Breaker) need a full Energy Charge, as Energy Orb does. */
 const ENERGY_BLOWS = new Set([5111002, 5111004, 15101005, 15111001]);
 /** Demolition and Snatch only go in Super Transformation. */
@@ -213,11 +219,11 @@ export class GameAttacks {
    * may make it flinch (Mob.flinch), the strong recoil rolled for each. Barrage, Vampire and an Aran's blows restart a
    * hit pose already playing.
    */
-  flinchLines(mob, lines, fromRight, knockback, by, skillId) {
+  flinchLines(mob, lines, fromRight, knockback, by, skillId, carry = null, toss = false) {
     const job = this.stats?.job || 0, again = HIT_AGAIN.has(skillId) || Math.floor(job / 100) === 21 || job === 2000;
     const [weapon, scale] = this.lineTiming(this.player);
     lines.forEach((d, i) => {
-      const go = () => mob.flinch(d, fromRight, Math.random() * 100 < knockback, by, { skill: skillId, again });
+      const go = () => mob.flinch(d, fromRight, Math.random() * 100 < knockback, by, { skill: skillId, again, carry, toss });
       const at = lineDelay(skillId, i, weapon, scale);
       if (at > 0) this.after(at, go); else go();
     });
@@ -225,8 +231,11 @@ export class GameAttacks {
   lineTiming(who) { return [this.weaponOf(who), who === this.player ? this.attackScale() : who?.attackScale || 1]; }
 
   /** Try a skill from its hotkey. Returns true when it started (so movement is skipped this frame). */
-  useSkill(id) {
+  useSkill(id, base = id) {
     if (SWAPPED_IN.has(id)) return false;
+    // a key stands for a later skill once that one has a level, as the client takes it, whichever job it is in (Burst
+    // Fire, Wrath of the Octopi, Bullseye; Over / Full Swing's swings); whether it may be used goes by the key's own
+    // skill (`base`: a key command's, e.g. Combo Smash's for the Fenrir or Tempest it picks)
     if (SKILL_SWAPS[id] && this.skills?.level(SKILL_SWAPS[id])) id = SKILL_SWAPS[id];
     if (ARAN_SWINGS[id]) id = ARAN_SWINGS[id].find(([by]) => this.skills?.level(by) > 0)?.[1] ?? id;
     if (this.hasDisease(SEAL) && !HEROS_WILLS.has(id)) return false;   // sealed by a monster: only Hero's Will
@@ -236,7 +245,8 @@ export class GameAttacks {
     if ((mt && !mt.superman) || performance.now() < (this.barrelUntil || 0)) return false;
     if (mt?.superman && SUPERMAN_BLOCKED.has(id)) return false;
     const sb = this.skills, lv = sb.level(id);
-    if (!lv || !sb.owns(id)) return false;   // another job's skill, even if you have levels in it
+    // another job's skill (its key's), even if you have levels in it; a key command's (base null) goes by its level
+    if (!lv || (base !== null && !sb.owns(base))) return false;
     if ([1007, 10001007, 20001007, 20011007].includes(id)) { openMaker(this); return true; }   // the Maker opens its window
     if ([1003, 10001003, 20001003, 20011003].includes(id)) { openLegendary(this); return true; }   // so does Legendary Spirit
     const kind = sb.kind(id, this.weaponId());
@@ -412,7 +422,7 @@ export class GameAttacks {
     const pose = (opts.held ? opts.pose : p.attack) || this.defaultAttackAction(kind), scale = opts.held ? this.attackScale() : p.attackScale;
     // a few shots leave at a set time whatever the attack speed
     // Demolition's lines run from the start of its pose
-    const hitDelay = opts.launch ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * scale), trailAt = this.hitFrame(pose, kind);
+    const hitDelay = opts.launch ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * scale), trailAt = this.hitFrame(pose, POLE_SHOTS.has(skillId) ? 'melee' : kind, skillId);
     // the weapon swings with its trail, as well as any cast sound
     const swingSound = kind !== 'magic' && !NO_SWING.has(skillId);
     if (!opts.held) {
@@ -557,16 +567,30 @@ export class GameAttacks {
       t.at = struck && { dx: struck.x - Math.round(t.mob.x), dy: struck.y - Math.round(t.mob.y) };
       t.flip = ULTIMATE_SPELLS.has(skillId) ? false : (skillId === 2201005 || skillId === HEAL) && i < Math.trunc(out.length / 2) ? !p.facingRight : p.facingRight;
       t.mob.pendingHits = (t.mob.pendingHits || 0) + 1;
+      // Final Charge and Rush: carried to a spot past where you stand - their reach (Rush's 35px and 0-19px further),
+      // and as far again as the monster's frame origin is from its left
+      const cDir = p.facingRight ? 1 : -1, cOrigin = Math.max(0, t.mob.node?.origin?.[0] || 0), cRand = () => Math.floor(Math.random() * 20);
+      if (skillId === FINAL_CHARGE) t.carry = { type: 5, x: Math.round(p.x + cDir * (cOrigin - (ld?.lt?.[0] || 0))) };
+      else if (RUSH_DASH.has(skillId)) t.carry = { type: 5, x: Math.round(p.x + cDir * (cRand() - (ld?.lt?.[0] || 0) + 35 + cOrigin)) };
+      // Rolling Spin: one that isn't a boss thrown out to its range on its own side of you (0-19px further, less 10, and
+      // as far again as its frame's origin is from its left)
+      else if (skillId === ROLLING_SPIN && !t.mob.src?.info?.boss) {
+        const side = Math.trunc(t.mob.x) < Math.trunc(p.x) ? -1 : 1;
+        t.carry = { type: 6, side, x: Math.trunc(p.x) + side * (cRand() + (Number(ld?.range) || 0) + cOrigin - 10) };
+      }
+      // Final Toss: one that isn't a boss and walks or jumps (not a flyer, nor one that only stands) is tossed up, but
+      // not on a map under water
+      else if (skillId === FINAL_TOSS && !t.mob.src?.info?.boss && t.mob.canMove && !t.mob.flying && Number(this.map?.info?.swim) !== 1) t.toss = true;
       const land = () => {
         const last = lineDelay(skillId, t.dmg.length - 1, ...this.lineTiming(p));
         this.linesLanded(t.mob, last);
         if (--t.mob.pendingHits <= 0 && !t.mob.queuedKill) this.releaseDrops(t.mob);   // no kill came after all
         if (t.mob.pendingHits <= 0 && t.mob.queuedKill) {               // the killing blow: hit, then die
-          t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId); if (!NO_NUMBERS.has(skillId)) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip); this.aranComboHit(t.dmg.reduce((a, b) => a + b, 0));
+          t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId, t.carry, t.toss); if (!NO_NUMBERS.has(skillId)) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip); this.aranComboHit(t.dmg.reduce((a, b) => a + b, 0));
           this.after(last, () => { if (t.mob.queuedKill) this.finishKill(t.mob); });   // it dies after its last line lands
           return;
         }
-        t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId); if (!NO_NUMBERS.has(skillId)) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip);
+        t.mob.takeDamage(t.dmg.reduce((a, b) => a + b, 0)); this.flinchLines(t.mob, t.dmg, !p.facingRight, knockback, hypnotized(t.mob) ? null : p, skillId, t.carry, t.toss); if (!NO_NUMBERS.has(skillId)) this.damageNumbers(t.mob, mx ? foldLines(t.dmg) : t.dmg, 'sent', skillId, t.crit, ...this.lineTiming(p)); this.playHitEffect(skillId, t.mob, p, t.dmg, looks[i] ?? null, cash, t.at, t.lead ? 'sound' : 'both', t.flip);
         this.aranComboHit(t.dmg.reduce((a, b) => a + b, 0));
         if (t.mob.kind === 'Mob' && !hypnotized(t.mob)) t.mob.chase(p);   // a struck monster comes after you (not a Hypnotized one)
       };
@@ -583,6 +607,7 @@ export class GameAttacks {
       }
       // (Storm Break, Vampire, Combo Tempest: nothing flies, the blow comes with the swing)
       else if (projectile && SHOTLESS.has(skillId)) { t.delay = hitDelay; this.after(hitDelay, land); }
+      else if (projectile && COMBO_BALLS.has(skillId)) { t.delay = hitDelay + Math.trunc(Math.abs(t.mob.x - p.x)); this.after(t.delay, land); }
       else if (projectile) { t.delay = hitDelay; this.after(hitDelay, () => this.shoot(skillId, p, t.mob, kind === 'ranged' ? ammo : 0, land)); }
       else {
         const base = SWEEP_STRIKES.has(skillId) ? Math.trunc(Math.abs(Math.trunc(p.x) - Math.trunc(t.mob.x)) * 1.5 + hitDelay)
@@ -603,6 +628,11 @@ export class GameAttacks {
     // the ultimates' rain over their box, Explosion's and Big Bang's bursts
     if (kind === 'magic') this.spellArt(skillId, lv, p, charge);
     if (plan) { plan.partner = !!sp; plan.art = cash || ammo; this.shotFx(plan, p, skillId, ld, ammo, hitDelay); }
+    // Combo Smash / Fenrir: their ball flies its whole range (piercing, as the client sends it), 1ms a px, struck or not
+    if (COMBO_BALLS.has(skillId)) {
+      const d = p.facingRight ? 1 : -1, sx = Math.round(p.x), sy = Math.round(p.y) - 28, ex = sx + d * (ld?.range || 450);
+      this.after(hitDelay, () => this.fly(skillId, 0, sx, sy, ex, sy, p, Math.abs(ex - sx)));
+    }
     else if (projectile && !out.length && kind === 'magic') {
       const way = this.spellFlight(p, clip || { x: Math.round(p.x) + (p.facingRight ? 300 : -300), y: Math.round(p.y) - 28 });
       this.after(hitDelay, () => this.shoot(skillId, p, null, 0, null, way));
@@ -648,7 +678,13 @@ export class GameAttacks {
         this.attack(ASSASSINATE, 'melee', { stage2: true, pose: 'assassinationS', prefer: first });
       });
     }
-    if (RUSH_DASH.has(skillId) && out.length) this.startRush(ld, out.map((t) => t.mob));
+    if (RUSH_DASH.has(skillId) && out.length) this.startRush(ld);
+    // Final Charge, when it struck (and its first monster isn't a flyer up in the air): still 60ms, then 90ms ahead at an
+    // eighth of its reach a step, then 180ms slowing down
+    if (skillId === FINAL_CHARGE && out.length && !((out[0].mob?.flying || out[0].mob?.jumping) && !out[0].mob?.fh)) {
+      const v = (p.facingRight ? 1 : -1) * Math.abs(Math.trunc((ld?.lt?.[0] || 0) / 8));
+      if (v) this.rush = { steps: [{ type: 1, v: 0, ms: 60 }, { type: 0, v, ms: 90 }, { type: 2, v, ms: 180 }], acc: 0 };
+    }
     this.blowMoves(skillId, ld, out, lv, hitDelay);
     if (REUSE[skillId] && (!REUSE_ON_HIT.has(skillId) || out.length)) {
       const len = opts.held ? 0 : this.frameTime(pose, this.look.frameCount(pose)) * scale;
@@ -700,13 +736,11 @@ export class GameAttacks {
       this.fx.push({ anim, x: d.x, y: d.y, flip: false });
     });
   }
-  /** Rush: dash ahead (see RUSH_DASH) and throw the monsters struck ahead of where you started. */
-  startRush(ld, mobs) {
+  /** Rush: dash ahead (see RUSH_DASH); what it struck is carried ahead as each blow lands (see the targets' carry). */
+  startRush(ld) {
     const p = this.player, dir = p.facingRight ? 1 : -1, v = dir * Math.abs(Math.trunc((ld?.lt?.[0] || 0) / 8));
     this.rush = { steps: [{ type: 0, v, ms: 90 }, { type: 2, v, ms: 180 }], acc: 0 };
     this.rushLock = performance.now() + RUSH_LOCK;
-    const reach = -(ld?.lt?.[0] || 0);
-    for (const m of mobs) if (!m.src?.info?.boss) m.startPull({ x: p.x + dir * (Math.floor(Math.random() * 20) + reach + 35), stop: 0 });
   }
   /**
    * After a blow that struck something: Corkscrew Blow carries you about 130px ahead and Backspin Blow about 129px back
@@ -877,12 +911,16 @@ export class GameAttacks {
     return Math.max(2, Math.min(10, speed));
   }
   attackScale(speed = this.attackSpeed()) { return (speed + 10) / 16; }
-  /** The frame a swing's afterimage (its trail) plays on; when it lands is the look's attackDelay. */
-  hitFrame(action, kind) {
+  /**
+   * The frame a swing's afterimage (its trail) plays on; when it lands is the look's attackDelay. A skill with its own
+   * trail for the weapon (Over Swing's hidden swings: frame 0, frame 6) plays it on that trail's own frame.
+   */
+  hitFrame(action, kind, skillId = 0) {
     const last = Math.max(0, this.look.frameCount(action) - 1);
     if (kind === 'ranged') return Math.min(1, last);
     if (kind === 'magic') return last;
-    const node = this.afterimage?.[this.afterimageLevel()]?.[action];
+    const own = skillId && this.skills?.node(skillId)?.afterimage?.[this.windows?.info(this.weaponId())?.afterImage]?.[action];
+    const node = own || this.afterimage?.[this.afterimageLevel()]?.[action];
     const keys = node ? Object.keys(node).filter((k) => /^\d+$/.test(k)).map(Number) : [];
     return keys.length ? Math.min(...keys) : last;
   }

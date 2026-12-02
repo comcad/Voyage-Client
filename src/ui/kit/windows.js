@@ -153,7 +153,10 @@ export class WindowManager {
   icon(id) {
     if (!this.icons.has(id)) {
       this.icons.set(id, null);
-      itemIcon(this.assets, id).then(async (n) => { if (n) { await this.assets.preload([n]); this.icons.set(id, n); this.namesVersion++; } });
+      itemIcon(this.assets, id).then(async (n) => {
+        if (n) { await this.assets.preload([n]); this.icons.set(id, n); } else (this.noIcon ??= new Set()).add(id);
+        this.namesVersion++;
+      });
     }
     return this.icons.get(id);
   }
@@ -183,10 +186,22 @@ export class WindowManager {
   /** Item / skill icon in the 32x32 box at (x, y), placed by its origin like the client; a cash item gets its coin. */
   drawIcon(ctx, node, x, y, id = 0) {
     const im = this.image(node);
-    if (!im) return;
+    if (!im) { if (!node && id && this.noIcon?.has(id)) this.drawNoIcon(ctx, x, y); return; }
     const o = node.origin || [0, 32];
     ctx.drawImage(im, x - o[0], y + 32 - o[1]);
     if (id) this.drawCashMark(ctx, id, x + 32, y + 32);
+  }
+  /**
+   * An item the game has no data for (a custom item taken back out of the game): a plain box with a question mark in
+   * its icon's place, so it can still be seen, carried and dropped.
+   */
+  drawNoIcon(ctx, x, y) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(x + 3, y + 3, 26, 26);
+    ctx.strokeStyle = '#8c8c8c'; ctx.lineWidth = 1; ctx.strokeRect(x + 3.5, y + 3.5, 25, 25);
+    ctx.fillStyle = '#707070'; ctx.font = 'bold 17px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('?', x + 16, y + 17);
+    ctx.restore();
   }
   isCash(id) { return Number(this.info(id)?.cash) === 1; }
   /** UIWindow.img/ItemProtector/Icon/0: the lock on a sealed item's icon, hung from its bottom-right corner like the coin. */
@@ -338,8 +353,8 @@ export class WindowManager {
         if (covered && document.activeElement === f.el) f.el.blur();
       }
     });
-    if (this.carry?.node) {
-      ctx.globalAlpha = this.carry.alpha ?? 0.7; this.drawIcon(ctx, this.carry.node, this.mouse.x - 16, this.mouse.y - 16); ctx.globalAlpha = 1;
+    if (this.carry?.node || (this.carry?.id && this.noIcon?.has(this.carry.id))) {
+      ctx.globalAlpha = this.carry.alpha ?? 0.7; this.drawIcon(ctx, this.carry.node, this.mouse.x - 16, this.mouse.y - 16, this.carry.node ? 0 : this.carry.id); ctx.globalAlpha = 1;
     }
     const ty = this.tip?.above ? { bottom: this.tip.above } : null;
     if (this.tip?.item) this.drawItemTip?.(ctx, this, this.tip.item, this.mouse.x + 14, ty ?? this.mouse.y + 18);

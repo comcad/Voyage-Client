@@ -204,7 +204,9 @@ export class GameSkillArt {
     const set = this.afterimageSet(look.weapon?.info?.afterImage), lv = rp.mastery || 0;
     const charge = kind === 'melee' ? this.chargeTrailOf(rp) : 0;   // (their weapon charge, as their swing came in)
     const last = Math.max(0, look.frameCount(action) - 1);
-    const keys = Object.keys((charge ? set?.charge?.[charge]?.[action] : set?.[lv]?.[action]) || {}).filter((k) => /^\d+$/.test(k)).map(Number);
+    // (a skill's own trail for the weapon on its own frame: Over Swing's hidden swings)
+    const own = skillId && this.skills?.node(skillId)?.afterimage?.[look.weapon?.info?.afterImage]?.[action];
+    const keys = Object.keys((charge ? set?.charge?.[charge]?.[action] : own || set?.[lv]?.[action]) || {}).filter((k) => /^\d+$/.test(k)).map(Number);
     const frame = kind === 'ranged' ? Math.min(1, last) : kind === 'magic' ? last : keys.length ? Math.min(...keys) : last;
     let t = 0; for (let i = 0; i < frame; i++) t += look.delay(action, i);
     this.after(t * (rp.attackScale || 1), () => {
