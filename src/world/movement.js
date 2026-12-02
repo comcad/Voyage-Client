@@ -436,6 +436,13 @@ export class GameMovement {
     // leaving a ladder or rope: where you let go, first still on it, then off it
     if (ev?.leave) pair(here, ev.leave, { fh: 0, stance: stanceByte(air, left) });
     if (ev?.kind === 'jump') this.moveBuf.push({ cmd: ev.cmd || 1, rx: Math.round(ev.vx), ry: Math.round(ev.vy), stance: stanceByte(air, left), duration: 0 });
+    // a Flash Jump or Soul Rush: its element (6) with the speed and pose before it, then the push (2) it gives - those
+    // watching play its art as their path reaches it
+    if (ev?.kind === 'flash') {
+      const b = ev.before;
+      this.moveBuf.push({ cmd: 6, rx: Math.round(b.vx), ry: Math.round(b.vy), stance: b.stance, duration: 0 },
+        { cmd: 2, rx: Math.round(ev.vx), ry: Math.round(ev.vy), stance: stanceByte(air, left), duration: 0 });
+    }
     if (ev?.kind === 'down') {
       pair({ cmd: 15, x: Math.round(ev.x), y: Math.round(ev.y) - 1, ofh: ev.ofh }, { fh: ev.ofh, stance: stanceByte('prone', left) }, { fh: 0, stance: stanceByte(air, left) });
       this.downOfh = ev.ofh;

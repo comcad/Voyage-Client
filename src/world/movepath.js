@@ -70,7 +70,8 @@ export class CharPath {
   }
   /**
    * One 30ms tick. Keys whose time is up are passed (each sets where it is, its speed and, through `pose`, its pose
-   * and floor); within the next one it is on the curve (a teleport key, 3, puts it there at once).
+   * and floor); within the next one it is on the curve (a teleport key, 3, puts it there at once). Each key the tick
+   * reaches, passed or not, adds the bit of its kind (1 << type) to what `onKinds` is told once the tick is done.
    */
   tick(pose) {
     // (where it is and was are kept in the same two objects: a crowd ticking made thousands a second otherwise)
@@ -78,9 +79,10 @@ export class CharPath {
     prev.x = cur.x; prev.y = cur.y;
     if (!this.q.length) return;
     this.t += this.rate;
-    let jumped = false;
+    let jumped = false, kinds = 0;
     while (this.q.length) {
       const e = this.q[0];
+      kinds |= 1 << e.type;
       if (this.t < e.dur) break;
       this.t -= e.dur;
       this.x0 = e.x; this.y0 = e.y; this.vx0 = e.vx; this.vy0 = e.vy;
@@ -102,6 +104,7 @@ export class CharPath {
       pose(e);
     } else { this.q.length = 0; this.t = 0; this.total = 0; }
     if (jumped) { prev.x = cur.x; prev.y = cur.y; }   // no gliding across a teleport
+    if (kinds) this.onKinds?.(kinds);
   }
   /**
    * Plays dt seconds on the 30ms clock, a tick ahead of the screen, and returns where to draw: between the last two

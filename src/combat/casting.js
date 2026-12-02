@@ -661,7 +661,9 @@ export class GameCasting {
     if (!this.canExclusive(300)) return false;   // its request waits its turn, as a buff's does
     const n = Math.floor(lv / 4), dir = p.facingRight ? 1 : -1;
     const impact = (v, k) => (k > 0 ? (v < k ? Math.min(v + k, k) : v) : (v > k ? Math.max(v + k, k) : v));
+    const before = { vx: p.vx || 0, vy: p.vy || 0, stance: this.currentStance() };
     p.vx = impact(p.vx || 0, dir * (350 + 40 * n)); p.vy = impact(p.vy || 0, -(250 + 20 * n));
+    this.moveEvent = { kind: 'flash', before, vx: p.vx, vy: p.vy };
     this.fjUsed = true;
     this.playSkillEffect(id, p);
     this.playBasicEff(id === FLASH_JUMPS_NW ? 'Flying1' : 'Flying', p.x, p.y, p.facingRight);
@@ -686,8 +688,10 @@ export class GameCasting {
     this.fjUsed = true;
     const n = Math.floor((lv * 2) / 4), dir = p.facingRight ? 1 : -1;
     const impact = (v, k) => (k > 0 ? (v < k ? Math.min(v + k, k) : v) : (v > k ? Math.max(v + k, k) : v));
+    const before = { vx: p.vx || 0, vy: p.vy || 0, stance: this.currentStance() };
     p.y = Math.floor(p.y - 1); p.fh = null;
     p.vx = impact(p.vx || 0, dir * (350 + 40 * n)); p.vy = impact(p.vy || 0, -(250 + 20 * n));
+    this.moveEvent = { kind: 'flash', before, vx: p.vx, vy: p.vy };
     this.playBasicEff('SoulRush', p.x, p.y, p.facingRight);
     this.reuseAt = { ...this.reuseAt, [id]: performance.now() + SOUL_RUSH_REUSE };
     return true;

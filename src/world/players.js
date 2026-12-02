@@ -30,6 +30,9 @@ class RemotePlayer {
     this.shown = { x: this.x, y: this.y };   // where their movement last put them
     this.pose = (e) => this.takePose(e);
     // a Teleport they used: BasicEff Teleport plays once, where the jump (3) after it puts them, as ours does
+    // their Flash Jump or Soul Rush (a path element 6): BasicEff's art for their job, where they are as the path
+    // reaches it, turned the way they face
+    this.mp.onKinds = (kinds) => { if (kinds & (1 << 6)) this.onFlash?.(this.mp.cur.x, this.mp.cur.y); };
     this.mp.onKey = (e) => {
       if (e.type !== 3 || !this.teleported || performance.now() - this.teleported > 3000) return;
       this.teleported = 0;
@@ -93,6 +96,12 @@ class RemotePlayer {
 const REMOTE_DARKENERS = new Set([1009, 10001009, 20001009, 20011009, 1020, 10001020, 20001020, 20011020]);
 /** Others' attacks whose packet gives them no pose: Heal, Hurricane (both), Rapid Fire, Grenade, Spark, Poison Bomb. */
 const REMOTE_NO_POSE = new Set([2301002, 3121004, 13111002, 5221004, 5201002, 15111006, 14111006]);
+/**
+ * The art of someone's Flash Jump / Soul Rush element by their job: Flying for 410-412, SoulRush for 1100 and
+ * 1110-1112, Flying1 for 1400 and 1410-1412; none for any other.
+ */
+const flashArt = (job) => (job >= 410 && job <= 412 ? 'Flying' : job === 1100 || (job >= 1110 && job <= 1112) ? 'SoulRush'
+  : job === 1400 || (job >= 1410 && job <= 1412) ? 'Flying1' : null);
 /** Held shots whose pose stays on one frame while held: Hurricane (both) and Rapid Fire. */
 const HOLD_SHOT_IDS = new Set([3121004, 13111002, 5221004]);
 /** Others' attacks that play no cast art as they come in: Hurricane (both), Rapid Fire, Grenade, Recoil Shot, Spark, Wind Archer's Final Attack, Poison Bomb. */
@@ -161,6 +170,7 @@ export class GamePlayers {
     this.assets.preload(lookCanvases(look, ['stand1', 'stand2', 'walk1', 'walk2', 'jump', 'ladder', 'rope']), null, 1);
     const rp = new RemotePlayer(d, look);
     rp.onTeleportLand = (x, y) => this.playTeleportEffect(x, y);
+    rp.onFlash = (x, y) => { const art = flashArt(rp.job); if (art) this.playBasicEff(art, x, y, rp.facingRight); };
     this.afterimageSet(look.weapon?.info?.afterImage);   // their swing trail, ready for their first blow
     rp.lookData = d.look; rp.team = d.team;
     rp.box = d.box; rp.rings = d.rings; rp.cards = d.cards || []; if (d.morph) this.setMorph(rp, d.morph, true); if (d.ghost) this.setGhost(rp, d.ghost, true); rp.chalk = d.chalk && this.masked(d.chalk); rp.chair = d.chair || 0; rp.combo = d.combo || 0; rp.hidden = !!d.hidden; rp.partner = !!d.partner;
