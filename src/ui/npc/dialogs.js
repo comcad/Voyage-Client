@@ -281,10 +281,24 @@ export class NpcDialog extends Win {
   optAt(lx, ly) {
     const px = lx - this.textX - DLG.margin, py = ly - this.textY - DLG.margin + this.scroll * 8;
     for (const l of this.layout.lines) {
-      if (l.opt === null || l.opt === undefined) continue;
-      if (py >= l.y + 10 && py < l.y + 10 + l.h && px >= -2 && px < DLG.wrap) return l.opt;
+      if (l.opt === null || l.opt === undefined || py < l.y + 10 || py >= l.y + 10 + l.h) continue;
+      const span = this.optSpan(l);
+      if (span && px >= span[0] && px < span[1]) return l.opt;
     }
     return null;
+  }
+  /** Where a choice's line has words (or pictures): from the first one's start to the last one's end; null for none. */
+  optSpan(l) {
+    const c = (this.measureCtx ??= document.createElement('canvas').getContext('2d'));
+    c.font = `${NPC_TEXT.size}px Arial, sans-serif`;
+    let a = Infinity, b = -Infinity;
+    for (const r of l.runs) {
+      const w = r.t ? c.measureText(r.t.trimEnd()).width : r.icon ? 34 : 0;
+      if (!(w > 0)) continue;
+      const lead = r.t ? c.measureText(r.t).width - c.measureText(r.t.trimStart()).width : 0;
+      a = Math.min(a, r.x + lead); b = Math.max(b, r.x + w);
+    }
+    return a < b ? [a, b] : null;
   }
   move(lx, ly) { this.hoverOpt = this.menu ? this.optAt(lx, ly) : null; }
   down(lx, ly) {

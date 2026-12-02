@@ -318,7 +318,7 @@ export class SkillWin extends Win {
   }
   dblclick(lx, ly) {
     if (this.macroOpen && lx >= this.skillW) return;
-    const r = this.rowAt(lx, ly), id = r >= 0 ? this.list[r] : 0;
+    const r = this.rowAt(lx, ly, true), id = r >= 0 ? this.list[r] : 0;   // (its icon only)
     if (id && this.g.skills.level(id) > 0 && !NO_DBLCLICK.has(id)) this.g.clickSkill(id);
   }
   wheel(dy) {
