@@ -74,6 +74,16 @@ export const BOX_SHOTS = new Set([15111006, 15111007, 11101004, 14101006, 131010
 export const SHOTLESS = new Set([13101005, 14101006, 21120006]);
 /** When a shot leaves (ms into the attack), whatever the attack speed: Double Shot, Burst Fire, Cannon, Torpedo, Shark Wave. */
 export const SHOT_LAUNCH = { 5001003: 90, 5210000: 90, 5221007: 180, 5221008: 600, 15111007: 449, 3221001: 300, 13111006: 618, 13111007: 561 };
+/**
+ * Shots that use no ammunition (no star, arrow or bullet of yours goes with them, nor a cash one): Shadow Meso, Storm
+ * Break, Vampire, Shark Wave, Spark, Taunt (both), Energy Orb, Soul Blade, Combo Smash, Combo Fenrir, Combo Tempest.
+ */
+export const NO_AMMO = new Set([4111004, 13101005, 14101006, 15111007, 15111006, 4121003, 4221003, 5121002, 11101004, 21100004, 21110004, 21120006]);
+/**
+ * Shots whose ball flies without the ammunition's bullet under it: Hurricane (both), Battleship Cannon and Torpedo,
+ * Wind Piercing, Wind Shot, and the homing shots (Homing Beacon, Bullseye, Killer Wings).
+ */
+export const BALL_ALONE = new Set([3121004, 13111002, 5221007, 5221008, 13111006, 13111007, 5211006, 5220011, 22151002]);
 /** Blows that show no damage number, for anyone: Heaven's Hammer, Hypnotize, Combo Tempest. */
 export const NO_NUMBERS = new Set([1221011, 5221009, 21120006]);
 /** Blows that land 360ms after their art's time (taken as for any other): Meteor Shower (both), Blizzard. */

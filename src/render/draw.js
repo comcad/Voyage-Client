@@ -10,6 +10,7 @@ import { drawTip } from '../ui/kit/win.js';
 import { settings, saveSettings } from '../app/settings.js';
 import { VIEW_W, VIEW_H, UI_W, UI_H, UI_SCALE, applyResolution, snapPx, setPixelScale } from './view.js';
 import { SHADOW_PARTNERS, wrap } from '../game/shared.js';
+import { Anim } from '../world/anim.js';
 import { drawnRight } from '../game/game.js';
 
 // Teleport: F/P, I/L, Cleric, Blaze Wizard, Evan
@@ -295,6 +296,21 @@ export class GameDraw {
     const x = climbing ? sx : sx - dir * 30, y = climbing ? sy + 50 : sy, o = fr.origin || [0, 0];
     ctx.save(); ctx.translate(Math.round(x), Math.round(y)); if (ent.facingRight) ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); ctx.restore();
   }
+  /**
+   * Shadow Partner going (its buff off or cancelled, or its holder dead): its special/dead once where the partner stood
+   * (30px behind, 50px under on a ladder or rope), moving with them, turned as they faced, each frame 200ms.
+   */
+  async partnerEnd(ent, local) {
+    const job = local ? this.stats?.job : ent.job, id = Math.floor((job || 0) / 1000) === 1 ? SHADOW_PARTNERS[1] : SHADOW_PARTNERS[0];
+    const dead = (await this.skills?.ensure(id))?.special?.dead;
+    const keys = dead ? Object.keys(dead).filter((k) => /^\d+$/.test(k)).sort((a, b) => a - b) : [];
+    if (!keys.length) return;
+    const node = Object.fromEntries(keys.map((k, i) => [i, { ...dead[k], delay: 200 }]));
+    const anim = new Anim(node, false);
+    await this.assets.preload(anim.frames);
+    const climbing = /^(ladder|rope)2?$/.test(ent.action), right = !!ent.facingRight, ox = climbing ? 0 : right ? -30 : 30, oy = climbing ? 50 : 0;
+    this.fx.push({ anim, pin: () => ({ x: ent.x + ox, y: ent.y + oy }), flip: right });
+  }
   drawChar(ctx, cam, ent, look, local) {
     if (look) look.ghost = ent.ghost || 0;   // (a look built again carries it on)
     // on a mount (not as a ghost: dead clears it): the mount, its saddle and mount equipment, the rider
@@ -339,7 +355,10 @@ export class GameDraw {
     this.drawUnderFx(ctx, cam, ent);
     if (blink) { ctx.save(); ctx.filter = 'brightness(0.502)'; }   // the client tints to 0x808080, not grey
     const seeThrough = local ? this.hidden() || this.gmHidden : ent.hidden;   // Dark Sight / Wind Walk / GM hide: half alpha
-    if (!dead && (local ? this.partner() : ent.partner)) this.drawPartner(ctx, ent, sx, sy, local);
+    const partnerOn = !dead && !!(local ? this.partner() : ent.partner);
+    if (ent._partnerOn && !partnerOn) this.partnerEnd(ent, local);
+    ent._partnerOn = partnerOn;
+    if (partnerOn) this.drawPartner(ctx, ent, sx, sy, local);
     const mirror = drawnRight(ent);
     // a frame whose image isn't made yet (its art still loading, or this frame's time for making them used up) doesn't
     // go up half-drawn: the last frame of theirs that was whole stays until it is

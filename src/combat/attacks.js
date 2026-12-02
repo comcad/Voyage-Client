@@ -16,7 +16,7 @@ import { openMaker } from '../ui/player/maker.js';
 import { openLegendary } from '../ui/player/legendary.js';
 import { PUPPETS } from '../companions/summons.js';
 import { config } from '../app/config.js';
-import { TELEPORTS, TELEPORT_AFTER_ULTIMATE, DRAGON_ROAR, MONSTER_MAGNETS, BIG_BANGS, EVAN_CHARGES, AMPLIFIERS, FP_COMPOSITION, IL_COMPOSITION, DRAGON_SOUL, EVAN_MAGIC_MASTERY, CRITICAL_MAGIC, EXPLOSION, CHARGE_BLOWS, CORKSCREWS, HEAL, ULTIMATE_SPELLS, AIR_SPELLS, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, SWEEP_STRIKES, BOX_SHOTS, SHOT_LAUNCH, ENERGY_ORB, FULL_ENERGY, ORB_MS_PER_PX, ORB_HOP, ORB_REACH, PIERCING_ARROW, PIERCE_HOLD, HELD_SHOTS, MORTAL_BLOWS, SNIPE, AMMO_OUT, NINJA_STORM, SHADOW_MESO, FINISHERS, ENRAGE, RUSH_DASH, RUSH_LOCK, DASH_TICK, DASH_LOCKED, BACKSPIN, BACKSPIN_LOCK, CORKSCREW_LOCK, CAPSULES, DEMOLITION, SNATCH, RECOIL_SHOT, BARRAGE_PUSH, BULLSEYE, CHARGED_BLOW, ADVANCED_CHARGE, HEAVENS_HAMMER, SHAKERS, VANISH, DARK_SIGHTS, STUN_MASTERY, BERSERK, WIND_WALK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, ASSASSINATE, hypnotized, WEAPON_IMMUNE, immuneTo, MAGIC_IMMUNE, HARD_SKIN, guarded, NO_SWING, FLASH_JUMPS, SOUL_RUSH, COMBAT_STEP, ASSAULTER, BOOMERANG_STEP, DOUBLE_STAB, HEROS_WILLS, DASHES, CHAKRA, MESO_EXPLOSION, NO_PARTNER, SHADOW_PARTNERS, masterySkills, flightMs, BAND_OF_THIEVES, SPARK, MAGIC_AT_ONCE, skillHurts, SEAL, SHOTLESS, NO_NUMBERS, LATE_BLOWS } from '../game/shared.js';
+import { TELEPORTS, TELEPORT_AFTER_ULTIMATE, DRAGON_ROAR, MONSTER_MAGNETS, BIG_BANGS, EVAN_CHARGES, AMPLIFIERS, FP_COMPOSITION, IL_COMPOSITION, DRAGON_SOUL, EVAN_MAGIC_MASTERY, CRITICAL_MAGIC, EXPLOSION, CHARGE_BLOWS, CORKSCREWS, HEAL, ULTIMATE_SPELLS, AIR_SPELLS, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, SWEEP_STRIKES, BOX_SHOTS, SHOT_LAUNCH, ENERGY_ORB, FULL_ENERGY, ORB_MS_PER_PX, ORB_HOP, ORB_REACH, PIERCING_ARROW, PIERCE_HOLD, HELD_SHOTS, MORTAL_BLOWS, SNIPE, AMMO_OUT, NINJA_STORM, SHADOW_MESO, FINISHERS, ENRAGE, RUSH_DASH, RUSH_LOCK, DASH_TICK, DASH_LOCKED, BACKSPIN, BACKSPIN_LOCK, CORKSCREW_LOCK, CAPSULES, DEMOLITION, SNATCH, RECOIL_SHOT, BARRAGE_PUSH, BULLSEYE, CHARGED_BLOW, ADVANCED_CHARGE, HEAVENS_HAMMER, SHAKERS, VANISH, DARK_SIGHTS, STUN_MASTERY, BERSERK, WIND_WALK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, ASSASSINATE, hypnotized, WEAPON_IMMUNE, immuneTo, MAGIC_IMMUNE, HARD_SKIN, guarded, NO_SWING, FLASH_JUMPS, SOUL_RUSH, COMBAT_STEP, ASSAULTER, BOOMERANG_STEP, DOUBLE_STAB, HEROS_WILLS, DASHES, CHAKRA, MESO_EXPLOSION, NO_PARTNER, SHADOW_PARTNERS, masterySkills, flightMs, BAND_OF_THIEVES, SPARK, MAGIC_AT_ONCE, skillHurts, SEAL, SHOTLESS, NO_NUMBERS, LATE_BLOWS, NO_AMMO, SOUL_ARROWS } from '../game/shared.js';
 import { hitWave, Game } from '../game/game.js';
 
 /** An Aran's basic attacks with a polearm. */
@@ -71,7 +71,7 @@ const RAIN_SHOTS = new Set([3111004, 3211004, 13111000]), RAIN_DELAY = 400;
  * Arrow Bomb, Inferno and Blizzard: one arrow to the first monster in the way, then a blast in the skill's box around
  * where it struck catches the others: 50ms later for Arrow Bomb, 120ms and another 30ms each for the others.
  */
-const BLAST_SHOTS = new Map([[3101005, () => 50], [3111003, (i) => 90 + i * 30], [3211003, (i) => 90 + i * 30]]);
+const BLAST_SHOTS = new Map([[3101005, () => 50], [3111003, (i) => 120 + i * 30], [3211003, (i) => 120 + i * 30]]);
 /**
  * Shots that strike up to mobCount in the skill's box, each when a shot leaving with them would reach it: Invisible
  * Shot, Flamethrower and Ice Splitter draw nothing; Battleship Torpedo draws one torpedo to the box's far edge.
@@ -416,7 +416,8 @@ export class GameAttacks {
     // the weapon swings with its trail, as well as any cast sound
     const swingSound = kind !== 'magic' && !NO_SWING.has(skillId);
     if (!opts.held) {
-      this.after(this.frameTime(pose, trailAt) * scale, () => { this.playAfterimage(pose, trailAt, skillId); if (swingSound) this.playWeaponSound(p); });
+      const trailCharge = kind === 'melee' ? this.chargeTrailOf(p) : 0;   // (a close-range swing's trail takes your weapon charge)
+      this.after(this.frameTime(pose, trailAt) * scale, () => { this.playAfterimage(pose, trailAt, skillId, p, trailCharge); if (swingSound) this.playWeaponSound(p); });
       if (opts.stage2) { this.playSkillEffect(skillId, p, false, 'special', 0.8); sfx.play(`Skill/${pad(skillId, 7)}/Use2`); }
       // (the Dawn Warrior's and the Wind Archer's Final Attack going off play no cast art: theirs is the buff's)
       else if (skillId && !heal && !(opts.final && QUIET_FINALS.has(skillId))) this.playSkillEffect(skillId, p, false, 'effect', scale);
@@ -433,7 +434,8 @@ export class GameAttacks {
     const base = ld?.fixdamage || opts.stage2 ? 1 : ld?.attackCount || ld?.bulletCount || 1;
     const lines = sp ? Math.min(15, base * 2) : base, half = Math.floor(lines / 2);
     const ammo = kind === 'ranged' ? this.ammoItem((ld?.bulletConsume || ld?.bulletCount || 1) * (sp ? 2 : 1), skillId) : 0;
-    const cash = kind === 'ranged' ? this.cashBullet() : 0;
+    const soulOn = this.buffs.some((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now());
+    const cash = kind === 'ranged' && !soulOn && !NO_AMMO.has(skillId) ? this.cashBullet() : 0;
     const plan = kind === 'ranged' && !BOX_SHOTS.has(skillId) ? this.shotPlan(p, skillId, lv, ld, this.shotRange(skillId, lv, wcat), from) : null;
     const kept = opts.prefer && opts.prefer.alive && !opts.prefer.dying && !opts.prefer.queuedKill ? [opts.prefer] : null;
     const mx = skillId === MESO_EXPLOSION ? this.mesoExplosionPlan(p, lv, ld) : null;
@@ -600,7 +602,7 @@ export class GameAttacks {
     }
     // the ultimates' rain over their box, Explosion's and Big Bang's bursts
     if (kind === 'magic') this.spellArt(skillId, lv, p, charge);
-    if (plan) { plan.partner = !!sp; this.shotFx(plan, p, skillId, ld, ammo, hitDelay); }
+    if (plan) { plan.partner = !!sp; plan.art = cash || ammo; this.shotFx(plan, p, skillId, ld, ammo, hitDelay); }
     else if (projectile && !out.length && kind === 'magic') {
       const way = this.spellFlight(p, clip || { x: Math.round(p.x) + (p.facingRight ? 300 : -300), y: Math.round(p.y) - 28 });
       this.after(hitDelay, () => this.shoot(skillId, p, null, 0, null, way));
@@ -625,8 +627,11 @@ export class GameAttacks {
     if (this.net && kind === 'melee' && this.guildBoss) this.after(hitDelay, () => this.guildBoss?.swing(this.attackBox(kind, skillId, lv, pose)));
     // Assaulter: straight to the floor 200px ahead, leaving its trail where you stood
     if (skillId === ASSAULTER) {
-      const from = { x: p.x, y: p.y, right: p.facingRight };
-      if (this.blinkAhead(-(ld?.lt?.[0] || 200))) { this.playBasicEff('Assaulter/remain', from.x, from.y, from.right); this.playBasicEff('Assaulter/effect', p.x, p.y, p.facingRight); }
+      const from = { x: p.x, y: p.y, right: p.facingRight }, mark = this.moveMark(7);
+      if (this.blinkAhead(-(ld?.lt?.[0] || 200))) {
+        this.moveEvent = mark;
+        this.playBasicEff('Assaulter/remain', from.x, from.y, from.right); this.playBasicEffOn('Assaulter/effect', p, p.facingRight);
+      }
     }
     // Boomerang Step: unseen and untouchable for its pose, and not again until 500ms after
     if (skillId === BOOMERANG_STEP) {
@@ -637,7 +642,9 @@ export class GameAttacks {
     if (skillId === ASSASSINATE && !opts.stage2 && out.length) {
       const first = out[0].mob, len = this.frameTime(pose, this.look.frameCount(pose)) * scale;
       this.after(len, () => {
+        const mark = this.moveMark(8);
         if (this.dead || this.weaponId() !== weapon || !this.blinkAhead(-(ld?.lt?.[0] || 100))) return;
+        this.moveEvent = mark;
         this.attack(ASSASSINATE, 'melee', { stage2: true, pose: 'assassinationS', prefer: first });
       });
     }
@@ -759,6 +766,11 @@ export class GameAttacks {
     const down = this.map.fh.below(x, y, reach), up = this.map.fh.below(x, y - reach, reach);
     const dy = (f) => (f ? Math.abs(Footholds.yAt(f, x) - y) : Infinity);
     return dy(down) <= dy(up) ? down : up;
+  }
+  /** A path element of kind `cmd` where you stand now, taking no time (Assaulter's 7, Assassinate's 8), for the next send. */
+  moveMark(cmd) {
+    const p = this.player;
+    return { kind: 'mark', el: { cmd, x: Math.round(p.x), y: Math.round(p.y), fh: p.fh?.id || 0, stance: this.currentStance(), duration: 0 } };
   }
   /** Move straight to the floor `dx` px ahead (within 80px up or down); false when there is none. */
   blinkAhead(dx) {
@@ -1173,11 +1185,10 @@ export class GameAttacks {
     if (SHIP_SHOTS.has(skillId)) from = SHIP_SHOT_FROM;
     const dir = ent.facingRight ? 1 : -1, y = Math.round(ent.y) - 28, sx = ent.x + dir * from, count = ld?.mobCount || 1;
     const plan = { lv, sx, sy: y, ex: ent.x + dir * range, ey: y, targets: [], arrows: !RAIN_SHOTS.has(skillId) };
-    // where the arrow meets a body, and the time it takes to get there
-    const at = (m) => { const h = m.hitBox(true); return { x: dir > 0 ? Math.max(h.left, sx) : Math.min(h.right, sx), y: Math.max(h.top, Math.min(h.bottom, y)) }; };
-    // where on the body it strikes (its art goes there): the middle of the shot's line across it
+    // where on the body it strikes, as the client works it out: the middle of the shot's line across the body (pulled
+    // 1px into it); the arrow flies there and the blow comes as it gets there (1.5ms a px across)
     const line = { left: Math.min(sx, plan.ex), right: Math.max(sx, plan.ex), top: y, bottom: y + 1 };
-    const strike = (m, delay, area = line) => { const h = at(m), hp = this.hitPoint(m, area); return { mob: m, x: h.x, y: h.y, hx: hp.x, hy: hp.y, delay: delay ?? flightMs(h.x - sx) }; };
+    const strike = (m, delay, area = line) => { const hp = this.hitPoint(m, area); return { mob: m, x: hp.x, y: hp.y, hx: hp.x, hy: hp.y, delay: delay ?? flightMs(hp.x - sx) }; };
     if (BOX_LINE_SHOTS.has(skillId)) {
       const box = this.skillBox(ent, skillId, lv);
       plan.targets = (mobs || this.mobsIn(box, ent.x, ent.y).slice(0, count)).map((m) => ({ mob: m, x: m.x, y: m.y, delay: flightMs(m.x - sx) }));

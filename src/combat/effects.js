@@ -437,7 +437,9 @@ export class WorldFx {
   buffList() {
     const now = Date.now(), fp = this.game.familyPrivilege;
     // (no icon for Space Dash, the Explorer's or the Cygnus')
-    const list = this.game.buffs.filter((b) => b.until > now && !(b.source === 5221006 && this.game.battleshipHp === 0) && b.source !== 1014 && b.source !== 10001015);
+    // (and none whose stats a later buff's icon has all taken)
+    // (an icon stays until a cancel takes it away, its time run out or not: the clock takes none)
+    const list = this.game.buffs.filter((b) => b.iconFlags !== 0n && !(b.source === 5221006 && this.game.battleshipHp === 0) && b.source !== 1014 && b.source !== 10001015);
     // a family privilege in use: UIWindow.img/Family/RightIcon/<type>, timed like a buff (no source: nothing ends it)
     if (fp && fp.until > now) list.push({ source: 0, family: fp.type, until: fp.until, dur: fp.dur });
     return list;
@@ -457,8 +459,10 @@ export class WorldFx {
       // its most is (level - 120 + 2 x skill level) x 200
       const ship = b.source === 5221006;
       const shipMax = ship ? Math.max(1, ((g.stats?.level || 0) - 120 + 2 * (g.skills?.level(5221006) || 0)) * 200) : 0;
-      const left = ship ? (g.battleshipHp ?? shipMax) : b.until - now, total = ship ? shipMax : Math.max(1, b.dur || left);
-      const low = ship ? left <= Math.floor(total / 16) : left <= 3000;
+      // (an icon that the clock doesn't take, Energy Charge's, with no time of its own: its cover at 0, the darkest)
+      const left = ship ? (g.battleshipHp ?? shipMax) : Math.max(0, b.until - now), total = ship ? shipMax : b.noClock && !b.dur ? 0 : Math.max(1, b.dur || left);
+      // (a buff of 3s or less doesn't blink: it starts there, never crossing into its last 3s)
+      const low = ship ? left <= Math.floor(total / 16) : (b.dur || 0) > 3000 && left <= 3000;
       ctx.save();
       // an icon is one 500ms frame fading from 210 to 64: shown still (at 210) until it runs low, then played over and
       // over, its shade with it
@@ -471,10 +475,10 @@ export class WorldFx {
         ctx.drawImage(img, x + Math.trunc((32 - img.width) / 2), y + Math.trunc((32 - img.height) / 2));
       } else ctx.drawImage(img, x + Math.trunc((32 - img.width) / 2), y + Math.trunc((32 - img.height) / 2));
       // the time left on UIWindow.img/Skill/CoolTime, the quick slots' cover: 15 (clear) at the start down to 0 as it runs out
-      const step = Math.max(0, Math.min(15, Math.floor(left / (total / 16)))), cool = this.W?.Skill?.CoolTime?.[step], cim = cool && this.assets.image(cool);
+      const step = total ? Math.max(0, Math.min(15, Math.floor(left / (total / 16)))) : 0, cool = this.W?.Skill?.CoolTime?.[step], cim = cool && this.assets.image(cool);
       if (cim) ctx.drawImage(cim, x, y);
       ctx.restore();
-      if (config.buffTimeLeft && !ship) overlayText(ctx, timeLeft(left), x + 16, y + 33, 'bottom');
+      if (config.buffTimeLeft && !ship && total) overlayText(ctx, timeLeft(left), x + 16, y + 33, 'bottom');
     });
   }
   itemIcon(id) {

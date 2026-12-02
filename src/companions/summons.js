@@ -297,7 +297,7 @@ export class Summon {
     const delay = (i) => {
       if (shot && plan.point) {
         const mx = Math.trunc(this.x) + (plan.left ? sp[0] : -sp[0]), my = Math.trunc(this.y) + (sp[1] || 0);
-        return Math.trunc(after + (Math.hypot(plan.point.x - mx, plan.point.y - my) * 600) / (Number(info.bulletSpeed) || 600));
+        return Math.trunc(after + (Math.hypot(plan.point.x - mx, plan.point.y - my) * 600) / (Number(info.bulletSpeed) || 100));
       }
       return plan.box || !plan.spread ? after + i * 50 : after + 120;
     };
@@ -306,6 +306,13 @@ export class Summon {
     this.lastAttack = performance.now();
     this.play(which);
     g.summonTiles(this, info, !!plan.left, after);
+    g.summonEffect(this, info, !!plan.left);
+    // an Octopus's ball, from its sp to the struck point, leaving attackAfter on (600ms a px over bulletSpeed)
+    if (shot && plan.point && info.ball) {
+      const mx = Math.trunc(this.x) + (plan.left ? sp[0] : -sp[0]), my = Math.trunc(this.y) + (sp[1] || 0);
+      const ms = Math.trunc((Math.hypot(plan.point.x - mx, plan.point.y - my) * 600) / (Number(info.bulletSpeed) || 100));
+      g.after(after, () => g.summonBall(info.ball, mx, my, plan.point.x, plan.point.y, ms));
+    }
     hits.forEach((h, i) => {
       h.mob.pendingHits = (h.mob.pendingHits || 0) + 1;
       g.after(h.delay, () => g.summonHit(this, h.mob, [h.dmg], true, which, i));

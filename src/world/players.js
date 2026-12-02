@@ -32,7 +32,16 @@ class RemotePlayer {
     // a Teleport they used: BasicEff Teleport plays once, where the jump (3) after it puts them, as ours does
     // their Flash Jump or Soul Rush (a path element 6): BasicEff's art for their job, where they are as the path
     // reaches it, turned the way they face
-    this.mp.onKinds = (kinds) => { if (kinds & (1 << 6)) this.onFlash?.(this.mp.cur.x, this.mp.cur.y); };
+    // and the others their path brings (Assaulter 7, Assassinate 8, a spring 18 / 19), where they are then
+    this.mp.onKinds = (kinds) => {
+      const x = this.mp.cur.x, y = this.mp.cur.y;
+      // gliding under Wings while their path's elements are 17; landing on a floor from it, its finish
+      const was = !!this.glide;
+      this.glide = !!(kinds & (1 << 17));
+      if (was && !this.glide && this.curFh) this.onGlideEnd?.();
+      if (kinds & (1 << 6)) this.onFlash?.(x, y);
+      if (kinds & MOVE_ART) this.onMoveArt?.(kinds, x, y);
+    };
     this.mp.onKey = (e) => {
       if (e.type !== 3 || !this.teleported || performance.now() - this.teleported > 3000) return;
       this.teleported = 0;
@@ -61,6 +70,7 @@ class RemotePlayer {
   /** A path element's pose (bit 0 faces left) and floor: a foothold, or -id of a ladder / rope; 0 (in the air) keeps the last. */
   takePose(e) {
     if (e.fh) this.fhId = e.fh;
+    this.curFh = e.fh || 0;   // (the element's own floor, 0 in the air)
     if (e.stance !== undefined) { this.facingRight = !(e.stance & 1); this.state = STANCE_NAMES[e.stance >> 1]; }
   }
   update(dt) {
@@ -89,6 +99,7 @@ class RemotePlayer {
       if (nx.wrapped && this.attack) { this.attack = null; break; }
     }
     if (this.chat && (this.chat.t -= dt) <= 0) this.chat = null;
+    this.onGlide?.(!!this.glide && (this.mp.cur.vy || 0) > 0);
   }
 }
 
@@ -96,6 +107,8 @@ class RemotePlayer {
 const REMOTE_DARKENERS = new Set([1009, 10001009, 20001009, 20011009, 1020, 10001020, 20001020, 20011020]);
 /** Others' attacks whose packet gives them no pose: Heal, Hurricane (both), Rapid Fire, Grenade, Spark, Poison Bomb. */
 const REMOTE_NO_POSE = new Set([2301002, 3121004, 13111002, 5221004, 5201002, 15111006, 14111006]);
+/** The path elements whose art others' movement plays besides Flash Jump's: Assaulter 7, Assassinate 8, springs 18 / 19. */
+const MOVE_ART = (1 << 7) | (1 << 8) | (1 << 18) | (1 << 19);
 /**
  * The art of someone's Flash Jump / Soul Rush element by their job: Flying for 410-412, SoulRush for 1100 and
  * 1110-1112, Flying1 for 1400 and 1410-1412; none for any other.
@@ -171,6 +184,16 @@ export class GamePlayers {
     const rp = new RemotePlayer(d, look);
     rp.onTeleportLand = (x, y) => this.playTeleportEffect(x, y);
     rp.onFlash = (x, y) => { const art = flashArt(rp.job); if (art) this.playBasicEff(art, x, y, rp.facingRight); };
+    rp.onGlide = (gliding) => this.wingsArt(rp, gliding);
+    rp.onGlideEnd = () => this.playSkillEffect(5201005, rp, true, 'finish');
+    rp.onMoveArt = (kinds, x, y) => {
+      // a spring (18, 19): BasicEff VerticalJump where they are, never mirrored
+      if (kinds & ((1 << 18) | (1 << 19))) this.playBasicEff('VerticalJump', x, y, false);
+      // Assaulter (7): its remain where they are, its effect on them, both turned the way they face
+      if (kinds & (1 << 7)) { this.playBasicEff('Assaulter/remain', x, y, rp.facingRight); this.playBasicEffOn('Assaulter/effect', rp, rp.facingRight); }
+      // Assassinate's finishing dash (8): its special on them at twice its speed, turned the way they face
+      if (kinds & (1 << 8)) this.playSkillEffect(4221001, rp, true, 'special', 0.5);
+    };
     this.afterimageSet(look.weapon?.info?.afterImage);   // their swing trail, ready for their first blow
     rp.lookData = d.look; rp.team = d.team;
     rp.box = d.box; rp.rings = d.rings; rp.cards = d.cards || []; if (d.morph) this.setMorph(rp, d.morph, true); if (d.ghost) this.setGhost(rp, d.ghost, true); rp.chalk = d.chalk && this.masked(d.chalk); rp.chair = d.chair || 0; rp.combo = d.combo || 0; rp.hidden = !!d.hidden; rp.partner = !!d.partner;
@@ -283,14 +306,19 @@ export class GamePlayers {
     }
     // only a spell with a ball is shot; one without lands where it is
     const ball = a.kind === 'magic' && a.skill && this.skills ? this.skills.ensure(a.skill).then((n) => !!n?.ball) : Promise.resolve(false);
-    const plan = rp && a.kind === 'ranged' && !BOX_SHOTS.has(a.skill) && this.skills
+    // their shots, drawn as the client draws another's (remoteShots), with when each monster is struck; the special
+    // art over a box (rain, eruption, a blast's) as for yours; Energy Orb's, Spark's and Torpedo's shots as yours
+    const plan = rp && a.kind === 'ranged' && this.skills
       ? (a.skill ? this.skills.ensure(a.skill) : Promise.resolve()).then(() => {
         const ld = a.skill ? this.skills.levelData(a.skill, a.skillLevel) : null;
         const mobs = a.targets.map((t) => this.lifeByOid.get(t.oid)).filter((e) => e && !e.pending);
+        const own = this.remoteShots(rp, a, ld, mobs, delay);
+        if (own && BOX_SHOTS.has(a.skill)) return own;
         const shot = this.shotPlan(rp, a.skill, a.skillLevel, ld, ld?.range || 400, 0, mobs);
         shot.partner = !!rp.partner && !NO_PARTNER.has(a.skill);
+        if (own) { shot.arrows = false; shot.orb = null; }
         this.shotFx(shot, rp, a.skill, ld, a.projectile, delay);
-        return shot;
+        return own || shot;
       })
       : Promise.resolve(null);
     Promise.all([ball, plan]).then(([hasBall, plan]) => {

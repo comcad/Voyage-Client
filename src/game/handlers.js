@@ -50,6 +50,8 @@ import { DASH_LOOPS } from '../combat/casting.js';
 /** The beginners' Invincible Barrier and Power Explosion, every job group's: their `repeat` loops while they last. */
 const DOJO_REPEATS = new Set([1010, 1011, 10001010, 10001011, 20001010, 20001011, 20011010, 20011011]);
 import { setExpression, Game } from './game.js';
+/** Buffs that show no icon and take no icon's stats: Homing Beacon, Bullseye, Killer Wings, Space Dash (both). */
+const NO_ICON_BUFFS = new Set([5211006, 5220011, 22151002, 1014, 10001015]);
 
 /** ENABLE_TV's error codes. */
 const TV_ERRORS = { 1: 'Non-GM character tried to send GM message.', 2: "You've entered the wrong user name.", 3: 'The waiting line is longer than an hour. \r\nPlease try using it at a later time.' };
@@ -578,6 +580,7 @@ export class GameHandlers {
         const which = (dir & 0x7f) === 5 && sm.node?.attack2 ? 'attack2' : 'attack1';
         sm.facingRight = !(dir & 0x80); sm.play(which);
         this.summonTiles(sm, sm.node?.[which]?.info, !sm.facingRight, Number(sm.node?.[which]?.info?.attackAfter) || 300);
+        this.summonEffect(sm, sm.node?.[which]?.info, !sm.facingRight);
         this.after(sm.node?.[which]?.info?.attackAfter || 300, () => {
           hits.forEach((h, i) => { const m = this.lifeByOid.get(h.mob); if (m) this.summonHit(sm, m, [h.dmg], false, which, i); });
         });
@@ -855,6 +858,11 @@ export class GameHandlers {
         if (b.morph) { this.morphReason = b.morphSource; this.setMorph(this.player, b.morph); }
         if (b.ghost) this.setGhost(this.player, b.ghost);
         this.buffs = this.buffs.filter((x) => x.source !== b.source);
+        // the icon rule: a new buff's icon takes its stats from every icon that had them, and an icon left with none
+        // goes (Bless over Iron Body takes its icon away; Rage keeps its own for its attack) - not for the buffs that
+        // show no icon (Homing Beacon, Bullseye, Killer Wings, Space Dash)
+        const iconFlags = (BigInt.asUintN(64, BigInt(b.m1 ?? 0)) << 64n) | BigInt.asUintN(64, BigInt(b.m2 ?? 0));
+        if (!NO_ICON_BUFFS.has(b.source)) for (const x of this.buffs) if (typeof x.iconFlags === 'bigint') x.iconFlags &= ~iconFlags;
         if (BigInt.asUintN(64, BigInt(b.m2 ?? 0)) & BARRIER_MASK) this.after(0, () => this.barrierShield(this.player));
         if (DASH_LOOPS.has(b.source)) this.after(0, () => this.dashLoop(this.player, b.source, () => this.buffs.some((x) => x.source === b.source && x.until > Date.now())));
         // Invincible Barrier / Power Explosion: their `repeat` loops on you, never mirrored, while it lasts
@@ -863,7 +871,7 @@ export class GameHandlers {
           const on = () => this.buffs.some((x) => x.source === b.source && x.until > Date.now()) || (this.repeatFx.delete(b.source), false);
           this.after(0, () => this.loopSkillEffect(b.source, this.player, 'repeat', on, 1, true).then((f) => { if (!f) this.repeatFx.delete(b.source); }));
         }
-        this.buffs.push({ source: b.source, until: Date.now() + b.duration, dur: b.duration, m1: b.m1, m2: b.m2, hbHp: b.hbHp, hbMp: b.hbMp, sharpEyes: b.sharpEyes, speed: b.speed, jump: b.jump,
+        this.buffs.push({ source: b.source, until: Date.now() + b.duration, dur: b.duration, m1: b.m1, m2: b.m2, iconFlags, hbHp: b.hbHp, hbMp: b.hbMp, sharpEyes: b.sharpEyes, speed: b.speed, jump: b.jump,
           watk: b.watk, matk: b.matk, hands: b.hands, acc: b.acc, booster: b.booster, infusion: b.infusion, mapleWarrior: b.mapleWarrior, combo: b.combo, stance: b.stance, wdef: b.wdef, mdef: b.mdef, avoid: b.avoid,
           infinity: b.infinity, concentrate: b.concentrate });
       },
@@ -952,7 +960,21 @@ export class GameHandlers {
       lockUi: (on) => this.setUiLock(on),
       warpUp: (free, idx) => this.warpUp(free, idx),
       objectStates: later((list) => { for (const { name, state } of list) this.setObjectState(name, state); }),
-      energyCharge: (v) => { this.energy = v; this.energyOrb(); this.windows?.wins.energybar?.set(v); },
+      energyCharge: (v, reason = 0, term = 0) => {
+        this.energy = v; this.energyOrb(); this.windows?.wins.energybar?.set(v);
+        // its icon, as the client keeps it: one for every packet whose reason is a skill (an item: below 0), whatever
+        // the charge, at the right end with its term's countdown (a term of 0: the cover at its darkest, no blink),
+        // taking Energy Charge off any other icon; nothing for a reason of 0; gone only when a cancel takes Energy
+        // Charge off, never by the clock
+        const add = () => {
+          const iconFlags = 1n << (64n + 50n);
+          for (const x of this.buffs) if (typeof x.iconFlags === 'bigint') x.iconFlags &= ~iconFlags;
+          this.buffs = this.buffs.filter((x) => !x.energyIcon);
+          this.buffs.push({ source: reason, until: Date.now() + term * 1000, dur: term * 1000, m1: 0x4000000000000n, m2: 0n, iconFlags, energyIcon: true, noClock: true });
+        };
+        if (reason < 0) add();
+        else if (reason > 0) this.skills?.ensure(reason).then((n) => { if (n) add(); });
+      },
       aranCombo: (n) => this.setAranCombo(n),
       sessionValue: (k, v) => this.sessionValue(k, v),
       pyramidGauge: (n) => (this.pyramid ??= new PyramidWindow(this)).gauge(n),

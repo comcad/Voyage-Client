@@ -199,7 +199,13 @@ export class ChannelCharacter {
       const start = r.pos;
       // Energy Charge (first mask): its bar, the value (10000 and over: charged)
       // (the two bytes, then its value as an int, then its reason, time and term)
-      if (BigInt.asUintN(64, m1) & 0x4000000000000n && r.available >= 6) { r.skip(2); this.emit('energyCharge', r.int()); return; }
+      if (BigInt.asUintN(64, m1) & 0x4000000000000n && r.available >= 6) {
+        r.skip(2);
+        const value = r.int(), reason = r.available >= 4 ? r.int() : 0;
+        if (r.available >= 5) r.skip(5);   // its time: a byte and an int
+        this.emit('energyCharge', value, reason, r.available >= 2 ? r.short() : 0);
+        return;
+      }
       // giveBuff: per stat (short value, int source, int duration ms)
       r.pos = start + 2;
       const normal = { source: r.int(), duration: r.int() };

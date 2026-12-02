@@ -11,7 +11,7 @@ import { CODE_TO_SC, ACTION } from '../input/keymap.js';
 import { KeyCommands } from '../input/commands.js';
 import { sfx } from '../data/audio.js';
 import { config } from '../app/config.js';
-import { CHARGE_BLOWS, HELD_SHOTS, DASH_TICK, COMBAT_STEP, HEROS_WILLS, WEAKEN, STUN, REVERSE } from '../game/shared.js';
+import { CHARGE_BLOWS, HELD_SHOTS, DASH_TICK, COMBAT_STEP, HEROS_WILLS, WEAKEN, STUN, REVERSE, WINGS } from '../game/shared.js';
 
 /** The arrows' scancodes, for the key commands. */
 const COMMAND_SC = { left: 0x4b, right: 0x4d, up: 0x48, down: 0x50 };
@@ -298,10 +298,10 @@ export class GameMovement {
     const p = this.player, fh = this.map.fh, old = v0 || { vx: p.vx, vy: p.vy };
     if (this.map.swimming(p.x, p.y)) { swimVelocity(p, dir, inY, dt, this.swimShoe(ms || this.moveStats())); fh.fall(p, dt, p.ignoreFh, true, old); }
     else {
-      // Wings: falling no faster than its speed
-      const glide = this.wings && performance.now() < this.wings.until ? this.wings.speed : 0;
-      if (glide && p.vy + PHYS.gravity * dt > glide) p.vy = glide - PHYS.gravity * dt;
-      fh.fall(p, dt, p.ignoreFh, false, glide ? { vx: old.vx, vy: p.vy } : old);   // a glide caps the fall itself
+      // Wings' glide: falling, you fall at its speed exactly (no gravity); rising, as ever
+      const glide = this.wings?.on && (p.vy || 0) > 0 ? this.wings.speed : 0;
+      if (glide) p.vy = glide - PHYS.gravity * dt;
+      fh.fall(p, dt, p.ignoreFh, false, glide ? { vx: old.vx, vy: p.vy } : old);   // a glide sets the fall itself
     }
   }
   /** In water a jump or a stroke is taken at most every 300ms. */
@@ -436,6 +436,8 @@ export class GameMovement {
     // leaving a ladder or rope: where you let go, first still on it, then off it
     if (ev?.leave) pair(here, ev.leave, { fh: 0, stance: stanceByte(air, left) });
     if (ev?.kind === 'jump') this.moveBuf.push({ cmd: ev.cmd || 1, rx: Math.round(ev.vx), ry: Math.round(ev.vy), stance: stanceByte(air, left), duration: 0 });
+    // an element of its own, where you stood (Assaulter's 7, Assassinate's 8): those watching play its art from it
+    if (ev?.kind === 'mark') this.moveBuf.push(ev.el);
     // a Flash Jump or Soul Rush: its element (6) with the speed and pose before it, then the push (2) it gives - those
     // watching play its art as their path reaches it
     if (ev?.kind === 'flash') {
@@ -455,7 +457,8 @@ export class GameMovement {
     this.wasAirborne = !p.fh && !p.ladder;
     // the speeds are the physics' own, not how far you moved this frame: catching a rope snaps you onto it, and that
     // jump must not read as a burst of speed that carries you past it for those watching
-    const el = { cmd: 0, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx || 0), vy: Math.round(p.fh ? 0 : p.vy || 0),
+    // (gliding under Wings, its elements are 17: those watching show its art from them)
+    const el = { cmd: this.wings?.on ? 17 : 0, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx || 0), vy: Math.round(p.fh ? 0 : p.vy || 0),
       // on a ladder or rope its id, negative: those watching put you on it, in its layer (0 would leave you in the
       // layer of the last floor, sometimes behind it)
       fh: this.dead ? 0 : p.ladder ? -(p.ladder.id || 0) : p.fh?.id || 0, stance: this.currentStance(), duration: dt * 1000 };
@@ -463,10 +466,18 @@ export class GameMovement {
     if (this.downOfh) Object.assign(el, { cmd: 15, ofh: this.downOfh });
     if (p.fh || p.ladder) this.downOfh = 0;
     const last = this.moveBuf[this.moveBuf.length - 1];
-    if (last && (last.cmd === 0 || last.cmd === 15) && last.cmd === el.cmd && last.ofh === el.ofh && last.fh === el.fh && last.stance === el.stance && Math.sign(last.vx) === Math.sign(el.vx) && Math.sign(last.vy) === Math.sign(el.vy)) {
+    if (last && (last.cmd === 0 || last.cmd === 15 || last.cmd === 17) && last.cmd === el.cmd && last.ofh === el.ofh && last.fh === el.fh && last.stance === el.stance && Math.sign(last.vx) === Math.sign(el.vx) && Math.sign(last.vy) === Math.sign(el.vy)) {
       Object.assign(last, { x: el.x, y: el.y, vx: el.vx, vy: el.vy }); last.duration += el.duration;
     } else this.moveBuf.push(el);
     this.moveTotal = (this.moveTotal || 0) + el.duration;
+    // Wings' glide ends landing on a floor (its finish there), catching a ladder or rope, or at its time while gliding
+    const w = this.wings;
+    if (w?.on) {
+      if (this.dead) w.on = false;
+      else if (p.fh || p.ladder) { w.on = false; if (p.fh && !p.ladder) this.playSkillEffect(WINGS, p, true, 'finish'); }
+      else if ((p.vy || 0) > 0 && performance.now() >= w.until) w.on = false;
+    }
+    this.wingsArt(p, !!w?.on && (p.vy || 0) > 0);
     if (this.moveTotal >= MOVE_FLUSH) this.flushMovement();
   }
   /** Send everything gathered. */

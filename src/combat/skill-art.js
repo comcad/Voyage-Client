@@ -12,7 +12,7 @@ import { pad, frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
 import { settings } from '../app/settings.js';
 import { snapPx } from '../render/view.js';
-import { MONSTER_MAGNETS, BIG_BANGS, EXPLOSION, ULTIMATE_SPELLS, SOUL_ARROWS, FINISHERS, DASH_TICK, SHOUT, GRENADE, BLAST, CHARGE_LOOKS, HOLD_ART, BATTLESHIP, isSkillVehicle, flightMs } from '../game/shared.js';
+import { MONSTER_MAGNETS, BIG_BANGS, EXPLOSION, ULTIMATE_SPELLS, SOUL_ARROWS, FINISHERS, DASH_TICK, SHOUT, GRENADE, BLAST, CHARGE_LOOKS, HOLD_ART, BATTLESHIP, isSkillVehicle, flightMs, NO_AMMO, BALL_ALONE, SHOTLESS } from '../game/shared.js';
 import { drawnRight, Game } from '../game/game.js';
 
 const BLAST_USE = { 1211003: 'Use2', 1211004: 'Use2', 1211005: 'Use3', 1211006: 'Use3', 21111005: 'Use3', 1211007: 'Use4', 1211008: 'Use4',
@@ -52,13 +52,23 @@ const LOOK_FLASH = new Set([1001003, 11001001, 2001003, 12001002]);
 const RIDE_SKILLS = new Set([1004, 10001004, 20001004, 20011004, 1013, 10001014, 1017, 10001019, 20001019, 1018, 10001022, 20001022,
   1019, 10001023, 20001023, 1027, 1028, 1029, 1030, 1031, 10001027, 10001028, 10001029, 10001030, 10001031,
   20001027, 20001028, 20001029, 20001030, 20001031, 20011027, 20011028, 20011029, 20011030, 20011031, 5221006]);
+/** Others' shots drawn their own way (shotPlan): Energy Orb, Spark, Torpedo. */
+const REMOTE_OWN_WAY = new Set([5121002, 15111006, 5221008]);
+/** Others' shots whose one ball flies to the farthest monster: Soul Blade, Shark Wave, Wind Piercing, Combo Smash, Combo Fenrir. */
+const REMOTE_FAR = new Set([11101004, 15111007, 13111006, 21100004, 21110004]);
+/** Others' shots that fly their ball, never the item: Hurricane (both), Battleship Cannon, Wind Shot, the homing shots. */
+const REMOTE_BALL_ONLY = new Set([3121004, 13111002, 5221007, 13111007, 5211006, 5220011, 22151002]);
+/** Which weapons a cash bullet suits: 5020xxx bows and crossbows, 5021xxx claws, 5022xxx guns. */
+const CASH_FITS = { 5020: [145, 146], 5021: [147], 5022: [149] };
+/** Skills that keep their own hit art over a cash star's: Arrow Bomb, Phoenix, Frostprey, Gaviota, Corkscrew Blow x2, Double Uppercut, Band of Thieves, Barrage x2. */
+const CASH_HIT_OWN = new Set([3101005, 3121006, 3221005, 5211002, 5101004, 15101003, 5101003, 4211004, 5121007, 15111004]);
 /** Invincible Barrier and Power Explosion (every beginner's): the screen goes dark behind their caster as they're cast. */
 const DOJO_BURSTS = new Set([1010, 1011, 10001010, 10001011, 20001010, 20001011, 20011010, 20011011]);
 /** Brandish (the Hero's and the Dawn Warrior's): its art and pose go by the weapon held. */
 const BRANDISHES = new Set([1121008, 11111004]);
 /** Time between one shot's arrows: Strafe 60ms, throwing stars 120ms, Double Shot (gun) and Burst Fire 240ms. */
 function arrowGap(skillId, ammoId) {
-  if (Math.floor(ammoId / 10000) === 207 || Math.floor(ammoId / 1000) === 5021 || skillId === 5221007) return 120;
+  if (Math.floor(ammoId / 10000) === 207 || Math.floor(ammoId / 1000) === 5021 || skillId === 5221007 || skillId === 4111004) return 120;
   if ([3111006, 3211006, 13111001].includes(skillId)) return 60;
   return skillId === 5001003 || skillId === 5210000 ? 240 : 0;
 }
@@ -142,7 +152,7 @@ export class GameSkillArt {
     const img = await this.assets.json(`Character/Afterimage/${name}.img`);
     if (this.afterimageName === name) this.afterimage = img;
   }
-  async playAfterimage(action, frame, skillId = 0, ent = this.player) {
+  async playAfterimage(action, frame, skillId = 0, ent = this.player, charge = 0) {
     const local = ent === this.player;
     const name = local ? this.windows?.info(this.weaponId())?.afterImage : ent.look?.weapon?.info?.afterImage;
     const set = local ? this.afterimage : this.afterimageSet(name);
@@ -156,6 +166,8 @@ export class GameSkillArt {
       const sk = own[name]?.[action];
       node = sk && Object.entries(sk).find(([, v]) => v && typeof v === 'object' && !Array.isArray(v))?.[1];
     }
+    // a weapon charge's (CHARGE_ART number) trail in place of either, under the weapon's afterImage name
+    if (charge && name) node = set?.charge?.[charge]?.[action]?.[frame];
     const fx = Game.fxNode(node);
     if (!fx) return;
     const anim = new Anim(fx, false);
@@ -190,13 +202,14 @@ export class GameSkillArt {
     const action = rp.attack, look = rp.look;
     if (!action || !look) return;
     const set = this.afterimageSet(look.weapon?.info?.afterImage), lv = rp.mastery || 0;
+    const charge = kind === 'melee' ? this.chargeTrailOf(rp) : 0;   // (their weapon charge, as their swing came in)
     const last = Math.max(0, look.frameCount(action) - 1);
-    const keys = Object.keys(set?.[lv]?.[action] || {}).filter((k) => /^\d+$/.test(k)).map(Number);
+    const keys = Object.keys((charge ? set?.charge?.[charge]?.[action] : set?.[lv]?.[action]) || {}).filter((k) => /^\d+$/.test(k)).map(Number);
     const frame = kind === 'ranged' ? Math.min(1, last) : kind === 'magic' ? last : keys.length ? Math.min(...keys) : last;
     let t = 0; for (let i = 0; i < frame; i++) t += look.delay(action, i);
     this.after(t * (rp.attackScale || 1), () => {
       if (rp.attack !== action) return;
-      this.playAfterimage(action, frame, skillId, rp);
+      this.playAfterimage(action, frame, skillId, rp, charge);
       if (kind === 'melee') this.playWeaponSound(rp);   // their shots sound as they fly instead
     });
   }
@@ -206,6 +219,99 @@ export class GameSkillArt {
     const anim = new Anim(node, false);
     await this.assets.preload(anim.frames);
     this.fx.push({ anim, x, y, flip });
+  }
+  /**
+   * A summon attack's info/effect (Silver Hawk's, Golden Eagle's): once, effectAfter ms on, on the summon and moving
+   * with it, mirrored when it faces right; a later attack's takes the place of one not shown yet. (No sound: the data
+   * has no Summoned sound for it.)
+   */
+  summonEffect(sm, info, left) {
+    const fx = info?.effect && Game.fxNode(info.effect);
+    if (!fx) return;
+    const token = (sm.effectToken = (sm.effectToken || 0) + 1);
+    this.after(Number(info.effectAfter) || 0, async () => {
+      if (sm.effectToken !== token || sm.dying) return;
+      const anim = new Anim(fx, false);
+      await this.assets.preload(anim.frames);
+      this.fx.push({ anim, pin: () => sm.shown || sm, flip: !left });
+    });
+  }
+  /**
+   * An Octopus's ball (yours): from (sx, sy) to the struck point over `ms`, turned along its way (its art faces left),
+   * never mirrored, its frames looping 120ms each, fading out over its last 200ms.
+   */
+  async summonBall(node, sx, sy, tx, ty, ms) {
+    const fx = Game.fxNode(node);
+    if (!fx) return;
+    const anim = new Anim(fx, true);
+    anim.defaultDelay = 120;
+    await this.assets.preload(anim.frames);
+    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: false, angle: Math.atan2(-(ty - sy), -(tx - sx)), fadeLast: 0.2 });
+  }
+  /**
+   * Another player's ranged attack as the client draws it, from what their packet says: each monster in its order, its
+   * side by where it stands; the shot from 28px over their feet and 50px towards it (Shark Wave 150, Soul Blade 70 the
+   * way they face) to just inside the near side of its body (10px in, at most its middle, at that height kept within
+   * it), no further than 400px, over 1.5ms a pixel of the whole way; its bulletCount (twice with Shadow Partner) 14px
+   * apart up and down, as far apart in time as yours, from 30px behind once past the first bulletCount / 2 monsters
+   * with the partner; the item only to the first monster (every one for Rapid Fire), the skill's ball to the rest; none
+   * when the start is already at the body (a skill without a box), nor for the shots that throw nothing; each going
+   * with its monster. Soul Blade, Shark Wave, Wind Piercing and Combo Smash / Fenrir fly one ball to the farthest
+   * monster's x; with none struck, the shots fly 200px (300 from a bow or crossbow), 8px apart, Shadow Partner's 30px
+   * short. Returns when each monster is struck (ms after the launch delay `D`), or null for Energy Orb, Spark, Torpedo.
+   */
+  remoteShots(rp, a, ld, mobs, D) {
+    const id = a.skill || 0;
+    if (REMOTE_OWN_WAY.has(id)) return null;
+    const bc = Math.max(1, ld?.bulletCount || 1), pf = rp.partner ? 2 : 1, n = bc * pf, G = arrowGap(id, a.projectile || 0);
+    const x0 = Math.round(rp.x), y0 = Math.round(rp.y) - 28, dir = rp.facingRight ? 1 : -1;
+    const ball = !!(id && Game.fxNode(this.skills?.node(id)?.ball)), far = REMOTE_FAR.has(id), combo = id === 21100004 || id === 21110004;
+    const itemOk = !(rp.soulArrow && !ball) && !REMOTE_BALL_ONLY.has(id), boxed = !id || !!(ld?.lt && ld?.rb);
+    const targets = [];
+    for (const [i, m] of mobs.entries()) {
+      const left = m.x < rp.x, r = typeof m.hitBox === 'function' ? m.hitBox(true) : null;
+      if (!r || r.right <= r.left || r.bottom <= r.top) break;
+      const sx = id === 11101004 ? x0 + dir * 70 : x0 + (left ? -1 : 1) * (id === 15111007 ? 150 : 50);
+      const mid = Math.trunc((r.left + r.right) / 2);
+      let px = left ? Math.max(mid, r.right - 10) : Math.min(mid, r.left + 10), py = Math.min(Math.max(y0, r.top), r.bottom);
+      const d = Math.hypot(px - sx, py - y0), F = Math.trunc(d * 1.5);
+      if (d > 400) { px = sx + ((px - sx) * 400) / d; py = y0 + ((py - y0) * 400) / d; }
+      // when it strikes: its flight; Arrow Bomb's later monsters 200ms after the first, Inferno's / Blizzard's
+      // (i + 4) x 30ms after it, Arrow Rain's / Arrow Eruption's 400ms after the launch delay again
+      let delay = F;
+      if (i > 0) {
+        if (id === 3101005) delay = targets[0].delay + 200;
+        else if (id === 3111003 || id === 3211003) delay = targets[0].delay + (i + 4) * 30;
+        else if (id === 3111004 || id === 13111000 || id === 3211004) delay = D + 400;
+      }
+      targets.push({ mob: m, delay });
+      if (far || SHOTLESS.has(id) || (!boxed && (left ? sx <= r.right : sx >= r.left))) continue;
+      const startX = i < Math.floor(bc / pf) ? sx : sx - dir * 30, item = itemOk && (i === 0 || id === 5221004) ? a.projectile || 0 : 0;
+      for (let k = 0; k < n; k++) {
+        const ty = py + 14 * k - 7 * bc + 7, quiet = i > 0 || k > 0;
+        this.after(D + k * G, () => this.fly(id, item, startX, y0, px, ty, rp, F, quiet, m));
+      }
+    }
+    if (far && targets.length) {
+      const sx = x0 + dir * (id === 11101004 ? 70 : id === 15111007 ? 150 : 50);
+      const ex = rp.facingRight ? Math.max(...targets.map((t) => t.mob.x)) : Math.min(...targets.map((t) => t.mob.x));
+      if ((ex - sx) * dir > 0) this.after(D, () => this.fly(id, 0, sx, y0, ex, y0, rp, Math.trunc(Math.abs(ex - sx) * (combo ? 1 : 1.5))));
+    }
+    if (!mobs.length && !SHOTLESS.has(id)) {
+      const wt = Math.floor((rp.look?.weaponId?.() || 0) / 10000), R = wt === 145 || wt === 146 ? 300 : 200;
+      const sx = x0 + dir * (id === 15111007 ? 150 : 50), ex = x0 + dir * (R - (rp.partner ? 30 : 0));
+      const item = itemOk && !NO_AMMO.has(id) && id !== 13111006 ? a.projectile || 0 : 0, ms = Math.trunc(Math.abs(ex - sx) * (combo ? 1 : 1.5));
+      for (let k = 0; k < n; k++) this.after(D + k * G, () => this.fly(id, item, sx, y0, ex, y0 + 8 * k - 4 * bc + 4, rp, ms, k > 0));
+    }
+    return { targets };
+  }
+  /** BasicEff art (Assaulter's effect) once on `ent`, moving with them, turned as `flip` says when it starts. */
+  async playBasicEffOn(name, ent, flip) {
+    const node = name.split('/').reduce((n, k) => n?.[k], this.basicEff ??= await this.assets.json('Effect/BasicEff.img'));
+    if (!node) return;
+    const anim = new Anim(node, false);
+    await this.assets.preload(anim.frames);
+    this.fx.push({ anim, follow: ent, flip0: !!flip });
   }
   /**
    * Magic Armor's and Iron Body's cast (the Blaze Wizard's and the Dawn Warrior's too), as the client draws it - no art of
@@ -243,13 +349,16 @@ export class GameSkillArt {
    * skill's box, Arrow Eruption's under each monster, Inferno's and Blizzard's over the blast.
    */
   shotFx(plan, ent, skillId, ld, ammoId, leave) {
-    for (const [i, h] of (plan.orb || []).entries()) this.after(leave + h.at, () => this.fly(skillId, ammoId, h.sx, h.sy, h.tx, h.ty, ent, h.dur, i > 0));
+    const art = plan.art ?? ammoId;   // (yours: a cash star or bullet when you have one; the USE item sets the gap)
+    for (const [i, h] of (plan.orb || []).entries()) this.after(leave + h.at, () => this.fly(skillId, art, h.sx, h.sy, h.tx, h.ty, ent, h.dur, i > 0));
     if (plan.arrows) {
-      const n = Math.max(1, ld?.bulletCount || 1), gap = arrowGap(skillId, ammoId) || (plan.partner ? 120 : 0), dir = ent.facingRight ? 1 : -1;
+      const n = Math.max(1, ld?.bulletCount || 1), gap = arrowGap(skillId, ammoId), dir = ent.facingRight ? 1 : -1;
+      // every arrow takes the same time, 1.5ms a px of the way to where the first strikes
+      const ms = Math.trunc(Math.hypot(plan.ex - plan.sx, plan.ey - plan.sy) * 1.5);
       // Shadow Partner's follow on, from 30px behind, carrying on the 14px steps
       for (let i = 0; i < (plan.partner ? n * 2 : n); i++) {
         const sx = plan.sx - (i >= n ? dir * 30 : 0);
-        this.after(leave + i * gap, () => this.fly(skillId, ammoId, sx, plan.sy, plan.ex, plan.ey + 7 - 7 * n + 14 * i, ent));
+        this.after(leave + i * gap, () => this.fly(skillId, art, sx, plan.sy, plan.ex, plan.ey + 7 - 7 * n + 14 * i, ent, ms));
       }
     }
     const first = plan.targets[0];
@@ -272,12 +381,14 @@ export class GameSkillArt {
    * One arrow (the skill's ball, else Soul Arrow's while it is on, else the ammo's bullet) from (sx, sy) to (tx, ty),
    * at 1.5ms a pixel unless `ms` says how long; `quiet`: no sound as it leaves.
    */
-  async fly(skillId, ammoId, sx, sy, tx, ty, ent, ms = flightMs(tx - sx), quiet = false) {
-    const node = await this.shotArt(skillId, ammoId, ent);
-    const anim = node ? new Anim(node, true) : null;
+  async fly(skillId, ammoId, sx, sy, tx, ty, ent, ms = flightMs(tx - sx), quiet = false, mob = null) {
+    const node = await this.shotArt(skillId, ammoId, ent), low = await this.ballBullet(skillId, ammoId, ent);
+    const anim = node ? new Anim(node, true) : null, under = low ? new Anim(low, true) : null;
     if (anim) await this.assets.preload(anim.frames);
+    if (under) await this.assets.preload(under.frames);
     if (!quiet) this.shotSound(ent, skillId, ammoId, sx, sy);
-    this.shots.push({ anim, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: tx > sx, turn: true, spin: Number(node?.rotatePeriod) || 0 });
+    this.shots.push({ anim, under, sx, sy, tx, ty, t: 0, dur: ms / 1000, flip: tx > sx, turn: true, spin: Number(node?.rotatePeriod) || 0,
+      ...(mob ? { mob, mdx: tx - mob.x, mdy: ty - mob.y } : {}) });
   }
   /**
    * A level's own ball, when its level has one (Three Snails' shell for its level, Shadow Meso's coins growing every 10
@@ -287,6 +398,24 @@ export class GameSkillArt {
     const b = skillId ? this.skills?.levelData(skillId, ent === this.player ? undefined : ent?.skillLevel || undefined)?.ball : null;
     return b && typeof b === 'object' ? b : null;
   }
+  /** An item's flying art: a throwing star's, arrow's or bullet's `bullet`, a cash one's (5021xxx...) from Item/Cash. */
+  async bulletNode(itemId) {
+    if (!itemId) return null;
+    const img = await this.assets.json(`Item/${Math.floor(itemId / 1000000) === 5 ? 'Cash' : 'Consume'}/${pad(Math.floor(itemId / 10000), 4)}.img`);
+    return Game.fxNode(img?.[pad(itemId, 8)]?.bullet);
+  }
+  /**
+   * The ammunition's bullet that flies under a skill's own ball (Arrow Blow, Strafe, Avenger, Double Shot...): with
+   * an item, not under Soul Arrow (yours), not for the shots that use no ammunition (yours) nor those whose ball flies
+   * alone.
+   */
+  async ballBullet(skillId, itemId, ent) {
+    if (!skillId || !itemId || BALL_ALONE.has(skillId)) return null;
+    if (ent === this.player && (NO_AMMO.has(skillId) || this.buffs.some((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now()))) return null;
+    const sn = await this.skills?.ensure(skillId);
+    if (!sn || !Game.fxNode(this.levelBall(skillId, ent) || sn.ball)) return null;
+    return this.bulletNode(itemId);
+  }
   async shotArt(skillId, ammoId, ent) {
     const sn = skillId ? await this.skills?.ensure(skillId) : null;
     let node = sn ? Game.fxNode(this.levelBall(skillId, ent) || sn.ball) : null;
@@ -295,10 +424,7 @@ export class GameSkillArt {
     const soulOn = ent === this.player ? this.buffs.some((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now()) : !!ent?.soulArrow;
     const soul = soulOn ? (Math.floor(((ent === this.player ? this.stats?.job : ent?.job) || 0) / 1000) === 1 ? 13101003 : 3101004) : 0;
     if (!node && soul) node = Game.fxNode((await this.skills?.ensure(soul))?.ball);
-    if (!node && ammoId) {
-      const img = await this.assets.json(`Item/Consume/${pad(Math.floor(ammoId / 10000), 4)}.img`);
-      node = Game.fxNode(img?.[pad(ammoId, 8)]?.bullet);
-    }
+    if (!node && ammoId) node = await this.bulletNode(ammoId);
     return node;
   }
   /**
@@ -626,9 +752,15 @@ export class GameSkillArt {
     // skill's hit art this monster got, picked at random when not given)
     // (Meso Explosion's blows carry no art at all: its coins' blasts are its look)
     const artless = id === 4211006;
-    const base = id && !artless ? this.hitBase(id, by, lv) : null;
-    let fx = null;
-    if (CHARGE_LOOKS.has(id)) fx = Game.fxNode(node?.hit?.[0]?.[variant ?? 0]);
+    // a cash star or bullet that suits the weapon brings its own hit art in place of the skill's or the weapon's (not
+    // for the skills whose hit art is their own doing: Arrow Bomb, Phoenix, Frostprey, Gaviota, Corkscrew Blow (both),
+    // Double Uppercut, Band of Thieves, Barrage (both))
+    const weapon = by === this.player ? this.weaponId() : by?.look?.weaponId?.() || 0;
+    const cashHit = cash && !CASH_HIT_OWN.has(id) && CASH_FITS[Math.floor(cash / 1000)]?.includes(Math.floor(weapon / 10000) % 1000)
+      ? Game.fxNode((await this.assets.json(`Item/Cash/${pad(Math.floor(cash / 10000), 4)}.img`))?.[pad(cash, 8)]?.hit) : null;
+    const base = id && !artless && !cashHit ? this.hitBase(id, by, lv) : null;
+    let fx = cashHit;
+    if (cashHit) { /* (its art, as it is) */ } else if (CHARGE_LOOKS.has(id)) fx = Game.fxNode(node?.hit?.[0]?.[variant ?? 0]);
     else if (base) fx = Game.fxNode(variant !== null && base[variant] ? base[variant] : base[this.hitIndex(id, by, lv) ?? -1] || base);
     // none of its own: the weapon's (see WEAPON_HIT_SWORD), for a character's blow
     if (!fx && !artless && (by === this.player || typeof by?.look?.weaponId === 'function')) {
@@ -642,7 +774,7 @@ export class GameSkillArt {
     }
     // Corkscrew Blow and Double Uppercut: hit/0 on the first line, hit/1 on the rest; Barrage, Demolition and a few
     // others: one for the whole attack
-    const later = HIT_SPLIT.has(id) && node?.hit?.[1] ? Game.fxNode(node.hit[1]) : fx;
+    const later = !cashHit && HIT_SPLIT.has(id) && node?.hit?.[1] ? Game.fxNode(node.hit[1]) : fx;
     if (fx) await this.assets.preload(new Anim(fx, false).frames);
     if (later && later !== fx) await this.assets.preload(new Anim(later, false).frames);
     // Barrage: its one hit art is three layers together, hit/0, hit0/0 and hit1/0
@@ -659,7 +791,7 @@ export class GameSkillArt {
       // its body, 4 where the blow struck it - each moving with it; none: where the blow struck (`at`, from the monster
       // as it stood when the attack went out) on the monster as it is now, kept within its body (joined with a frame
       // ago), and staying there. Without a struck point, its head.
-      const pos = Number(art.pos ?? node?.hit?.pos), body = typeof mob.hitBox === 'function';
+      const pos = cashHit ? NaN : Number(art.pos ?? node?.hit?.pos), body = typeof mob.hitBox === 'function';
       const head = () => {
         const h = mob.node?.head;
         return h ? { x: mob.x + ((mob.facesRight ?? mob.facingRight) ? -h[0] : h[0]), y: mob.y + h[1] } : { x: mob.x, y: mob.y - (mob.node?._h || 40) / 2 };
@@ -688,11 +820,7 @@ export class GameSkillArt {
   async shoot(skillId, from, to, ammoId, onHit, way = null) {
     const sn = skillId ? await this.skills?.ensure(skillId) : null;
     let node = sn ? Game.fxNode(this.levelBall(skillId, from) || sn.ball) : null;
-    if (!node && ammoId) {
-      const t = Math.floor(ammoId / 10000);
-      const img = await this.assets.json(`Item/Consume/${pad(t, 4)}.img`);
-      node = Game.fxNode(img?.[pad(ammoId, 8)]?.bullet);
-    }
+    if (!node && ammoId) node = await this.bulletNode(ammoId);
     const anim = node ? new Anim(node, true) : null;
     if (anim) await this.assets.preload(anim.frames);
     if (way) {
@@ -721,7 +849,7 @@ export class GameSkillArt {
     for (const m of this.mists?.values() || []) for (const t of m.tiles) t.anim.update(dt * 1000);
     this.fx = this.fx.filter((f) => !f.anim.done && (!f.keep || f.keep()));
     for (const s of this.shots) {
-      s.t += dt; s.anim?.update(dt * 1000);
+      s.t += dt; s.anim?.update(dt * 1000); s.under?.update(dt * 1000);
       if (s.t >= s.dur && !s.hit) { s.hit = true; s.onHit?.(); }
     }
     for (const m of this.map.life) for (const l of m.lands || []) if (l.anim && l.age >= l.start) l.anim.update(dt * 1000);
@@ -734,17 +862,23 @@ export class GameSkillArt {
     for (const f of this.fx) if (!(f.under && f.follow) && (!f.show || f.show())) this.drawFxEntry(ctx, cam, f);
     for (const s of this.shots) {
       if (!s.anim?.node) continue;
+      if (s.mob) { s.tx = s.mob.x + s.mdx; s.ty = s.mob.y + s.mdy; }   // (one going with its monster)
       const k = s.dur ? Math.min(1, s.t / s.dur) : 1, x = s.sx + (s.tx - s.sx) * k, y = s.sy + (s.ty - s.sy) * k;
       // a ball with a rotatePeriod (Avenger's star) also spins, a whole turn in that many ms from when it leaves:
       // clockwise mirrored (flying right), the other way not
       const spun = (mirror) => (s.spin ? ((360 * s.t * 1000) / s.spin) * (mirror ? 1 : -1) : 0);
-      if (!s.turn || (s.tx === s.sx && s.ty === s.sy)) { this.drawFxNode(ctx, cam, s.anim.node, x, y, s.flip, s.alpha ?? 1, 1, (spun(s.flip) * Math.PI) / 180); continue; }
+      if (s.angle !== undefined) { this.drawFxNode(ctx, cam, s.anim.node, x, y, false, s.fadeLast ? Math.max(0, Math.min(1, (s.dur - s.t) / s.fadeLast)) : 1, 1, s.angle); continue; }
+      const both = (mirror, deg) => {
+        if (s.under?.node) this.drawFxNode(ctx, cam, s.under.node, x, y, mirror, s.alpha ?? 1, 1, (deg * Math.PI) / 180);
+        this.drawFxNode(ctx, cam, s.anim.node, x, y, mirror, s.alpha ?? 1, 1, (deg * Math.PI) / 180);
+      };
+      if (!s.turn || (s.tx === s.sx && s.ty === s.sy)) { both(s.flip, spun(s.flip)); continue; }
       // a thrown star, arrow, bullet or ball points along its flight, as the client turns it: by the angle of the way
       // back (its art faces left), mirrored with the rest taken off when that is between 90 and 270 degrees
       let a = (Math.atan2(-(s.ty - s.sy), -(s.tx - s.sx)) * 180) / Math.PI;
       if (a < 0) a += 360;
       const mirror = a > 90 && a < 270;
-      this.drawFxNode(ctx, cam, s.anim.node, x, y, mirror, s.alpha ?? 1, 1, (((mirror ? a - 180 : a) + spun(mirror)) * Math.PI) / 180);
+      both(mirror, (mirror ? a - 180 : a) + spun(mirror));
     }
     for (const g of this.grenades) if (g.anim?.node) draw(g.anim.node, g.x, g.y, g.flip);
     // monsters' balls in flight

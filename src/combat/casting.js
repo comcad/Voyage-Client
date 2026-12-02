@@ -35,6 +35,8 @@ const CHARGES = { 1211003: 'F', 1211004: 'F', 1211005: 'I', 1211006: 'I', 121100
   11111007: 'H', 15101006: 'L' };
 const CHARGE_ART = { 1211003: 2, 1211004: 2, 1211005: 1, 1211006: 1, 21111005: 1, 1211007: 3, 1211008: 3, 15101006: 3,
   1221003: 5, 1221004: 5, 11111007: 5 };
+/** Poses that hide the combo orbs and their ring: somersault, octopus, tripleSwing, fullSwingTriple. */
+const ORB_HIDDEN_POSES = new Set(['somersault', 'octopus', 'tripleSwing', 'fullSwingTriple']);
 // a held Big Bang, Piercing Arrow or Corkscrew Blow loops its Loop sound
 const LOOP_HOLDS = new Set([2121001, 2221001, 2321001, 3221001, 5101004, 15101003]);
 /** Soul Rush's and Combat Step's time (ms) from one use to the next. */
@@ -433,6 +435,8 @@ export class GameCasting {
     if (id === SHADOW_STARS && !star) { this.hud.message('You do not have enough throwing stars to use this skill.', CHAT_COLOR.error); return false; }
     const p = this.player, node = this.skills.node(id);
     if (id === MYSTIC_DOOR && !this.doorOk()) return false;
+    // Wings: silently not off a floor or a ladder / rope, nor on a map that forbids movement skills
+    if (id === WINGS && (!(p.fh || p.ladder) || ((this.map?.info?.fieldLimit || 0) & 2))) return false;
     // its request waits its turn: nothing waiting for an answer, and 300ms from the last request sent or answered
     // (Mystic Door 200, Smokescreen and Recovery Aura 1000)
     if (!this.canExclusive(id === MYSTIC_DOOR ? 200 : SLOW_REQUESTS.has(id) ? 1000 : 300)) return false;
@@ -481,21 +485,48 @@ export class GameCasting {
     return !p.attack;
   }
   /**
-   * Wings: for its time (s) you fall no faster than x thousandths of the jump speed, with its special art and Loop
-   * sound on you, and its finish art when it wears off.
+   * Wings: a jump as the jump key makes it (off a ladder or rope only with a way held), recorded as its own element
+   * (16); then one glide: while you fall under it you fall at x thousandths of the jump speed exactly, until you land,
+   * catch a ladder or rope, or its time (s) is up while gliding (see syncMovement, playerFall, wingsArt).
    */
   startWings(id, lv) {
-    const ld = this.skills.levelData(id, lv) || {}, p = this.player;
-    const w = { until: performance.now() + (ld.time || 0) * 1000, speed: ((ld.x || 0) * PHYS.jump) / 1000 };
-    this.wings = w;
-    const on = () => this.wings === w && performance.now() < w.until && !this.dead;
-    this.loopSkillEffect(id, p, 'special', on);
-    sfx.loop(`Skill/${pad(id, 7)}/Loop`).then((stop) => {
-      if (!stop) return;
-      const end = () => { if (on()) { this.after(100, end); return; } stop(); };
-      end();
-    });
-    this.after((ld.time || 0) * 1000, () => { if (this.wings !== w) return; this.wings = null; if (!this.dead) this.playSkillEffect(id, p, false, 'finish'); });
+    const ld = this.skills.levelData(id, lv) || {}, p = this.player, JUMP = PHYS.jump * this.moveStats().jump;
+    if (p.ladder) {
+      const dir = (this.input?.is('right') ? 1 : 0) - (this.input?.is('left') ? 1 : 0);
+      if (!dir) return;
+      const leave = { fh: -(p.ladder.id || 0), stance: this.currentStance() }, swim = this.map?.swimming?.(p.x, p.y);
+      p.ladder = null; p.vy = -JUMP * (swim ? 0.3 : 0.5); p.vx = dir * PHYS.walk * this.moveStats().speed * 1.3; p.facingRight = dir > 0;
+      this.moveEvent = { kind: 'jump', cmd: 16, vx: p.vx, vy: p.vy, leave };
+    } else {
+      const swim = this.map?.swimming?.(p.x, p.y);
+      p.fh = null; p.y = Math.floor(p.y - 1); p.vy = -JUMP * (swim ? 0.7 : 1); p.vx ||= 0;
+      this.moveEvent = { kind: 'jump', cmd: 16, vx: p.vx, vy: p.vy };
+      sfx.play('Game/Jump');
+    }
+    this.wings = { on: true, until: performance.now() + (ld.time || 0) * 1000, speed: ((ld.x || 0) * PHYS.jump) / 1000 };
+  }
+  /**
+   * Wings' art on `ent` while it glides: its special looping on them, turned as they face, and its Loop sound; off
+   * when the glide stops.
+   */
+  async wingsArt(ent, gliding) {
+    const st = (ent._wings ??= { on: false, fx: null, stop: null });
+    if (st.on === gliding) return;
+    st.on = gliding;
+    if (!gliding) { st.fx = null; st.stop?.(); st.stop = null; return; }
+    if (!st.stop) sfx.loop(`Skill/${pad(WINGS, 7)}/Loop`).then((stop) => { if (st.on && !st.stop) st.stop = stop; else stop?.(); });
+    const node = Game.fxNode((await this.skills?.ensure(WINGS))?.special);
+    if (!node || !st.on || st.fx) return;
+    const anim = new Anim(node, true);
+    await this.assets.preload(anim.frames);
+    if (!st.on || st.fx) return;
+    const entry = { anim, follow: ent, keep: () => {
+      const ok = st.fx === entry && (ent === this.player || this.others.get(ent.id) === ent);
+      if (!ok && st.fx === entry) { st.fx = null; st.on = false; st.stop?.(); st.stop = null; }
+      return ok;
+    } };
+    st.fx = entry;
+    this.fx.push(entry);
   }
 
   /** Heal: the party heal goes out (with the members it reaches), then its strike on the undead in its box. */
@@ -758,6 +789,15 @@ export class GameCasting {
     const now = Date.now(), b = (this.buffs || []).find((x) => CHARGES[x.source] && x.until > now);
     return b ? { id: b.source, ld: this.skills.levelData(b.source) || {}, elem: CHARGES[b.source] } : null;
   }
+  /**
+   * The charge number of the weapon charge `ent` has on (CHARGE_ART: Snow Charge too), for a close-range swing's trail
+   * (Character/Afterimage/<name>/charge/<n>); 0 with none.
+   */
+  chargeTrailOf(ent) {
+    if (ent !== this.player) return CHARGE_ART[ent?.weaponCharge] || 0;
+    const now = Date.now(), b = (this.buffs || []).find((x) => CHARGE_ART[x.source] && x.until > now);
+    return b ? CHARGE_ART[b.source] : 0;
+  }
   /** Charged Blow's or Blast's art (CHARGE_ART) for the charge `ent` has on; null for any other skill. */
   chargeLook(id, ent) {
     if (!CHARGE_LOOKS.has(id)) return null;
@@ -765,23 +805,62 @@ export class GameCasting {
   }
   /** Combo Attack's value while it is on: 1 + the orbs held (0 when it is off). */
   comboValue() { const now = Date.now(); return (this.buffs || []).find((b) => b.combo && b.until > now)?.combo || 0; }
-  /** The orbs of whoever holds `value` (1 + orbs) round them, the ring centred 35px over their feet. */
+  /**
+   * The orbs of whoever holds `value` (1 + orbs) round a point 40px over their feet, and under them the ring: Combo
+   * Attack's state/0 with 1 to 5 orbs, Advanced Combo's with 6 or more, turning the other way, a turn a second. Only
+   * the orb just gained comes in (one already held when you first see them shows as it is); none in somersault,
+   * octopus, tripleSwing or fullSwingTriple.
+   */
+  /** Combo Attack's and Advanced Combo's state art (the rings, state/0, and the orbs), fetched once. */
+  loadOrbArt() {
+    if (this.orbArt) return;
+    this.orbArt = 'loading';
+    Promise.all([this.assets.json('Skill/111.img'), this.assets.json('Skill/112.img')]).then(async ([a, b]) => {
+      const art = [a?.skill?.['1111002']?.state, b?.skill?.['1120003']?.state];
+      await this.assets.preload(art.flatMap((st) => [0, 1, 2, 3, 4, 5].map((k) => st?.[k]).filter(Boolean)));
+      this.orbArt = art;
+    });
+  }
   drawCombo(ctx, ent, sx, sy, value) {
     const orbs = Math.min(10, Math.max(0, value - 1)), now = performance.now();
-    const seen = ent._orbs || (ent._orbs = { n: 0, born: [] });
-    for (let i = seen.n + 1; i <= orbs; i++) seen.born[i] = now;
-    seen.n = orbs;
-    if (!orbs) return;
-    if (!this.orbArt) {
-      this.orbArt = 'loading';
-      Promise.all([this.assets.json('Skill/111.img'), this.assets.json('Skill/112.img')]).then(async ([a, b]) => {
-        const art = [a?.skill?.['1111002']?.state, b?.skill?.['1120003']?.state];
-        await this.assets.preload(art.flatMap((st) => [1, 2, 3, 4, 5].map((k) => st?.[k]).filter(Boolean)));
-        this.orbArt = art;
-      });
-    }
+    const first = !ent._orbs, seen = ent._orbs || (ent._orbs = { n: orbs, born: [], v: value });
+    if (!first && orbs > seen.n) seen.born[orbs] = now;
+    // Combo Attack at no orbs (1: cast, or its orbs spent by Panic or Coma): its two rings and all ten orbs flash up
+    // where they would be and fade out, each over 200ms and 60ms more for each of the next five (ring, ring, orb 1 ...
+    // orb 10: 200, 260 ... 500)
+    if (!first && seen.v !== 1 && value === 1) seen.flash = now;
+    seen.n = orbs; seen.v = value;
+    const flashing = value > 0 && seen.flash !== undefined && now - seen.flash < 500;
+    // the rings' and orbs' art is fetched as soon as someone who may hold orbs is about (a Fighter, Crusader or Hero,
+    // a Dawn Warrior from the second job), so the flash of the first cast is all there
+    const job = ent === this.player ? this.stats?.job : ent.job, comboJob = Math.floor((job || 0) / 10) === 11 || Math.floor((job || 0) / 10) === 111;
+    if (!this.orbArt && (value > 0 || comboJob)) this.loadOrbArt();
+    if (!orbs && !flashing) return;
+    if (ORB_HIDDEN_POSES.has(ent === this.player ? this.player.action : ent.action)) return;
     if (!Array.isArray(this.orbArt)) return;
-    const turn = (-2 * Math.PI * (now % ORB_TURN_MS)) / ORB_TURN_MS, cx = sx, cy = sy - 35;
+    const turn = (-2 * Math.PI * (now % ORB_TURN_MS)) / ORB_TURN_MS, cx = sx, cy = sy - 40;
+    if (flashing) {
+      const age = now - seen.flash;
+      for (let k = 0; k < 12; k++) {
+        const a = 1 - age / (200 + (k % 6) * 60);
+        if (a <= 0) continue;
+        const i = k - 1, node = k < 2 ? this.orbArt[k]?.[0] : this.orbArt[i < 6 ? 0 : 1]?.[Math.floor((i + 1) / 2)], img = node && this.assets.image(node);
+        if (!img) continue;
+        const o = node.origin || [0, 0], ang = (i * 2 * Math.PI) / 5 + turn;
+        ctx.save();
+        ctx.globalAlpha = a;
+        if (k < 2) { ctx.translate(Math.round(cx), Math.round(cy)); ctx.rotate((2 * Math.PI * (now % 1000)) / 1000); }
+        else ctx.translate(Math.round(cx + Math.cos(ang) * ORB_RADIUS), Math.round(cy + Math.sin(ang) * ORB_RADIUS));
+        ctx.drawImage(img, -o[0], -o[1]);
+        ctx.restore();
+      }
+    }
+    if (!orbs) return;
+    const ring = this.orbArt[orbs <= 5 ? 0 : 1]?.[0], rimg = ring && this.assets.image(ring);
+    if (rimg) {
+      const o = ring.origin || [0, 0];
+      ctx.save(); ctx.translate(Math.round(cx), Math.round(cy)); ctx.rotate((2 * Math.PI * (now % 1000)) / 1000); ctx.drawImage(rimg, -o[0], -o[1]); ctx.restore();
+    }
     for (let i = Math.max(1, orbs - 4); i <= orbs; i++) {
       const node = this.orbArt[i < 6 ? 0 : 1]?.[Math.floor((i + 1) / 2)], img = node && this.assets.image(node);
       if (!img) continue;
