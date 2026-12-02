@@ -729,8 +729,8 @@ export class GameCasting {
   }
   /**
    * Combat Step: from the floor, not on a map that forbids movement skills (silently), nor standing in a spring portal
-   * (types 12, 13). Pushed the way you face at its x (650 at level 1), sliding to a stop through its pose; 1s before
-   * the next.
+   * (types 12, 13). Pushed the way you face at its x (650 at level 1): the push lifts you 1px off the floor with that
+   * speed across and none up, so you land again at once - and landing stops you; 1s before the next.
    */
   combatStep(id, lv) {
     const p = this.player, map = this.map, ld = this.skills.levelData(id, lv);
@@ -743,6 +743,7 @@ export class GameCasting {
     this.net?.specialMove(id, lv, null);
     if (this.net) this.lockExclusive();   // until the server's answer
     const k = (p.facingRight ? 1 : -1) * (ld?.x || 0), v = p.vx || 0;
+    p.fh = null; p.y = Math.floor(p.y - 1); p.vy = 0;
     p.vx = k > 0 ? (v < k ? Math.min(v + k, k) : v) : (v > k ? Math.max(v + k, k) : v);
     const action = this.skills.action(id);
     if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = 1; }

@@ -1351,8 +1351,10 @@ export class GameAttacks {
       const w = 100 + Math.floor(charge / 50), h = 75 + Math.floor((charge * 3) / 200);
       return { x1: p.x - w, x2: p.x + w, top: p.y - h, bottom: p.y + h };
     }
-    // a swing reaches as far as its afterimage's box (lt/rb), as in the client
-    const swing = kind === 'melee' && action ? this.afterimage?.[this.afterimageLevel()]?.[action] : null;
+    // a swing reaches as far as its afterimage's box (lt/rb), as in the client: a skill's own for the weapon when it
+    // has one (Over Swing's and Full Swing's hidden swings), otherwise the weapon's by mastery
+    const own = kind === 'melee' && action && skillId && this.skills?.node(skillId)?.afterimage?.[this.windows?.info(this.weaponId())?.afterImage]?.[action];
+    const swing = kind === 'melee' && action ? (own?.lt && own?.rb ? own : null) || this.afterimage?.[this.afterimageLevel()]?.[action] : null;
     const r = (!RANGE_SWINGS.has(skillId) && skillId && this.skills.range(skillId, lv)) || (swing?.lt && swing?.rb ? swing : null) || ({
       melee: { lt: [-90, -70], rb: [10, 5] }, ranged: { lt: [-420, -80], rb: [0, 10] }, magic: { lt: [-330, -80], rb: [0, 10] },
     })[kind];

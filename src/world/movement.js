@@ -135,8 +135,10 @@ export class GameMovement {
 
     if (p.attack) {
       action = p.attack;
-      // (Combat Step's pose slides on with its push)
-      if (p.fh) { if (action === this.skills?.action(COMBAT_STEP)) this.coast(dt); else p.vx = 0; } else this.playerFall(dt, 0, 0, ms);
+      // (Combat Step's pose is a walk: its push carries you until you land, which stops you, and a held direction
+      // walks you on from there)
+      if (action === this.skills?.action(COMBAT_STEP)) this.coast(dt, dir);
+      else if (p.fh) p.vx = 0; else this.playerFall(dt, 0, 0, ms);
       if (this.advanceFrame(action, dt)) p.attack = null;
       return;
     }
@@ -320,11 +322,11 @@ export class GameMovement {
     p.zMass = 0;   // (on a ladder or a rope you are of no floor's group)
   }
   /** No input: on a floor you slide to a stop (or a conveyor carries you), in the air you fall (and stop on landing). */
-  coast(dt) {
+  coast(dt, dir = 0) {
     const p = this.player, fh = this.map.fh;
     if (p.fh) {
       const v0 = p.vx || 0, swim = this.map.swimming(p.x, p.y), max = PHYS.walk * this.moveStats().speed * (swim ? PHYS.swimDec : 1);
-      p.vx = groundVelocity(v0, 0, p.fh, fh.fs, max, swim, dt);
+      p.vx = groundVelocity(v0, dir, p.fh, fh.fs, max, swim, dt);
       const dx = ((v0 + p.vx) / 2) * dt;
       if (dx) fh.walk(p, dx);
     }
