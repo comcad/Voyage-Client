@@ -24,4 +24,4 @@ Never add game assets (images, sounds, music, maps or other data extracted from 
 
 ## Licence
 
-By contributing, you agree that your code is released under the repository's [MIT licence](LICENSE.txt).
+By contributing, you agree that your code is released under the repository's [PolyForm Noncommercial License 1.0.0](LICENSE.txt).
