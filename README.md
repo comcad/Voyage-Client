@@ -10,7 +10,6 @@ Pure JavaScript · Part of Voyage-Server and Voyage-Editor (Compatible with cosm
 <br />
 
 ![Status](https://img.shields.io/badge/status-alpha-yellow?style=for-the-badge)
-![License](https://img.shields.io/github/license/comcad/Voyage-Client?style=for-the-badge)
 
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
