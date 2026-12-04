@@ -19,7 +19,7 @@ Pure JavaScript · Part of Voyage-Server and Voyage-Editor (Compatible with cosm
 [![Forks](https://img.shields.io/github/forks/comcad/Voyage-Client?style=flat-square&logo=github)](https://github.com/comcad/Voyage-Client/forks)
 [![Last commit](https://img.shields.io/github/last-commit/comcad/Voyage-Client?style=flat-square)](https://github.com/comcad/Voyage-Client/commits/main)
 
-<img width="1440" height="809" alt="Screenshot of Voyage Client running in a browser" src="https://github.com/user-attachments/assets/cd54cd23-7aa3-4436-8568-8e955ca61fab" />
+
 
 </div>
 
