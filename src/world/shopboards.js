@@ -45,8 +45,10 @@ export class ShopBoards {
     const sx = x - 83, sy = y - 155;
     const layer = (n) => { const i = im(n); if (i) ctx.drawImage(i, sx, sy); };
     layer(a.skin?.backgrnd);
+    // the employee stands where the merchant is, as an NPC does (its origin is at its feet): on the ground behind the
+    // counter, which hides it from the waist down
     const emp = frames(a.employee?.stand)[0], ei = im(emp);
-    if (ei) { const o = emp.origin || [ei.width / 2, ei.height]; ctx.drawImage(ei, x - o[0], y - 38 - o[1]); }
+    if (ei) { const o = emp.origin || [ei.width / 2, ei.height]; ctx.drawImage(ei, x - o[0], y - o[1]); }
     layer(a.skin?.shop);
     layer(a.skin?.signboard);
     this.boardText(ctx, m.title, sx + 22, sy + 21, 108);
