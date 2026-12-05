@@ -33,20 +33,21 @@ The repository contains the browser game, the small Node.js server that serves i
 
 ## 🧭 The Voyage Projects
 
-Voyage is made up of four projects that work together, all reading one assets folder made from your own game files:
+Voyage is made up of five projects that work together, all reading one assets folder made from your own game files:
 
 | Project | What it does |
 |---|---|
 | **Voyage-Client** (this one) | The web client: serves the game to browsers and relays them to the game server |
 | [Voyage-Server](https://github.com/comcad/Voyage-Server) | The game server: reads the same assets, with an admin page |
 | [Voyage-Editor](https://github.com/comcad/Voyage-Editor) | The map, item, NPC, monster and quest editor: publishes what you make into the assets' `customs` folder |
-| [Voyage-Wz-Extractor](https://github.com/comcad/Voyage-Wz-Extractor) | Turns your own `.wz` files into the assets folder the other three read |
+| [Voyage-Wz-Extractor](https://github.com/comcad/Voyage-Wz-Extractor) | Turns your own `.wz` files into the assets folder the others read |
+| [Voyage-Bots](https://github.com/comcad/Voyage-Bots) | Bots that play on the server like real players, run from a page of their own |
 
 ```
 voyage-assets/                 # made by the extractor from your own .wz files
 ├── Map/ Npc/ String/ ...
 └── customs/                   # what Voyage-Editor publishes: files that stand in for the assets' own
-Voyage-Client/  Voyage-Server/  Voyage-Editor/    # each pointed at ../voyage-assets
+Voyage-Client/  Voyage-Server/  Voyage-Editor/  Voyage-Bots/    # each pointed at ../voyage-assets
 ```
 
 ## ✨ Features
@@ -316,7 +317,7 @@ Yes. It includes drag-arrangeable touch controls for phones and touch screens, p
 
 <br />
 
-You supply your own version 83 `.wz` files. The [Voyage-Wz-Extractor](https://github.com/comcad/Voyage-Wz-Extractor) converts them to JSON and PNG, into the assets folder the client, the server and the editor share.
+You supply your own version 83 `.wz` files. The [Voyage-Wz-Extractor](https://github.com/comcad/Voyage-Wz-Extractor) converts them to JSON and PNG, into the assets folder the client, the server, the editor and the bots share.
 
 </details>
 
