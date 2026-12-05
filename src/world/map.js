@@ -8,6 +8,8 @@ const HTILE = new Set([1, 3, 4, 6, 7]);
 const VTILE = new Set([2, 3, 5, 6, 7]);
 const HSCROLL = new Set([4, 6]);
 const VSCROLL = new Set([5, 7]);
+// map pieces that carry on past a narrow map's sides (see GameMap.edgeOf): the brick walls inside the Ludibrium towers
+const EDGE_SETS = new Set(['tower/toyTowerInside']);
 
 export function mapPath(id) {
   return `Map/Map/Map${Math.floor(id / 100000000)}/${pad(id, 9)}.img`;
@@ -505,6 +507,7 @@ export class GameMap {
     // only what is on screen (a pixel to spare): a wide map has a thousand pieces and most are far off
     const vw = (cam.w ?? Infinity) + 2, vh = (cam.h ?? Infinity) + 2;
     const off = (x, y, img) => x > vw || y > vh || x + img.width < -2 || y + img.height < -2;
+    const bd = this.bounds, narrow = !!bd && cam.w > bd.right - bd.left;
     for (const o of layer.objs) {
       if (!o.visible || !o.active) continue;
       const node = o.anim.node;
@@ -517,6 +520,11 @@ export class GameMap {
       if (alpha <= 0) continue;
       if (alpha < 1) { ctx.save(); ctx.globalAlpha = alpha; }
       drawImg(ctx, img, x, y, o.f);
+      if (narrow) {
+        const e = this.edgeOf(o, img), w = img.width;
+        if (e.l) for (let cx = x - w; cx + w > -2; cx -= w) drawImg(ctx, img, cx, y, o.f);
+        if (e.r) for (let cx = x + w; cx < vw; cx += w) drawImg(ctx, img, cx, y, o.f);
+      }
       if (alpha < 1) ctx.restore();
     }
     for (const t of layer.tiles) {
@@ -526,6 +534,22 @@ export class GameMap {
       if (x > vw || y > vh || x + s.w < -2 || y + s.h < -2) continue;
       ctx.drawImage(s.img, s.x, s.y, s.w, s.h, snap(x), snap(y), s.w, s.h);   // tiles on whole game pixels: no seams
     }
+  }
+
+  /**
+   * On a map narrower than the view, the view shows past the map's sides, where the original's 800px view never
+   * reaches. A piece of the map that reaches past a side and is cut off there - solid down at least half its outer
+   * edge, like the bricks at the foot of Eos Tower's walls - carries on there, copy after copy, to the view's edge
+   * (see drawLayer), so it runs out to the window's sides. Which side or sides, worked out once a piece. So far only
+   * the pieces of EDGE_SETS do this.
+   */
+  edgeOf(o, img) {
+    if (o.edge && o.edge.img === img) return o.edge;
+    if (!EDGE_SETS.has(`${o.oS}/${o.l0}`)) return (o.edge = { img, l: false, r: false });
+    const bd = this.bounds, ox = o.anim.node.origin?.[0] ?? 0, w = img.width, l = o.f ? o.x + ox - w : o.x - ox, cut = cutEdges(img);
+    const outL = o.f ? cut.rn : cut.ln, outR = o.f ? cut.ln : cut.rn;
+    o.edge = { img, l: l < bd.left && outL >= 0.5, r: l + w > bd.right && outR >= 0.5 };
+    return o.edge;
   }
 
   drawPortals(ctx, cam) {
@@ -588,7 +612,7 @@ const CUT_EDGES = new WeakMap();
 function cutEdges(img) {
   let e = CUT_EDGES.get(img);
   if (e) return e;
-  e = { l: false, r: false };
+  e = { l: false, r: false, ln: 0, rn: 0 };
   try {
     const h = img.height, c = document.createElement('canvas');
     c.width = 2; c.height = h;
@@ -599,7 +623,7 @@ function cutEdges(img) {
     let l = 0, r = 0;
     for (let y = 0; y < h; y++) { if (d[y * 8 + 3] > 128) l++; if (d[y * 8 + 7] > 128) r++; }
     const need = Math.max(8, h * 0.1);
-    e = { l: l >= need, r: r >= need };
+    e = { l: l >= need, r: r >= need, ln: h ? l / h : 0, rn: h ? r / h : 0 };   // (and how much of each edge is solid)
   } catch { /* a picture that can't be read is left as it is */ }
   CUT_EDGES.set(img, e);
   return e;
