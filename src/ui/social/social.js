@@ -125,7 +125,10 @@ export class CharInfoWin extends Win {
     this.closePinned = true; this.closeBtn.x = 275 - 17;
     // with a pet out it opens on PET INFO
     this.U = U; this.info = info; this.panel = info.pets?.length ? 'pet' : 'none'; this.side = null; this.sideFirst = 0; this.petSel = 0;
-    const g = this.g, other = info.id !== g.player.id;
+    const g = this.g, other = info.id !== g.player.id, rp = g.others.get(info.id);
+    // someone else's name and look are taken as the window opens and kept: they stay on it after that player leaves
+    // the map (or changes clothes)
+    this.who = other ? { name: rp?.name || '', look: rp?.look || null, lookData: rp?.lookData || null } : null;
     // PARTY invites them whether or not you are in a party yet (the server makes one with you as its leader first);
     // in a party only its leader may (for anyone else it does nothing), then the invite's own checks. PARTY and TRADE
     // are off on your own window
@@ -135,7 +138,6 @@ export class CharInfoWin extends Win {
       if (name) g.partyInvite(name);
     });
     party.enabled = other;
-    const rp = g.others.get(info.id);
     this.button(U.BtTrade, 149, 42, () => { if (rp) g.requestTrade(rp); }).enabled = other;
     this.button(U.BtItem, 208, 22, () => this.toggleSide('item'));
     this.button(U.BtWish, 208, 41, () => this.toggleSide('wish'));
@@ -184,7 +186,9 @@ export class CharInfoWin extends Win {
     const U = this.U;
     return [...super.frames(), U.backgrnd, U.backgrnd2, U.backgrnd3, U.backgrnd4, U.backgrnd5, U.backgrnd7, U.ReqLv, U.bossPetCrown, ...allCanvases(U.Marry)];
   }
-  name() { return this.info.id === this.g.player.id ? this.g.player.name : this.g.others.get(this.info.id)?.name || ''; }
+  name() { return this.info.id === this.g.player.id ? this.g.player.name : this.who?.name || ''; }
+  /** The look the window shows: yours as it is now, someone else's as it was when the window opened. */
+  look() { return this.info.id === this.g.player.id ? this.g.look : this.who?.look || null; }
   /** Apply the target's new fame value (from FAME_RESPONSE) to the open window. */
   setFame(v) { this.info.fame = v; }
   key(e) { if (e.key === 'Escape') this.mgr.close(this); }
@@ -331,7 +335,7 @@ export class CharInfoWin extends Win {
     if (this.info.id === g.player.id) {
       return { shown: (i) => (i === 11 ? eq[-11]?.id : eq[-(100 + i)]?.id || eq[-i]?.id), hidden: (i) => (i !== 11 && eq[-(100 + i)] ? eq[-i]?.id : 0), cashWeapon: eq[-111]?.id };
     }
-    const look = g.others.get(this.info.id)?.lookData;
+    const look = this.who?.lookData;
     return { shown: (i) => look?.equips?.[i], hidden: (i) => look?.masked?.[i], cashWeapon: look?.cashWeapon };
   }
   wishItems() { return (this.info.wish || []).map((sn) => this.commodity?.get(sn)).filter(Boolean); }
@@ -363,7 +367,7 @@ export class CharInfoWin extends Win {
   }
   /** The character standing, animated, over the window (a long weapon or tall hat reaches past its box). */
   drawAvatar(ctx) {
-    const g = this.g, i = this.info, me = i.id === g.player.id, look = me ? g.look : g.others.get(i.id)?.look;
+    const g = this.g, look = this.look();
     if (!look) return;
     const a = (this.anim ??= { frame: 0, back: false, t: 0, at: performance.now() }), act = look.standAction(), now = performance.now();
     a.t += Math.min(1000, now - a.at); a.at = now;
@@ -409,7 +413,7 @@ export class CharInfoWin extends Win {
   }
   /** A pet's list: its accessory, then the ability items and rings worn for it, in slot order; the potion pouches are shared, so every pet lists them. */
   petEquips(p, k) {
-    const g = this.g, self = this.info.id === g.player.id, look = g.others.get(this.info.id)?.lookData;
+    const g = this.g, self = this.info.id === g.player.id, look = this.who?.lookData;
     const out = p.equip ? [p.equip] : [];
     for (let i = 0; i <= 51; i++) {
       const id = self ? g.inventory?.equipped?.[-(100 + i)]?.id : look?.equips?.[i];

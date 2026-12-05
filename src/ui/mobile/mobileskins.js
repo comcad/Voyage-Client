@@ -1097,7 +1097,7 @@ class PlayerInfoView {
     sk.el.append(n);
   }
   tick(now) {
-    const w = this.w, g = this.sk.g, i = w.info, look = i.id === g.player.id ? g.look : g.others.get(i.id)?.look;
+    const w = this.w, g = this.sk.g, i = w.info, look = w.look();
     if (look) this.stage.look(g, look);
     if (now - (this.at || 0) < 250 || this.sk.hud.busy) return;
     this.at = now;
