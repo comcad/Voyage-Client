@@ -79,6 +79,7 @@ export class NpcDialog extends Win {
     const input = d.type === 2 || d.type === 3;
     if (input) {
       this.field = overlayField(mgr, 213, { max: d.type === 3 ? 10 : d.max > 0 ? d.max : 30, color: '#000' });
+      this.field.rect.h = 16;   // the white of its box (see draw), so what you type sits in the middle of it
       this.field.value = d.type === 3 ? String(d.def ?? 0) : d.def || '';
     }
     this.relayout();
@@ -216,7 +217,7 @@ export class NpcDialog extends Win {
       const fy = this.textY + this.textH - 26 + 2;
       ctx.fillStyle = '#000'; ctx.fillRect(this.textX - 1, fy, 218, 18);
       ctx.fillStyle = '#fff'; ctx.fillRect(this.textX, fy + 1, 216, 16);
-      placeField(m, this.field, this.x + this.textX + 2, this.y + fy + 3);
+      placeField(m, this.field, this.x + this.textX + 2, this.y + fy + 1);
       if (!this.focused) { this.focused = true; setTimeout(() => this.field.focus(), 0); }
     }
   }
