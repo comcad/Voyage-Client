@@ -353,6 +353,9 @@ export class GameInput {
         if (r && e.oid !== null && wx >= r.x && wx < r.x + r.w && wy >= r.y && wy < r.y + r.h) { this.interactNpc(e); return; }
       }
       if (c.single) continue;
+      // a mini room's sign (a game's balloon, a shop's signboard, a merchant's stall) takes the double-click, as your
+      // chalkboard does: the room opens (the field's double-click), never the NPC behind it
+      if (this.gameSignAt(wx, wy) || this.shopSignAt(wx, wy) || this.boards?.at(wx, wy)?.merchant) continue;
       for (const e of this.map.life) {
         if (e.kind !== 'Npc' || e.oid === null) continue;
         const b = e.box();
