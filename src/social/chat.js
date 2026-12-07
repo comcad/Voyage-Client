@@ -9,6 +9,7 @@ import { CHAT_COLOR, CHAT_BAR } from '../ui/hud/statusbar.js';
 import { settings, saveSettings } from '../app/settings.js';
 import { config } from '../app/config.js';
 import { frameMaker } from '../characters/framemaker.js';
+import { PerfMeter } from '../debug/perfmeter.js';
 import { CHAT_COLORS, GROUP_KEYS } from '../game/shared.js';
 
 /** What /? and /Help print. */
@@ -310,6 +311,15 @@ export class GameChat {
       if (config.sheets) this.assets.useSheets = !this.assets.useSheets;
       this.hud?.message?.(!config.sheets ? 'This server sends every image on its own (Server.Sheets is off, or its cache folder can\'t be written to).'
         : `Characters, NPCs, monsters and tiles come ${this.assets.useSheets ? 'in sheets' : 'image by image'} from now on. Type /fps sheets again to switch.`, CHAT_COLORS.notice);
+      return;
+    }
+    // /fps deep: the meter's draw times wait for the browser's own drawing too (perfmeter.js), to see what each part of
+    // a frame really costs; it slows the game while it is on
+    if (/^\/fps\s+deep$/i.test(text.trim())) {
+      if (!settings.fpsMeter || !this.perf) { settings.fpsMeter = true; saveSettings(); this.perf ??= new PerfMeter(); }
+      this.perf.setDeep(!this.perf.deep);
+      this.hud?.message?.(this.perf.deep ? 'Deep timing is on: the meter\'s draw times now include the browser\'s own drawing. It slows the game: after half a minute type /fps copy, then /fps deep again to switch it off.'
+        : 'Deep timing is off.', CHAT_COLORS.notice);
       return;
     }
     // /fps copy: the meter's report of recent hitches onto the clipboard (and into the browser console)

@@ -434,7 +434,9 @@ export class Game {
     // with /fps on, what the drawing goes on, part by part (perfmeter.js): each lap adds the time since the last one
     const P = (this.drawParts = settings.fpsMeter && this.perf ? { backs: 0, map: 0, mobs: 0, chars: 0, other: 0, fx: 0, ui: 0 } : null);
     let tm = P ? performance.now() : 0;
-    const lap = (k) => { if (!P) return; const n = performance.now(); P[k] += n - tm; tm = n; };
+    // (/fps deep: each lap first waits until the browser has drawn what was asked for, so the time is the whole cost)
+    const deep = P && this.perf.deep ? this.perf : null;
+    const lap = (k) => { if (!P) return; if (deep) deep.settle(this.canvas); const n = performance.now(); P[k] += n - tm; tm = n; };
     if (this.inCashShop) {
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       ctx.save(); ctx.scale(UI_SCALE, UI_SCALE); this.windows?.draw(ctx);
@@ -556,6 +558,7 @@ export class Game {
     if (dark > 0) { ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
     this.drawnDark = dark;
     lap('ui');
+    deep?.settled(this.canvas);
   }
 
   /**

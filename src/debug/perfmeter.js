@@ -46,6 +46,13 @@ import { between } from './between.js';
  * - files and worker: the page's own work between frames (between.js): trees read, frames taken back from the
  *   worker, and how many the worker still had in hand;
  * - how long you had been on the map and how many players were on it.
+ *
+ * `/fps deep`: a canvas only takes the game's drawing down; the browser does the drawing itself afterwards, off the
+ * page's thread, so the draw times above are the asking alone, and a frame whose drawing takes the browser too long
+ * shows only as a late one. With deep on, the game waits after each part of a frame until the browser has really
+ * drawn it (settle), so each part's time is what it costs in full, and the report says so. The waiting itself costs
+ * (the report gives what one costs with nothing to wait for, and how many a frame makes), so it is for measuring,
+ * not for playing.
  */
 const SPAN = 2000, BARS = 180, W = 236, PAD = 6, HITCH_SPAN = 30000, LONG_SPAN = 60000, KEEP = 120000, LISTED = 24;
 const RATES = [24, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240];   // displays' refresh rates (Hz)
@@ -78,6 +85,7 @@ export class PerfMeter {
     // one has passed and then let go as `old`, which only a full one takes
     this.gc = typeof WeakRef === 'function' ? { young: null, aging: null, old: null, n: 0, full: 0, seen: [] } : null;
     this.mapId = null; this.mapAt = 0;
+    this.deep = false; this.waits = { n: 0, idleN: 0, idleMs: 0, frames: 0 };   // /fps deep (see above)
     // the browser's own record of frames over 50ms (Chrome), with what ran in them
     this.longs = [];
     try {
@@ -94,6 +102,24 @@ export class PerfMeter {
       }
     } catch { /* not supported */ }
   }
+  /**
+   * /fps deep: comes back once the browser has drawn everything asked of `canvas` so far. Reading a pixel makes it
+   * finish first; the pixel is read from a one-pixel copy, so the game's own canvas is never the one read back from.
+   */
+  settle(canvas) {
+    const s = (this.probe ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c.getContext('2d', { willReadFrequently: true }); })());
+    s.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1);
+    s.getImageData(0, 0, 1, 1);
+    this.waits.n++;
+  }
+  /** The end of a frame's drawing with deep on: one more wait, with nothing left to wait for, to know what a wait costs. */
+  settled(canvas) {
+    const t0 = performance.now();
+    this.settle(canvas);
+    const w = this.waits; w.n--; w.idleN++; w.idleMs += performance.now() - t0; w.frames++;
+  }
+  /** /fps deep on or off; the counts start over. */
+  setDeep(on) { this.deep = !!on; this.waits = { n: 0, idleN: 0, idleMs: 0, frames: 0 }; }
   /** The beat: the page's thread is free now; how long it wasn't. */
   pulse() { const b = this.beat, now = performance.now(); if (now - b.last > b.max) b.max = now - b.last; b.last = now; }
   /** Looks for collections since the last look. */
@@ -224,7 +250,7 @@ export class PerfMeter {
       [`late frames (2 s): ${s.late}`, s.late ? '#ffcc66' : '#fff'],
       [hitchText, h0 ? '#ffcc66' : '#fff'],
       [`update ${s.upd.toFixed(1)} ms (max ${s.updMax.toFixed(1)})  draw ${s.ren.toFixed(1)} ms (max ${s.renMax.toFixed(1)})`, '#fff'],
-      [`draw: ${topParts(s.drew, 3, 0.3)}`, '#ccc'],
+      [`draw${this.deep ? ' (deep)' : ''}: ${topParts(s.drew, 3, 0.3)}`, this.deep ? '#ffcc66' : '#ccc'],
       [`canvas ${c.width}x${c.height} (${PIXEL_SCALE}x)  view ${game.cam.w}x${game.cam.h}`, '#ccc'],
       [`window ${c.clientWidth}x${c.clientHeight} @${window.devicePixelRatio || 1}x`, '#ccc'],
     ];
@@ -272,6 +298,15 @@ export class PerfMeter {
     const fm = frameMaker.stats();
     out.push(`  frames made ahead, off the page's thread (/fps worker): ${fm.broken ? 'not in this browser' : !fm.wanted && !fm.made ? 'off' : `${fm.on ? 'on' : fm.wanted ? 'starting' : 'off'}, ${fm.made} made (${fm.ms.toFixed(0)} ms each to come back), ${fm.failed} couldn't be, ${fm.waiting} in hand`}`);
     out.push(`sheets (/fps sheets): ${!config.sheets ? 'not packed by this server' : a?.useSheets ? `on, ${a.sheets} loaded` : `off (${a?.sheets ?? 0} loaded before)`}`);
+    {
+      const w = this.waits;
+      out.push(`deep timing (/fps deep): ${!this.deep ? 'off (the draw times below are the asking alone, not the browser\'s drawing)'
+        : `on: the draw times below include the browser's drawing. A wait with nothing to wait for takes ${w.idleN ? (w.idleMs / w.idleN).toFixed(2) : '-'} ms; a frame makes ${w.frames ? Math.round(w.n / w.frames) : '-'} (backs 1, map 8, mobs 9, chars 9, other 16, fx 1, ui 1)`}`);
+      // how far apart the browser has offered frames lately (drawn or not)
+      const marks = [6, 11, 14, 19, 23, 28, 36, 60], names = ['under 6', '6-11', '11-14', '14-19', '19-23', '23-28', '28-36', '36-60', 'over 60'], count = names.map(() => 0);
+      for (let i = 1; i < this.offers.length; i++) { const g = this.offers[i] - this.offers[i - 1]; let k = marks.findIndex((m) => g < m); if (k < 0) k = marks.length; count[k]++; }
+      out.push(`frames offered in the last 2 s, by the ms between them: ${names.map((nm, i) => (count[i] ? `${nm}: ${count[i]}` : '')).filter(Boolean).join(', ') || 'none'}`);
+    }
     if (performance.memory) out.push(`js heap ${(performance.memory.usedJSHeapSize / 1e6).toFixed(0)} / ${(performance.memory.jsHeapSizeLimit / 1e6).toFixed(0)} MB`);
     out.push(`last 2 s: ${s.fps} fps, frame ${num(s.avg)} ms avg, ${num(s.max)} worst, update ${num(s.upd)} ms, draw ${num(s.ren)} ms (max ${num(s.renMax)})`);
     if (s.drew) out.push(`  drawing on average: ${topParts(s.drew, 8, 0.1)}`);
