@@ -23,7 +23,7 @@ const CS_FAILS = new Set([0x4C, 0x4E, 0x50, 0x56, 0x58, 0x5C, 0x5F, 0x61, 0x63, 
  * two strings the game keeps but doesn't show, the end date, the owner's name (own-listing checks), the name in the
  * Seller column, a comment, the bid count and bid step (kept as shorts), the highest bid, an unused int, the buy-now
  * price, another unused int, and the status (MY PAGE: 0 Sold, 1 Purchased, 2 Bid Lost, 3 Cancelled; for auctions
- * 1 Exhibit, 2 Bid). A plain Cosmic server writes the fee before the price.
+ * 1 Exhibit, 2 Bid).
  */
 function readMtsListing(r) {
   const item = readItem(r, false), rec = { item, id: r.int(), price: r.int(), fee: r.int() };
@@ -31,7 +31,6 @@ function readMtsListing(r) {
   rec.end = r.long(); rec.owner = r.string(); rec.seller = r.string(); rec.comment = r.string();
   rec.bids = (r.int() << 16) >> 16; rec.step = (r.int() << 16) >> 16; rec.bid = r.int(); r.int(); rec.buyNow = r.int(); r.int();
   rec.status = r.short();
-  if (config.cosmic) [rec.price, rec.fee] = [rec.fee, rec.price];
   return rec;
 }
 /** MTS_OPERATION results: { mode, ...fields } (the fields each mode carries; most carry none or a reason code). */
@@ -49,7 +48,7 @@ function readMtsResult(r) {
     case 0x21:   // Transfer Inventory: the items, how many more there are than shown, then 1 when it answers a request
       e.items = list(); e.hidden = r.available >= 4 ? r.int() : 0; e.answered = r.available > 0 && r.ubyte() !== 0; break;
     case 0x23: case 0x2D: e.items = list(); break;   // Not Yet Sold; the wanted list's Buy List
-    case 0x27: e.invType = r.int(); e.slot = r.int(); break;   // a plain Cosmic server sends the quantity first
+    case 0x27: e.invType = r.int(); e.slot = r.int(); break;   // the item's inventory type and the slot it went to
     case 0x3D: e.nx = r.int(); e.listings = r.int(); break;   // the NX given back, then how many wanted requests ran out
     case 0x3E: e.kind = r.ubyte(); e.itemId = r.int(); if (e.itemId > 0) { e.value = r.int(); e.time = r.long(); } break;
     default: break;
@@ -322,9 +321,9 @@ export class ChannelCashShop {
   mtsSearch(tab, type, by, text) { this.mts(6, (w) => w.int(tab).int(type).int(0).int(by).string(text)); }
   mtsListing(mode, id) { this.mts(mode, (w) => w.int(id)); }
   mtsBid(id, base, added) { this.mts(0x13, (w) => w.int(id).int(base).int(added)); }
-  /** The MTS Charge and Check buttons (a plain Cosmic server answers an empty MTS_OPERATION with the balance). */
+  /** The MTS Charge and Check buttons. */
   mtsCharge() { this.send(new PacketWriter(C.MTS_CHARGE)); }
-  mtsCheckCash() { this.send(new PacketWriter(config.cosmic ? C.MTS_OPERATION : C.MTS_CHECK_CASH)); }
+  mtsCheckCash() { this.send(new PacketWriter(C.MTS_CHECK_CASH)); }
   checkCash() { this.send(new PacketWriter(C.CHECK_CASH)); }
   /**
    * CASHSHOP_OPERATION buys (wallet 1 NX credit / 2 maple points / 4 prepaid, each led by a "paid with Maple Points"

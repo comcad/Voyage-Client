@@ -241,7 +241,6 @@ export class GameMonsters {
    */
   /** A monster's buff value while its bit is on (0 otherwise; for bits 12-15 a % where 0 means none). */
   mobBuff(m, bit) {
-    if (config.cosmic) return 0;   // a plain Cosmic server sends these bits its own way: not applied
     return m.status?.second & (1 << bit) ? Number(m.buffVal?.[bit]) || 0 : 0;
   }
   damageTaken(m, power, magic, elem = 0) {

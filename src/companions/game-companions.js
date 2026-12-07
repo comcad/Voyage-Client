@@ -593,9 +593,7 @@ export class GameCompanions {
     await this.playHitEffect(sm.skill, mob, sm, dmgs, FIRST_OTHER_HIT.has(sm.skill) ? (index ? 1 : 0) : null, 0, null, 'art');
   }
   /** SUMMON_SKILL: another player's summon plays a pose (0 stand ... 6-11 skill1-skill6, 12 hit, 13 die, 14 say), facing by bit 7. */
-  summonPose(owner, oid, action, cosmic = false) {
-    // a plain Cosmic server names the summon by its skill and sends the skill pose's number
-    if (cosmic) { for (const sm of this.summons.values()) if (sm.owner === owner && sm.skill === oid) sm.play(`skill${(action & 0x7f) || 1}`); return; }
+  summonPose(owner, oid, action) {
     const POSES = ['stand', 'move', 'fly', 'summoned', 'attack1', 'attack2', 'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6', 'hit', 'die', 'say'];
     for (const sm of this.summons.values()) {
       if (sm.oid !== oid || sm.owner !== owner) continue;

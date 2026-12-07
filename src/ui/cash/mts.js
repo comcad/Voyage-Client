@@ -57,13 +57,6 @@ const SAY = {
   0x36: 'Failed to purchase the item.', 0x37: 'Successfully registered under [Buy].', 0x38: 'Failed to register the item under [Buy].',
   0x3C: 'You cannot make a consecutive bid.',
 };
-/**
- * The requests a plain Cosmic server never answers (selling to a wanted request, asking for an item on WANTED, the
- * Offers row's buttons, buying from a Buy List, auctions, bids, buying an auction item now): with Server.Cosmic set
- * they aren't sent, and the screen answers itself as Voyage's server does.
- */
-const COSMIC_UNANSWERED = { 3: { mode: 0x20, code: 0 }, 4: { mode: 0x38 }, 0x0B: { mode: 0x2E }, 0x0C: { mode: 0x36 }, 0x0D: { mode: 0x32 }, 0x12: { mode: 0x18, code: 0 }, 0x13: { mode: 0x18, code: 0 }, 0x14: { mode: 0x36 } };
-
 const typeOf = (id) => Math.floor(id / 1000000);
 /** Throwing stars and bullets are counted one by one, like equips: their quantity can't be split. */
 const oneByOne = (id) => { const t = typeOf(id), k = Math.floor(id / 10000); return t < 2 || t > 4 || k === 207 || k === 233; };
@@ -73,10 +66,9 @@ export class MtsWin extends Win {
     super(mgr, null, (UI_W - 800) >> 1, (UI_H - 600) >> 1);
     this.w = 800; this.h = 600; this.fixed = true; this.buttons = [];
     this.account = d.account || '';
-    // a plain Cosmic server charges buyers 10% + 100 NX whatever it says here, and sends a fixed old date
-    this.fee = config.cosmic ? { meso: d.mesoFee, pct: 10, flat: 100 } : { meso: d.mesoFee, pct: d.pct, flat: d.flat };
+    this.fee = { meso: d.mesoFee, pct: d.pct, flat: d.flat };
     this.hours = [d.minHours, d.maxHours];
-    this.clockGap = config.cosmic || !d.serverTime ? (this.g.serverNow?.() ?? Date.now()) - Date.now() : ftMs(d.serverTime) - Date.now();
+    this.clockGap = !d.serverTime ? (this.g.serverNow?.() ?? Date.now()) - Date.now() : ftMs(d.serverTime) - Date.now();
     this.cash = { nx: 0, mp: 0 };
     this.tab = FOR_SALE; this.type = 0; this.page = 0; this.total = 0; this.items = []; this.sortDir = 1; this.sortCol = 1;
     this.nys = []; this.trans = []; this.nysFirst = 0; this.transFirst = 0; this.nysSel = null; this.transSel = null;
@@ -156,9 +148,8 @@ export class MtsWin extends Win {
     return true;
   }
   done() { this.busy = false; clearTimeout(this.busyTimer); }
-  /** Sends MTS_OPERATION `mode` (or, with Server.Cosmic and a request it never answers, answers it here). */
+  /** Sends MTS_OPERATION `mode`. */
   send(mode, fn) {
-    if (config.cosmic && COSMIC_UNANSWERED[mode]) { const e = { ...COSMIC_UNANSWERED[mode] }; setTimeout(() => this.result(e), 150); return; }
     fn(this.g.net);
   }
   listing(mode, rec) { this.send(mode, (n) => n?.mtsListing(mode, rec.id)); }
@@ -191,7 +182,6 @@ export class MtsWin extends Win {
   }
   charge() {
     if (!this.begin()) return;
-    if (config.cosmic) { setTimeout(() => this.charged(), 0); return; }   // a plain Cosmic server has no answer to it
     this.g.net?.mtsCharge();
   }
   checkCash() { if (this.begin()) this.g.net?.mtsCheckCash(); }
@@ -232,10 +222,9 @@ export class MtsWin extends Win {
         break;
       case 0x23: this.nys = e.items; this.nysSel = null; for (const r of e.items) this.nameOf(r.item.id); break;
       case 0x27: {
-        // the item's inventory type and the slot it went to (a plain Cosmic server sends the quantity first)
-        const type = config.cosmic ? (this.taking ? typeOf(this.taking.item.id) : 0) : e.invType;
+        // the item's inventory type and the slot it went to
+        const type = e.invType;
         if (type >= 1 && type <= 4) { this.itab = type; const it = this.g.inventory?.[type]?.[e.slot]; this.isel = it ? { slot: e.slot, it } : null; }
-        this.taking = null;
         this.mgr.notice('The item has been transferred.');
         break;
       }
@@ -295,7 +284,6 @@ export class MtsWin extends Win {
     if (type >= 1 && type <= 4) { this.itab = type; this.isel = null; }
     if (!this.hasRoom(type)) { this.mgr.notice('Your inventory is full.'); return; }
     if (!this.begin()) return;
-    this.taking = r;
     this.listing(8, r);
   }
   hasRoom(type) {

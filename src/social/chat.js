@@ -207,8 +207,7 @@ export class GameChat {
       if (a !== me) this.net.find(a);
       return;
     } else if ((a = arg('/cashtrade')) !== null) {
-      // a cash trade (Cash Shop items): the birthday, then the server's go-ahead; a plain Cosmic server has none
-      if (config.cosmic) { say('Not available'); return; }
+      // a cash trade (Cash Shop items): the birthday, then the server's go-ahead
       if (this.player.morph) { this.transformRefusal(); return; }
       if (this.gm) { say('Not available with an Admin account.'); return; }
       if (this.tradeWin || this.playerShop || (this.gameRoom && this.windows.order.includes(this.gameRoom))) { say('Not available'); return; }

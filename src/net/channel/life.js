@@ -87,15 +87,13 @@ export class ChannelLife {
     });
     // a summon struck: its owner, oid, the attack index (-2 and down: no monster), the damage, then the monster and
     // which way it was hit
-    // (a plain Cosmic server, Server.Cosmic, sends these two the other way round: 0xB3 the damage, 0xB4 the pose by skill)
-    const summonDamageOp = config.cosmic ? S.SUMMON_SKILL : S.DAMAGE_SUMMON, summonPoseOp = config.cosmic ? S.DAMAGE_SUMMON : S.SUMMON_SKILL;
-    on(summonDamageOp, (r) => {
+    on(S.DAMAGE_SUMMON, (r) => {
       const owner = r.int(), oid = r.int(), attack = r.byte(), damage = r.int();
       const mobId = attack > -2 && r.available >= 4 ? r.int() : 0, dir = mobId && r.available ? r.ubyte() : 0;
       this.emit('summonDamaged', owner, oid, damage, attack, mobId, dir);
     });
-    // SUMMON_SKILL: a summon's pose - its owner, the summon's object id (plain Cosmic: its skill), the action (bit 7 its side)
-    on(summonPoseOp, (r) => this.emit('summonSkill', r.int(), r.int(), r.ubyte(), config.cosmic));
+    // SUMMON_SKILL: a summon's pose - its owner, the summon's object id, the action (bit 7 its side)
+    on(S.SUMMON_SKILL, (r) => this.emit('summonSkill', r.int(), r.int(), r.ubyte()));
     const readMob = (r, controlMode) => {
       const oid = r.int(); r.ubyte(); const id = r.int();
       const statuses = readMobStats(r, readMobMask(r));

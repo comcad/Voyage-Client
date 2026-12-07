@@ -599,7 +599,7 @@ export class GameHandlers {
         if (Number(hit.attach)) this.fx.push({ anim, follow: sm, flip: !!sm.facingRight });
         else this.fx.push({ anim, x: sm.x - 15 + Math.random() * 30, y: sm.y - 40 + Math.random() * 40, flip: !!dir });
       }),
-      summonSkill: later((owner, oid, action, cosmic) => this.summonPose(owner, oid, action, cosmic)),
+      summonSkill: later((owner, oid, action) => this.summonPose(owner, oid, action)),
       playerDamaged: later((d) => this.onPlayerDamaged(d)),
       spawnMob: later(async (m) => {
         // one already here (Zakum's body, once its arms are gone) stays as it is, with only its statuses set afresh
