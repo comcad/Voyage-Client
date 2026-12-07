@@ -22,6 +22,8 @@ export function nameTag(ctx, text, x, y, color = '#fff', { icon = 0, white = fal
  * oldest go once 1500 are kept.
  */
 const tagSprites = new Map();
+/** For /fps copy: how many name tags are kept as images. */
+export function tagStats() { return { n: tagSprites.size + artSprites.size }; }
 let tagMeasure = null;
 function tagSprite(text, color, white) {
   const S = PIXEL_SCALE, key = `${S}|${white ? 1 : 0}|${color}|${text}`;

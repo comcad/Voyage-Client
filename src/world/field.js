@@ -118,7 +118,7 @@ export class GameField {
       // a chalkboard can't be held up where stores open
       if (this.player.chalk && Number(map.info?.personalShop)) this.closeChalkboard('You cannot use the chalkboard here.');
       this.vfx?.mapChanged();
-      this.others.clear(); this.clearDrops(); this.lifeByOid.clear(); this.pets.clear(); this.summons.clear(); this.dragons.clear(); this.boards.clear(); this.kites.clear(); this.jukebox = null; clearTimeout(this.jukeboxTimer); this.cycleRaise(); this.reactors?.clear();
+      this.clearOthers(); this.clearDrops(); this.lifeByOid.clear(); this.pets.clear(); this.summons.clear(); this.dragons.clear(); this.boards.clear(); this.kites.clear(); this.jukebox = null; clearTimeout(this.jukeboxTimer); this.cycleRaise(); this.reactors?.clear();
       if (this.owlResult) this.windows.close(this.owlResult);
       this.witchTower = this.witchTowerLoad = null; this.guildBoss = null;
       if (this.carnivalWin) { this.windows.close(this.carnivalWin); this.carnivalWin = null; }   // an OPEN_UI Carnival window goes with the map, as the field one does

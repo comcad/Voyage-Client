@@ -505,7 +505,7 @@ export class GameHandlers {
       }),
       showChair: later((id, itemId) => { const rp = this.others.get(id); if (rp) rp.chair = itemId; if (itemId) this.chairArt(itemId); }),
       cancelChair: later((seat) => this.chairAnswer(seat)),
-      removePlayer: later((id) => { this.spawning?.delete(id); this.vfx?.untomb(this.others.get(id)); this.others.delete(id); this.dragons.delete(id); for (const [k, p] of this.pets) if (p.owner === id) this.pets.delete(k); }),
+      removePlayer: later((id) => { const rp = this.others.get(id); this.spawning?.delete(id); this.vfx?.untomb(rp); this.others.delete(id); this.forgetPlayer(rp); this.dragons.delete(id); for (const [k, p] of this.pets) if (p.owner === id) this.pets.delete(k); }),
       spawnDragon: later((d) => this.dragons.set(d.owner, new Dragon(d))),
       moveDragon: later((owner, start, moves) => this.dragons.get(owner)?.move(start, moves)),
       petSpawn: later((d) => this.addPet(d)),

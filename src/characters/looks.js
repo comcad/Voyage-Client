@@ -6,7 +6,7 @@
  */
 import { nameTag, artTag } from '../render/nametags.js';
 import { Anim } from '../world/anim.js';
-import { CharacterLook, drawParts, lookCanvases } from './character.js';
+import { CharacterLook, drawParts, lookCanvases, dropFrames } from './character.js';
 import { itemInfo } from '../data/data.js';
 import { EquipEffect } from '../combat/effects.js';
 import { pad, frames } from '../data/assets.js';
@@ -325,7 +325,9 @@ export class GameLooks {
     const look = new CharacterLook(this.assets, { skin: s.skin, face: s.face, hair: s.hair, gender: s.gender, equips: this.forcedEquips || equippedIds(this.inventory.equipped) });
     await look.load();
     await this.assets.preload(lookCanvases(look, PRELOAD_ACTIONS));
+    const old = this.look;
     this.look = look;
+    if (old && old !== look) dropFrames(old);   // (the frame you are drawn from now stays until the new look's is up)
     this.assets.preload(lookCanvases(look, look.actionList()), null, 1); // skill animations, in the background
   }
   /**

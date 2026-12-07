@@ -3,6 +3,7 @@ import { settings } from '../app/settings.js';
 import { spriteStats } from '../characters/character.js';
 import { config } from '../app/config.js';
 import { frameMaker } from '../characters/framemaker.js';
+import { tagStats } from '../render/nametags.js';
 import { BUILD } from '../app/build.js';
 import { between } from './between.js';
 
@@ -289,12 +290,16 @@ export class PerfMeter {
     let px = 0, n = 0;
     for (const e of a?.imgCache?.values() || []) if (e.ready && e.img) { n++; px += (e.img.naturalWidth || 0) * (e.img.naturalHeight || 0); }
     out.push(`Voyage /fps report ${new Date().toISOString()}  build ${BUILD}${game.newBuild ? ` (the server has ${game.newBuild}: reload the page)` : ''}`);
+    {
+      const min = Math.round(performance.now() / 60000);
+      out.push(`the page has been open ${min >= 120 ? `${(min / 60).toFixed(1)} hours` : `${min} minutes`}`);
+    }
     out.push(`browser: ${navigator.userAgent}`);
     out.push(`gpu: ${gpu}`);
     out.push(`window ${c.clientWidth}x${c.clientHeight} @${window.devicePixelRatio || 1}x  canvas ${c.width}x${c.height} (${PIXEL_SCALE}x)  view ${game.cam.w}x${game.cam.h}  display ${Math.round(s.refresh)} Hz`);
     out.push(`FRAME RATE ${settings.fps}  zoom ${settings.zoom ?? 1}  quality ${settings.quality ?? '-'}  map ${game.map?.id ?? '-'}  images ${n} (${(px * 4 / 1e6).toFixed(0)} MB decoded)  files read ${a?.jsonCache?.size ?? '-'}`);
     const sp = spriteStats();
-    out.push(`character frame images (/fps sprites): ${sp.on ? `on, ${sp.n} kept (${(sp.px / 1e6).toFixed(1)} Mpx)` : 'off'}`);
+    out.push(`character frame images (/fps sprites): ${sp.on ? `on, ${sp.n} kept (${(sp.px / 1e6).toFixed(1)} Mpx) for ${(game.others?.size ?? 0) + 1} on the map` : 'off'}; ${sp.here} made on the page and ${sp.gone} let go since it opened; name tags kept ${tagStats().n}`);
     const fm = frameMaker.stats();
     out.push(`  frames made ahead, off the page's thread (/fps worker): ${fm.broken ? 'not in this browser' : !fm.wanted && !fm.made ? 'off' : `${fm.on ? 'on' : fm.wanted ? 'starting' : 'off'}, ${fm.made} made (${fm.ms.toFixed(0)} ms each to come back), ${fm.failed} couldn't be, ${fm.waiting} in hand`}`);
     out.push(`sheets (/fps sheets): ${!config.sheets ? 'not packed by this server' : a?.useSheets ? `on, ${a.sheets} loaded` : `off (${a?.sheets ?? 0} loaded before)`}`);

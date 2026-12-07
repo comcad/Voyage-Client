@@ -5,7 +5,7 @@
  * Game, so `this` in them is the game.
  */
 import { Anim } from './anim.js';
-import { CharacterLook, lookCanvases, makeSprite, holdFrame } from '../characters/character.js';
+import { CharacterLook, lookCanvases, makeSprite, holdFrame, dropFrames, dropOtherFrames, unholdFrame } from '../characters/character.js';
 import { STANCE_NAMES, lookEquipIds } from '../net/proto.js';
 import { lineDelay } from '../combat/effects.js';
 import { pad } from '../data/assets.js';
@@ -210,6 +210,15 @@ export class GamePlayers {
     for (const p of d.pets || []) this.addPet({ owner: d.id, ...p });
   }
 
+  /** A player who has left the map: the frame images made for their look go with them (character.js). */
+  forgetPlayer(rp) { if (!rp) return; dropFrames(rp.look); unholdFrame(rp); }
+  /** Everyone on the map is gone (a new map, a new channel), and their frame images with them; your own stay. */
+  clearOthers() {
+    for (const rp of this.others.values()) unholdFrame(rp);
+    this.others.clear();
+    dropOtherFrames(this.look);
+  }
+
   /**
    * Waits until a frame's image is made (character.js makeSprite): at once while a map loads (nothing is on screen),
    * otherwise within each frame's time for arrivals. One whose art failed to load, or that isn't kept, doesn't wait.
@@ -256,7 +265,9 @@ export class GamePlayers {
     await this.assets.preload(lookCanvases(look, now));
     for (const act of now) await this.spriteMade(look.compose(act, 0));
     if (this.others.get(id) !== rp || rp.lookSeq !== seq) return;   // gone, or changed again since
+    const old = rp.look;
     rp.look = look; rp.lookData = lookData;
+    if (old !== look) dropFrames(old);   // (the frame they are drawn from now stays theirs until the new look's is up)
     this.assets.preload(lookCanvases(look, ['stand1', 'stand2', 'walk1', 'walk2', 'jump', 'ladder', 'rope']), null, 1);
     this.warmLook(rp);
   }

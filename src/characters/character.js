@@ -221,7 +221,7 @@ export class CharacterLook {
     // an expression whose art is still loading shows the default face: the frame without one, which is kept
     if (expr && this.unready && this.loaded) return this.compose(action, frame, null, mounted);
     if (this.loaded && !this.unready) {
-      if (!this.composed || this.composed.size >= 512) this.composed = new Map();
+      if (!this.composed || this.composed.size >= 512) { dropFrames(this); this.composed = new Map(); }   // (the frames worked out afresh: the old ones' images go)
       this.composed.set(key, out);
       // kept and lasting: drawParts may draw it from one image. One with an expression lasts a blink, so no.
       if (!expr) out.still = true;
@@ -433,11 +433,18 @@ export function drawParts(ctx, assets, parts, x, y, facingRight, alpha = 1, whol
  * are kept, the longest unused going first. A frame wanted on screen now is made on the page, a few ms a frame at
  * most (makeSprite), and a character whose frame isn't made yet keeps its last one up meanwhile (Game.drawChar);
  * frames made ahead of their first use are made off the page's thread where the browser can (framemaker.js).
+ *
+ * A look's frames are only ever drawn for that look, so they go with it: when its player leaves the map or dresses
+ * differently (dropFrames), and everyone's but your own on a new map (dropOtherFrames). Left to fill up instead, a
+ * crowd passing through for an hour keeps thousands of images nobody will be drawn from again, and a browser that
+ * draws off the page's thread gets slower for every one it holds. What is let go is given back at once (free).
  */
 export let charSprites = true;
 const SPRITE_PX = 24e6, SPRITE_MS = 3, ARRIVAL_MS = 4;
 const sprites = new Map();   // parts -> sprite, the longest unused first
+const asking = new Set();    // frames the frame maker has in hand
 let spritePx = 0, spent = 0, arriving = 0;   // ms gone this frame on making frame images: for frames drawn, for arrivals
+let madeHere = 0, gone = 0;   // for /fps copy: frame images made on the page, and let go, since the page opened
 /** /fps sprites: drawn from one image a frame (on) or part by part. */
 export function setCharSprites(on) {
   charSprites = !!on;
@@ -446,7 +453,7 @@ export function setCharSprites(on) {
 /** A new frame on the screen: frame images may be made again. */
 export function spriteFrame() { spent = 0; arriving = 0; }
 /** For /fps copy: how many frame images are kept, and their pixels. */
-export function spriteStats() { return { on: charSprites, n: sprites.size, px: spritePx }; }
+export function spriteStats() { return { on: charSprites, n: sprites.size, px: spritePx, here: madeHere, gone }; }
 /** Keeps a frame's image (s.c: a canvas made here, or an image from the frame maker), letting go of the longest unused past SPRITE_PX. */
 function keepSprite(parts, s) {
   parts.sprite = s; sprites.set(parts, s); spritePx += s.px;
@@ -461,8 +468,38 @@ function keepSprite(parts, s) {
  * itself, so it is closed: now, or, while someone is still drawn from it (holdFrame), once they aren't.
  */
 function letGo(s) {
-  s.gone = true;
-  if (!s.held) s.c.close?.();
+  s.gone = true; gone++;
+  if (!s.held) free(s);
+}
+/** Gives a frame image's memory back now, not whenever the browser gets round to it: one from the frame maker is closed, a canvas made here emptied. */
+function free(s) { if (s.c.close) s.c.close(); else { s.c.width = 0; s.c.height = 0; } }
+/** A frame's image goes from the kept ones. */
+function drop(parts, s) { sprites.delete(parts); delete parts.sprite; spritePx -= s.px; letGo(s); }
+/**
+ * A look nobody will be drawn from again (its player left the map, or dresses differently now): its frames' images
+ * are let go now, and one the frame maker still has in hand as it comes back. Should the look be drawn again after
+ * all (a window still showing it), its frames are made again like any other.
+ */
+export function dropFrames(look) {
+  if (!look?.composed) return;
+  for (const parts of look.composed.values()) {
+    if (asking.has(parts)) parts.dropped = true;
+    if (parts.sprite) drop(parts, parts.sprite);
+  }
+}
+/** A new map: everyone who was on the old one is gone, so every kept frame goes but those of `keep` (your own look). */
+export function dropOtherFrames(keep) {
+  const mine = new Set(keep?.composed?.values() || []);
+  for (const parts of asking) if (!mine.has(parts)) parts.dropped = true;
+  for (const [parts, s] of sprites) if (!mine.has(parts)) drop(parts, s);
+}
+/** `ent` is gone and will not be drawn again: the frame image they were drawn from (holdFrame) is no longer held. */
+export function unholdFrame(ent) {
+  const s = ent?.wholeSprite;
+  if (!s) return;
+  ent.wholeSprite = null; ent.wholeParts = null;
+  s.held--;
+  if (s.gone && !s.held) free(s);
 }
 /**
  * `ent` is drawn from this frame's image until their next whole frame is ready (Game.drawChar): they keep it
@@ -473,7 +510,7 @@ export function holdFrame(ent, parts) {
   const s = parts.sprite, old = ent.wholeSprite;
   ent.wholeParts = parts;
   if (old === s) return;
-  if (old) { old.held--; if (old.gone && !old.held) old.c.close?.(); }
+  if (old) { old.held--; if (old.gone && !old.held) free(old); }
   s.held = (s.held || 0) + 1;
   ent.wholeSprite = s;
 }
@@ -526,11 +563,12 @@ export function makeSprite(parts, assets, mode = '') {
       const job = frameJob(parts, assets);
       if (job === 'no') return 'no';
       if (job) {
-        parts.asked = true;
+        parts.asked = true; asking.add(parts);
         frameMaker.ask(job, (image) => {
-          parts.asked = false;
+          const dropped = parts.dropped;
+          parts.asked = false; parts.dropped = false; asking.delete(parts);
           if (!image) parts.here = true;   // (it couldn't be made there: here, the next time it is wanted)
-          else if (!charSprites || parts.sprite) image.close();   // switched off, or made here meanwhile
+          else if (!charSprites || parts.sprite || dropped) image.close();   // switched off, made here meanwhile, or its look is gone
           else keepSprite(parts, { c: image, x: job.x, y: job.y, px: job.w * job.h });
         });
         return 'asked';
@@ -552,7 +590,7 @@ export function makeSprite(parts, assets, mode = '') {
   c.width = w; c.height = h;
   const o = c.getContext('2d');
   for (const p of parts) { const s = assets.slice(p.node); o.drawImage(s.img, s.x, s.y, s.w, s.h, p.x - x0, p.y - y0, s.w, s.h); }
-  keepSprite(parts, { c, x: x0, y: y0, px: w * h });
+  keepSprite(parts, { c, x: x0, y: y0, px: w * h }); madeHere++;
   if (mode === 'arrival') arriving += performance.now() - t0; else spent += performance.now() - t0;
   return 'made';
 }
