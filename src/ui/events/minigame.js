@@ -130,7 +130,8 @@ export class MinigameRoomWin extends Win {
     else { const G = M.MemoryGame; art.push(...Object.values(G.card || {}), ...Object.values(G.number || {}), ...Object.values(G[`effect${this.piece}`] || {})); }
     return [...super.frames(), ...art].filter((n) => n?._canvas);
   }
-  onOpen() { if (this.me === 0) this.g.net?.roomOp(0x0B, (w) => w.byte(1)); }
+  // (the owner's client sends OPEN (0x0B, 1) as the room comes up; this game server takes that for opening a shop and
+  // answers a room near a portal with "You may not open the store near a portal.", so it is not sent)
   onClose() { this.chat.remove(); if (this.g.gameRoom === this) this.g.gameRoom = null; }
   key() {}
   /** A chat log line in a font colour (0 white, 1 black, 3 yellow, 6 red). */

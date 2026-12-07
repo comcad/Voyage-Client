@@ -121,8 +121,15 @@ export class WindowManager {
    */
   get keyHolder() { return this.holder && this.order.includes(this.holder) && !this.modal ? this.holder : null; }
   set keyHolder(w) { this.holder = w; }
-  /** A transient window (dialog, shop) on top of everything. */
-  show(w, sound = 'UI/DlgNotice') { this.fit(w); this.order.push(w); w.openedSeq = this.openSeq = (this.openSeq || 0) + 1; if (sound) sfx.play(sound); return w; }
+  /** A transient window (dialog, shop) on top of everything; its onOpen runs as it comes up, as open()'s does. */
+  show(w, sound = 'UI/DlgNotice') {
+    const fresh = !this.order.includes(w);
+    this.order.push(w); w.openedSeq = this.openSeq = (this.openSeq || 0) + 1;
+    if (fresh) w.onOpen?.();
+    this.fit(w);
+    if (sound) sfx.play(sound);
+    return w;
+  }
   get modal() { for (let i = this.order.length - 1; i >= 0; i--) if (this.order[i].modal) return this.order[i]; return null; }
   keydown(e) {
     // Escape puts back an item held by a click

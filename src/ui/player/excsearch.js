@@ -76,7 +76,6 @@ export class ExcSearchWin extends Win {
     this.mgr.assets.preload(r.frames()).then(() => { if (this.result === r && this.mgr.order.includes(this)) this.mgr.show(r, null); });
   }
   draw(ctx) {
-    if (!this.opened) { this.opened = true; this.onOpen(); }   // shown, not opened by name: its edit box comes with its first frame
     super.draw(ctx);
     if (this.result) { this.result.x = this.x; this.result.y = this.y + 120; }
     const f = this.field, scale = this.g.canvas.clientWidth / UI_W;
