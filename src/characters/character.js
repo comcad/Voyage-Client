@@ -22,11 +22,16 @@ export function equipPath(id) {
   return dir ? `Character/${dir}/${pad(id, 8)}.img` : null;
 }
 
-let ZINDEX = null;
+let ZINDEX = null, SMAP = null;
 export async function loadZmap(assets) {
-  const z = await assets.json('Base/zmap.img');
+  const [z, s] = await Promise.all([assets.json('Base/zmap.img'), assets.json('Base/smap.img')]);
   ZINDEX = new Map(Object.keys(z || {}).map((k, i) => [k, i]));
+  // Base/smap.img: the slots (two letters each) a layer of each kind can take; a part's layer takes those of them
+  // its item's info/vslot names
+  SMAP = new Map(Object.entries(s || {}).filter(([, v]) => typeof v === 'string'));
 }
+/** A slot list ("CpH1H5") as its two-letter slots. */
+const slotList = (s) => (typeof s === 'string' ? s.match(/../g) || [] : []);
 
 const BACK_ACTIONS = new Set(['ladder', 'rope']);
 
@@ -123,7 +128,10 @@ export class CharacterLook {
     this.deadKeep = new Set(eq.map((n, i) => n && [100, 101, 102, 103].includes(Math.floor(ids[i] / 10000)) ? n : null).filter(Boolean));
     // what a ghost keeps on: the cap, eye accessory and earrings (and its hair)
     this.ghostKeep = new Set(eq.map((n, i) => n && [100, 102, 103].includes(Math.floor(ids[i] / 10000)) ? n : null).filter(Boolean));
-    this.hasCap = ids.some((id) => Math.floor(id / 10000) === 100);
+    // the cap, and the slots it takes (its info/vslot)
+    const capAt = ids.findIndex((id) => Math.floor(id / 10000) === 100);
+    this.cap = capAt >= 0 ? eq[capAt] : null;
+    this.capSlots = new Set(slotList(this.cap?.info?.vslot));
     // a label / quote ring changes the name tag / chat balloon (the last ring with one wins); some equips (the effect
     // rings) carry an effect of their own
     this.nameTag = 0; this.chatBalloon = 0; this.equipFx = [];
@@ -250,12 +258,16 @@ export class CharacterLook {
       if (node && !ready) this.unready = true;   // the default face until the expression's art is in
       add(ready ? node : this.face?.default);
     }
+    // the cap outranks the hair: a layer of the hair is left out where the cap's own layers in this frame take its
+    // slot. A headband (CpH5) leaves the hair over the head; most caps (CpH1H5) take it and the back hair, which
+    // leaves the hair under them (hair, backHairBelowCap); a full one takes all of it
+    const taken = new Set(), capFrame = this.cap?.[ha]?.[hf];
+    if (capFrame) for (const v of Object.values(capFrame)) if (isCanvas(v)) for (const s of slotList(SMAP?.get(v.z))) if (this.capSlots.has(s)) taken.add(s);
     const hairFrame = this.hair?.[ha]?.[hf] ?? this.hair?.default;
     add(hairFrame, (v) => {
       const z = v.z || '';
-      if (z === 'hairShade') return false;
-      if (back) return z.startsWith('back') && (this.hasCap ? z.includes('BelowCap') : !z.includes('BelowCap'));
-      return !z.startsWith('back') && (!this.hasCap || z !== 'hairOverHead');
+      if (z === 'hairShade' || z.startsWith('back') !== back) return false;
+      return !slotList(SMAP?.get(z)).some((s) => taken.has(s));
     });
     for (const eq of this.equips) {
       if (mounted && this.handNodes?.has(eq)) continue;
