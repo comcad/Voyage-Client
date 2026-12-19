@@ -11,6 +11,7 @@ import { config } from '../app/config.js';
 import { frameMaker } from '../characters/framemaker.js';
 import { PerfMeter } from '../debug/perfmeter.js';
 import { CHAT_COLORS, GROUP_KEYS } from '../game/shared.js';
+import { GmPanel, probeGmLevel } from '../ui/gm/gmpanel.js';
 
 /** What /? and /Help print. */
 const SLASH_HELP = [
@@ -34,6 +35,7 @@ const SLASH_HELP = [
   "/all: Regular chat, not a whisper.",
   "* Open up the chat window and press tab, or close the chat window and",
   "press 1, 2, or 3 to change the group you'd like to talk to.",
+  "/gmpanel : open the GM panel (GMs only — shows the commands your GM level allows).",
 ];
 
 export class GameChat {
@@ -180,6 +182,7 @@ export class GameChat {
     const me = this.player.name, sb = this.statusBar, party = this.party, guild = this.guild;
     let a;
     if (is('/?', '/help')) { for (const line of SLASH_HELP) this.hud.message(line, CHAT_COLORS.notice); return; }
+    if (is('/gmpanel', '/gm')) { (this.gmPanel ??= new GmPanel(this)).toggle(); return; }
     if (is('/petcome')) {
       // the pets with that skill come to you, each with PetEff's teleport (the server isn't told)
       const p = this.player;
