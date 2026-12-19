@@ -1,0 +1,284 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>GM Panel Harness</title>
+<style>body{font:13px monospace;background:#111;color:#ddd;padding:12px}
+.pass{color:#6c6}.fail{color:#f66}#results div{white-space:pre-wrap}</style>
+</head>
+<body>
+<h3>GM Panel Harness</h3>
+<div id="results"></div>
+<script>
+// Capture errors thrown inside DOM event handlers (the panel's flows run there and would otherwise be silent).
+window.__errs = [];
+addEventListener('error', function (e) {
+  var st = e.error && e.error.stack ? ' | ' + String(e.error.stack).split('\n').slice(0, 4).join(' / ') : '';
+  window.__errs.push((e.message || String(e.error)) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0) + st);
+});
+addEventListener('unhandledrejection', function (e) { window.__errs.push('rejection: ' + String((e.reason && e.reason.message) || e.reason)); });
+// Load the bundle with a cache-buster so iterations are never served stale.
+(function () {
+  var s = document.createElement('script');
+  s.src = 'gmtest.js?cb=' + Date.now();
+  s.onload = function () { run(); };
+  s.onerror = function () { report('bundle-load', 'FAIL', 'gmtest.js failed to load'); };
+  document.head.appendChild(s);
+})();
+
+function report(name, status, info) {
+  var d = document.createElement('div');
+  d.className = status === 'PASS' ? 'pass' : 'fail';
+  d.textContent = (status === 'PASS' ? 'PASS ' : 'FAIL ') + name + (info ? '  — ' + info : '');
+  document.getElementById('results').appendChild(d);
+  (window.__results = window.__results || []).push({ name: name, status: status, info: String(info || '') });
+}
+
+async function run() {
+  var out = [];
+  async function astep(name, fn) {
+    try { var r = await fn(); out.push([name, 'PASS', r === undefined ? '' : r]); }
+    catch (e) { out.push([name, 'FAIL', (e && e.message) || String(e)]); }
+  }
+  function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed'); }
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+  // ---- a fake server with the one command the panel uses (!checkgm) and a GM level it reports ----
+  window.__fakeGm = 6;            // the GM level the fake server reports right now
+  window.__probesSent = 0;
+  window.__silent = false;        // true: the fake server has no !checkgm — it stays silent
+
+  // ChannelSession has no addEventListener — it dispatches events to its handler object (h[name](...)),
+  // so the fake net does the same and the fake server answers on the streams the real server uses.
+  var net = {
+    h: {},
+    sent: [],
+    chat: function (t) {
+      this.sent.push(t);
+      var m = /^[@!](\w+)/.exec(String(t).trim());
+      if (!m || m[1] !== 'checkgm') return;
+      window.__probesSent += 1;
+      if (window.__silent) return;   // server without !checkgm: no answer at all
+      setTimeout(function () {
+        // CheckGmCommand answers with yellowMessage → SET_WEEK_EVENT_MESSAGE → 'yellowTip'(again, text, extra)
+        if (net.h.yellowTip) net.h.yellowTip(false, 'GM level: ' + window.__fakeGm, '');
+      }, 3);
+    },
+  };
+  var notices = [];
+  function clearLvlCache() {
+    Object.keys(localStorage).filter(function (k) { return k.indexOf('voyage.gmpanel.lvl.') === 0; })
+      .forEach(function (k) { localStorage.removeItem(k); });
+  }
+
+  // ---- stub game: the fields the panel reads, plus a permissive Proxy for anything else ----
+  var base = {
+    player: { name: 'HarnessGM', id: 9000001, level: 33, job: 1112, map: 100000000, x: 100, y: 9, gm: 6, meso: 5000, hp: 999, maxHp: 999, maxMp: 999, str: 30, dex: 20, int: 15, luk: 10, exp: 12345, maxExp: 200, fp: 0, skill: { getLevel: function () { return 0; } } },
+    stats: { level: 33, job: 1112, str: 30, dex: 20, int: 15, luk: 10, hp: 999, maxHp: 999, mp: 500, maxMp: 500, exp: 12345, maxExp: 200, fp: 0, meso: 5000 },
+    net: net,
+    map: { id: 100000000, name: 'Henesys', life: [], mobs: [], portals: [], npcs: [], reacters: [], foxes: [] },
+    others: new Map(), drops: new Map(), pets: new Map(), summons: new Map(),
+    gm: 6, meso: 5000, fps: 60,
+    hud: { message: function () {} },
+    notice: function (m) { notices.push(m); },
+    sendChat: function (t) { net.sent.push(t); },
+    statusBar: null, party: null, guild: null, friends: null,
+    myPets: function () { return []; }, petItem: function () { return null; },
+  };
+  var game = new Proxy(base, {
+    get: function (t, p) { return (p in t) ? t[p] : (typeof p === 'symbol' ? undefined : function () {}); },
+  });
+
+  var GmPanel = window.__gm.GmPanel;
+  var panel = null;
+
+  // toggle, then wait for it to settle: panel open (true), not-a-GM notice (false), or never (null)
+  async function toggleAndSettle() {
+    panel.toggle();
+    for (var i = 0; i < 60; i++) {
+      await sleep(100);
+      var root = document.getElementById('gmpanel');
+      if (root && !root.classList.contains('gmp-hidden')) return true;
+      if (notices.length) return false;
+    }
+    return null;
+  }
+  function rowFor(name) {
+    return [...document.querySelectorAll('.gmp-cmd')].find(function (x) {
+      var n = x.querySelector('.gmp-cmdname'); return n && n.textContent === '@' + name;
+    });
+  }
+  function visibleNames() {
+    return [...document.querySelectorAll('.gmp-cmdname')].map(function (n) { return n.textContent.slice(1); });
+  }
+
+  clearLvlCache();
+  panel = new GmPanel(game);
+
+  await astep('1. level 0 is refused: one probe, a notice, no panel', async function () {
+    window.__fakeGm = 0; clearLvlCache(); notices.length = 0;
+    var p0 = window.__probesSent;
+    var r = await toggleAndSettle();
+    assert(r === false, 'level-0 character: panel opened or hung (settled=' + r + ')');
+    assert(notices.length && /GM/i.test(notices[0]), 'no not-a-GM notice: ' + JSON.stringify(notices));
+    assert(window.__probesSent === p0 + 1, 'expected exactly 1 probe, got ' + (window.__probesSent - p0));
+    assert(!Object.keys(localStorage).some(function (k) { return k.indexOf('voyage.gmpanel.lvl.') === 0; }),
+      'level 0 got cached — a character later promoted to GM would be locked out');
+    return 'notice: "' + notices[0] + '" after 1 probe';
+  });
+
+  await astep('2. level 3: one !checkgm answer; list filtered; badge + header', async function () {
+    window.__fakeGm = 3; clearLvlCache(); notices.length = 0;
+    var p0 = window.__probesSent;
+    var r = await toggleAndSettle();
+    assert(r === true, 'panel did not open for level 3');
+    assert(window.__probesSent === p0 + 1, 'expected 1 !checkgm, got ' + (window.__probesSent - p0));
+    var names = visibleNames();
+    assert(names.indexOf('id') >= 0 && names.indexOf('ban') >= 0, 'rank<=3 commands missing');
+    assert(names.indexOf('shutdown') < 0, 'rank-6 command visible at level 3');
+    assert(names.indexOf('getacc') < 0, 'rank-6 command (getacc) visible at level 3');
+    assert(names.indexOf('debug') < 0, 'rank-5 command visible at level 3');
+    assert(names.indexOf('bossdroprate') < 0, 'rank-4 command visible at level 3');
+    var badge = rowFor('id') && rowFor('id').querySelector('.gmp-rank');
+    assert(badge && badge.textContent === '2', 'id row badge wrong: ' + (badge && badge.textContent));
+    var hdr = document.querySelector('.gmp-lvl');
+    assert(hdr && /GM 3/.test(hdr.textContent), 'header level wrong: ' + (hdr && hdr.textContent));
+    var hint = document.querySelector('.gmp-hint');
+    assert(hint && /level 3/.test(hint.textContent), 'level hint wrong: ' + (hint && hint.textContent));
+    var tabVis = {};
+    [...document.querySelectorAll('.gmp-tab')].forEach(function (t) { tabVis[t.dataset.tab] = t.style.display !== 'none'; });
+    assert(tabVis.warp === true && tabVis.debug === false, 'level-3 tab gating wrong: warp=' + tabVis.warp + ' debug=' + tabVis.debug);
+    return names.length + ' of 172 visible, badges + header ok';
+  });
+
+  await astep('3. no cache: every open re-probes the server', async function () {
+    var p0 = window.__probesSent;
+    panel.close();
+    window.__fakeGm = 3;   // same level — reopening must ask again, never trust anything stored
+    var r = await toggleAndSettle();
+    assert(r === true, 'panel did not reopen');
+    assert(window.__probesSent === p0 + 1, 'expected exactly one re-probe, saw ' + (window.__probesSent - p0));
+    var names = visibleNames();
+    assert(names.indexOf('id') >= 0 && names.indexOf('shutdown') < 0, 'filter wrong after re-probe');
+    return 'reopened after 1 fresh probe, level-3 filter kept';
+  });
+
+  await astep('4. level 6 (re-probed): all commands visible', async function () {
+    panel.close();
+    window.__fakeGm = 6; clearLvlCache();
+    var p0 = window.__probesSent;
+    var r = await toggleAndSettle();
+    assert(r === true, 'panel did not open for level 6');
+    assert(window.__probesSent === p0 + 1, 'expected 1 !checkgm, got ' + (window.__probesSent - p0));
+    var names = visibleNames();
+    assert(names.indexOf('shutdown') >= 0 && names.indexOf('dcall') >= 0 && names.indexOf('getacc') >= 0, 'rank-6 commands missing at level 6');
+    assert(names.length > 150, 'too few commands visible: ' + names.length);
+    return names.length + ' commands visible after 6 probes';
+  });
+
+  await astep('5. tab gating: warp at 2+, debug above 6; tabs render', async function () {
+    // level 6 (left by step 4): warp shown, debug hidden
+    var visTabs = function () { return [...document.querySelectorAll('.gmp-tab')].filter(function (t) { return t.style.display !== 'none'; }).map(function (t) { return t.dataset.tab; }); };
+    var t6 = visTabs();
+    assert(t6.indexOf('warp') >= 0 && t6.indexOf('debug') < 0, 'level-6 tabs wrong: ' + t6.join(','));
+    [...document.querySelectorAll('.gmp-tab')].find(function (t) { return t.dataset.tab === 'warp'; }).click();
+    await sleep(150);
+    assert(document.querySelector('.gmp-body').textContent.indexOf('Warp') >= 0, 'warp tab did not render at level 6');
+    // level 7: everything shows, debug renders live fields
+    panel.close();
+    window.__fakeGm = 7;
+    var r = await toggleAndSettle();
+    assert(r === true, 'panel did not reopen at level 7');
+    var t7 = visTabs();
+    assert(t7.length === 4, 'level-7 tabs=' + t7.join(','));
+    [...document.querySelectorAll('.gmp-tab')].find(function (t) { return t.dataset.tab === 'debug'; }).click();
+    await sleep(700);
+    var kvv = document.querySelectorAll('.gmp-kvv').length;
+    assert(kvv > 5, 'debug tab rendered empty');
+    [...document.querySelectorAll('.gmp-tab')].find(function (t) { return t.dataset.tab === 'log'; }).click();
+    await sleep(150);
+    [...document.querySelectorAll('.gmp-tab')].find(function (t) { return t.dataset.tab === 'commands'; }).click();
+    await sleep(150);
+    return 'warp ok at 6, debug hidden at 6, all 4 tabs + ' + kvv + ' fields at 7';
+  });
+
+  await astep('6. sends go out through net.chat; the log records them', async function () {
+    var f = document.querySelector('.gmp-free');
+    assert(f, 'no free-form input');
+    f.value = '!pos';
+    f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    await sleep(150);
+    assert(net.sent.indexOf('@pos') >= 0, '@pos not sent (heading not normalised)');
+    var row = rowFor('whereami');
+    assert(row, 'no whereami row');
+    row.querySelector('.gmp-btn').click();
+    await sleep(150);
+    assert(net.sent.indexOf('@whereami') >= 0, '@whereami not sent');
+    // the log pane paints its entries when its tab opens (entries are recorded either way)
+    [...document.querySelectorAll('.gmp-tab')].find(function (t) { return t.dataset.tab === 'log'; }).click();
+    await sleep(200);
+    var pre = document.querySelector('.gmp-logpre');
+    assert(pre && pre.textContent.indexOf('@whereami') >= 0, 'log missing the sends');
+    var userSends = net.sent.filter(function (s) { return !/[@!]checkgm$/.test(s); });
+    return 'sent ' + JSON.stringify(userSends.slice(-2)) + ', logged';
+  });
+
+  await astep('7. server without !checkgm (silence): panel stays closed, notice explains', async function () {
+    panel.close();
+    window.__silent = true; clearLvlCache(); notices.length = 0;
+    var p0 = window.__probesSent;
+    var r = await toggleAndSettle();
+    window.__silent = false;
+    assert(r === false, 'panel opened despite no answer (settled=' + r + ')');
+    assert(window.__probesSent === p0 + 1, 'expected 1 checkgm sent, got ' + (window.__probesSent - p0));
+    assert(notices.length && /did not confirm/i.test(notices[0]), 'no unconfirmed notice: ' + JSON.stringify(notices));
+    return 'closed after timeout with notice: "' + notices[0] + '"';
+  });
+
+  await astep('8. after an unconfirmed open, the next open re-probes (no negative cache)', async function () {
+    // step 7 left the level unconfirmed; bring the fake server back and re-open — it must ask again
+    panel.close();
+    window.__silent = false; window.__fakeGm = 3; notices.length = 0;
+    var p0 = window.__probesSent;
+    var r = await toggleAndSettle();
+    assert(r === true, 'panel did not re-open after a failed check (settled=' + r + ')');
+    assert(window.__probesSent === p0 + 1, 'expected a re-probe, got ' + (window.__probesSent - p0));
+    // step 6 left the panel on the Log tab — the tab is deliberately kept across opens, so switch first
+    [...document.querySelectorAll('.gmp-tab')].find(function (t) { return t.dataset.tab === 'commands'; }).click();
+    await sleep(150);
+    var names = visibleNames();
+    assert(names.indexOf('id') >= 0 && names.indexOf('shutdown') < 0, 're-probed filter wrong');
+    return 're-probed and opened at level 3';
+  });
+
+  await astep('9. a stale cached 0 (written by an older build) is ignored — re-probes and opens', async function () {
+    panel.close();
+    window.__fakeGm = 6; notices.length = 0;
+    localStorage.setItem('voyage.gmpanel.lvl.HarnessGM', JSON.stringify({ lvl: 0, at: Date.now() }));
+    var p0 = window.__probesSent;
+    var r = await toggleAndSettle();
+    assert(r === true, 'stale cached 0 blocked the panel (settled=' + r + ')');
+    assert(window.__probesSent === p0 + 1, 'stale cache was trusted — expected a re-probe');
+    return 'stale 0 ignored, re-probed, opened at level 6';
+  });
+
+  await astep('10. probeGmLevel works standalone (the /fps GM gate uses it)', async function () {
+    var g2 = { net: net };
+    window.__fakeGm = 4;
+    var lvl = await window.__gm.probeGmLevel(g2);
+    assert(lvl === 4, 'standalone probe resolved ' + lvl);
+    window.__silent = true;
+    var lvl2 = await window.__gm.probeGmLevel(g2);
+    assert(lvl2 === null, 'silent standalone probe resolved ' + lvl2);
+    window.__silent = false;
+    return 'parses the answer, fails closed on silence';
+  });
+
+  var pass = out.filter(function (r) { return r[1] === 'PASS'; }).length;
+  (window.__errs || []).forEach(function (m) { report('window-error', 'FAIL', m); });
+  report('SUMMARY', pass === out.length && !(window.__errs || []).length ? 'PASS' : 'FAIL',
+    pass + '/' + out.length + ' passed, ' + (window.__errs || []).length + ' window errors');
+  out.forEach(function (r) { report(r[0], r[1], r[2]); });
+  window.__done = true;
+}
+</script>
+</body>
+</html>

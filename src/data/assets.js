@@ -139,16 +139,24 @@ export class Assets {
 
   _load(e) {
     e.started = true; this.inFlight++;
-    let held = true;
+    let held = true, settled = false;
     const release = () => { if (held) { held = false; this.inFlight--; this._pump(); } };
-    const guard = setTimeout(release, SLOT_TIMEOUT_MS);
     const img = new Image();
     e.img = img;
-    const finish = (ok) => { clearTimeout(guard); release(); e.settle(ok ? img : null); };
+    const finish = (ok) => { if (settled) return; settled = true; clearTimeout(guard); release(); e.settle(ok ? img : null); };
     // decoded before it counts as loaded: drawn undecoded, the first frame that shows it would decode it there and then
     img.onload = () => { const done = () => { e.ready = true; this.loaded++; this.loadedPx += img.naturalWidth * img.naturalHeight; if (e.sheet) this.sheets++; finish(true); }; if (img.decode) img.decode().then(done, done); else done(); };
     // (a sheet that can't be had says so on itself: its pieces come from their own images from then on, sheetOf)
     img.onerror = () => { e.err = true; e.tries++; e.failedAt = performance.now(); if (e.sheet) e.sheet.failed = true; finish(false); };
+    // A piece that never answers — a request the browser never starts or completes, a decode that never settles —
+    // must not hold its preload forever: after the slot timeout it counts as failed (its sheet gives way to the
+    // piece's own image, as an error does) and says so in the console with its address. It stays retryable.
+    const guard = setTimeout(() => {
+      if (settled) return;
+      console.warn(`[assets] gave up on ${e.src} after ${SLOT_TIMEOUT_MS}ms`);
+      e.err = true; e.tries++; e.failedAt = performance.now(); if (e.sheet) e.sheet.failed = true;
+      finish(false);
+    }, SLOT_TIMEOUT_MS);
     img.src = e.src;
   }
 

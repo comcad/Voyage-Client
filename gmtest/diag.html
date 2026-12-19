@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>GM detect diag</title></head>
+<body>
+<pre id="out">running…</pre>
+<script src="/gmtest.js"></script>
+<script>
+(function () {
+  var log = [];
+  function L() {
+    log.push(Array.prototype.slice.call(arguments).map(function (x) {
+      return typeof x === 'string' ? x : JSON.stringify(x);
+    }).join(' '));
+    window.__diag = log;
+  }
+  window.__diagDone = false;
+
+  var PROBES = {
+    whatdropsfrom: [1, 'Please do @whatdropsfrom'], id: [2, 'Syntax: !id'], ban: [3, 'Syntax: !ban'],
+    bossdroprate: [4, 'Syntax: !bossdroprate'], debug: [5, 'Syntax: !debug'], getacc: [6, 'Syntax: !getacc'],
+  };
+  var DENIED = 'You do not have permission to use this command.';
+  var FAKE_LEVEL = 3;
+
+  var net = {
+    h: {},
+    sent: [],
+    chat: function (t) {
+      this.sent.push(t);
+      var m = /^!(\w+)/.exec(String(t).trim());
+      if (!m || !PROBES[m[1]]) return;
+      window.__probesSent = (window.__probesSent || 0) + 1;
+      var p = PROBES[m[1]];
+      L('send', m[1], 'rank', p[0]);
+      setTimeout(function () {
+        var denied = p[0] > FAKE_LEVEL;
+        var text = denied ? DENIED : p[1];
+        L('resp', m[1], denied ? 'DENIED' : 'proof', 'hYT=' + typeof net.h.yellowTip, 'hN=' + typeof net.h.notice);
+        if (!denied && m[1] === 'whatdropsfrom') {
+          if (net.h.notice) net.h.notice({ type: 5, msg: text }); else L('resp', m[1], 'DROPPED no notice handler');
+        } else if (net.h.yellowTip) net.h.yellowTip(false, text, '');
+        else L('resp', m[1], 'DROPPED no yellowTip handler');
+      }, 3);
+    },
+  };
+  var notices = [];
+  var base = {
+    net: net, player: { name: 'Diag' },
+    notice: function (t) { notices.push(t); L('panelNotice', t); },
+    map: { life: [], others: new Map(), drops: new Map(), pets: new Map(), summons: new Map() },
+  };
+  var game = new Proxy(base, { get: function (t, k) { if (k in t) return t[k]; return function () {}; } });
+
+  var GmPanel = window.__gm && window.__gm.GmPanel;
+  if (!GmPanel) { L('FATAL: window.__gm.GmPanel missing'); window.__diagDone = true; return; }
+  var panel = new GmPanel(game);
+  L('panel built', 'hYT=' + typeof net.h.yellowTip, 'hN=' + typeof net.h.notice, 'hChat=' + typeof net.h.chat);
+  addEventListener('error', function (e) { L('WINDOW-ERROR', String(e.message || e.error)); });
+  panel.requestOpen().then(function () {
+    L('OPEN resolved', 'level=' + panel.level, 'isOpen=' + panel.isOpen(),
+      'probes=' + window.__probesSent, 'hYTaft=' + typeof net.h.yellowTip, 'hNaft=' + typeof net.h.notice);
+    window.__diagDone = true;
+    document.getElementById('out').textContent = log.join('\n');
+  }).catch(function (e) {
+    L('OPEN rejected', String((e && e.message) || e), String((e && e.stack || '').split('\n')[1] || ''));
+    window.__diagDone = true;
+  });
+  setTimeout(function () {
+    if (!window.__diagDone) {
+      L('TIMEOUT — open never settled', 'probes=' + window.__probesSent, 'hYT=' + typeof net.h.yellowTip);
+      window.__diagDone = true;
+      document.getElementById('out').textContent = log.join('\n');
+    }
+  }, 15000);
+})();
+</script>
+</body></html>
