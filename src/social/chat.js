@@ -288,6 +288,37 @@ export class GameChat {
     if (this.gm) this.net.chat(t);
   }
   sendChat(text) {
+    // /fps family: the performance tools are GM level 6 and up only. The level is asked of the server
+    // (@checkgm — probeGmLevel) on every use, never cached, so the gate is async: while a probe is in
+    // flight further /fps lines are ignored; once the level is confirmed the command is re-sent and
+    // falls through to the handlers below (the pass is consumed, so the next use asks again).
+    if (/^\/fps(\s+\w+)?$/i.test(text.trim())) {
+      const key = text.trim().toLowerCase();
+      if (this._fpsGate && this._fpsGate.key === key && Date.now() - this._fpsGate.at < 2000) {
+        this._fpsGate = null;   // consume — fall through to the handlers below
+      } else if (this._fpsGate?.pending) {
+        return;   // a probe is already in flight
+      } else {
+        const token = {};
+        this._fpsGate = { pending: true, token };
+        const say = (m) => this.hud?.message?.(m, CHAT_COLORS.notice);
+        probeGmLevel(this).catch(() => null).then((lvl) => {
+          if (this._fpsGate?.token !== token) return;   // a newer probe replaced this one
+          this._fpsGate = null;
+          if (lvl == null) {
+            say('The performance tools are a GM feature, but the server did not confirm a GM level — try again.');
+            return;
+          }
+          if (lvl < 6) {
+            say(`The performance tools are for GMs only — this character is GM level ${lvl}; level 6 or above is needed.`);
+            return;
+          }
+          this._fpsGate = { key, at: Date.now() };
+          this.sendChat(text);   // re-run now that the gate is passed
+        });
+        return;
+      }
+    }
     // /fps: the performance meter on or off (a Voyage tool, kept with the System Option choices)
     if (/^\/fps$/i.test(text.trim())) {
       settings.fpsMeter = !settings.fpsMeter; saveSettings();
