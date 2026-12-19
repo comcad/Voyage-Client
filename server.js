@@ -59,6 +59,27 @@ const sameOrigin = (req) => {
 };
 
 const app = express();
+// The assets folder has to exist and hold something before anything is served from it. Docker makes a bind
+// mount's host path when it is missing — empty, root-owned, without a word — and a client started against an
+// empty folder serves its page fine and 404s every asset: no login scene, no maps, no characters, with only
+// the per-request "asked for ..., which the assets haven't got" lines as a trace. It looks alive and plays
+// dead, so fail loudly at boot instead.
+const CORE_ASSET_DIRS = ['Base', 'UI', 'Map', 'String'];
+{
+  let entries = null;
+  try { entries = fs.readdirSync(ASSETS_DIR); } catch { /* not there: said below */ }
+  if (entries === null || entries.length === 0) {
+    console.error(`Can't start: the assets folder is ${entries === null ? 'not there' : 'empty'}:\n  ${ASSETS_DIR}\n` +
+      `The page still serves without it, but every asset 404s. Run the extractor (Voyage-Wz-Extractor) into ` +
+      `this folder, or point Server.AssetsDir (conf/client.conf) / VOYAGE_ASSETS (the .env beside ` +
+      `docker-compose.yml) at the extracted one. Note: Docker creates a missing bind-mount host path as an ` +
+      `empty directory — delete one made for you before extracting into it.`);
+    process.exit(1);
+  }
+  const missingCore = CORE_ASSET_DIRS.filter((d) => !entries.includes(d));
+  if (missingCore.length) console.warn(`The assets folder looks incomplete — no ${missingCore.join(', ')} in ` +
+    `${ASSETS_DIR}: the parts of the client that read them will 404. Extract them, or check the folder.`);
+}
 // The assets' customs folder (customs.mjs): its files are served in place of the assets' own.
 const customs = new Customs(ASSETS_DIR);
 // Characters, NPCs, monsters and tile sets as sheets (sheets.mjs): a file's tree with each image's place in its
