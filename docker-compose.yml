@@ -9,9 +9,21 @@ services:
     container_name: voyage-client
     # uid 1000, so conf/client.conf is yours, not root's; ./conf must be writable by it
     user: "1000:1000"
-    # host networking so the container reaches the game server on the LAN
-    # (8484 login, 7575-7699 channels) and binds Server.Port directly
-    network_mode: host
+    # Bridge networking with the page's port published. Host networking bound Server.Port directly, which
+    # worked on Linux but left the page unreachable on Docker Desktop (Mac and Windows): Desktop doesn't
+    # forward host-networked ports, so the container's own healthcheck passed while a browser got connection
+    # refused. A published port works the same everywhere.
+    ports:
+      # The page, the assets and the /ws relay. Both sides must match Server.Port in conf/client.conf
+      # (the default, 3000): change one and the other must change too. Server.Host must stay "0.0.0.0".
+      - "3000:3000"
+    extra_hosts:
+      # The machine running Docker. The /ws relay dials the host named in conf/client.conf's Relay.Servers
+      # from inside the container, so a game server on that machine is reached through host.docker.internal
+      # (Docker Desktop maps it by itself; this covers plain Linux) — never 127.0.0.1, which is the
+      # container's own loopback. That server must listen where this address reaches: a published port, or
+      # 0.0.0.0 / the LAN — not loopback-only.
+      - "host.docker.internal:host-gateway"
     volumes:
       # The assets folder the extractor made (JSON + PNG), shared with Voyage-Server and Voyage-Editor; its customs
       # folder is served in front of it. 5.6G, kept out of the image.
