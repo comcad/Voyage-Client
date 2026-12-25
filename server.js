@@ -189,7 +189,13 @@ wss.on('connection', (ws, req) => {
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
   const q = new URL(req.url, 'http://x').searchParams;
-  const host = SERVERS[q.get('server')] ?? Object.values(SERVERS)[0];
+  // A container's loopback isn't the machine running Docker, and Docker Desktop doesn't forward host-networked
+  // ports either: the compose file publishes the page's port and maps host.docker.internal to the host
+  // (extra_hosts). When it says so (VOYAGE_RELAY_HOST_FALLBACK=1), a loopback target is dialled through it,
+  // reaching a game server published on the host. A native run sets no flag and dials its conf's address.
+  const viaHost = process.env.VOYAGE_RELAY_HOST_FALLBACK === '1';
+  let host = SERVERS[q.get('server')] ?? Object.values(SERVERS)[0];
+  if (viaHost && (host === '127.0.0.1' || host === 'localhost' || host === '::1')) host = 'host.docker.internal';
   const port = Number(q.get('port'));
   if (!portAllowed(port)) { ws.close(1008, 'port not allowed'); return; }
   // with a key, only this server's own pages may use it

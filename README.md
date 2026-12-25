@@ -123,7 +123,7 @@ the three repos; `Server.AssetsDir` in `conf/client.conf`). Its `customs` folder
 
 <br />
 
-Builds the image (installs dependencies and bundles the client), then runs it with the assets folder mounted in. It uses **host networking**, so it reaches the game server on your machine or LAN and binds `Server.Port` directly.
+Builds the image (installs dependencies and bundles the client), then runs it with the assets folder mounted in. It publishes the page's port (`3000`, or `Server.Port` if you changed it — both sides of the mapping must match), so the page answers on Linux and on Docker Desktop alike, and reaches the game server on the machine running Docker through `host.docker.internal`. That game server must be reachable from there: a published container port, or bound to `0.0.0.0` or the LAN — not loopback-only.
 
 ```sh
 cd Voyage-Client
