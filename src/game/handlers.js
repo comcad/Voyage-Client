@@ -602,6 +602,7 @@ export class GameHandlers {
       summonSkill: later((owner, oid, action) => this.summonPose(owner, oid, action)),
       playerDamaged: later((d) => this.onPlayerDamaged(d)),
       spawnMob: later(async (m) => {
+        this.deadMobs?.delete(m.oid);
         // one already here (Zakum's body, once its arms are gone) stays as it is, with only its statuses set afresh
         const had = this.lifeByOid.get(m.oid);
         if (had && !had.pending) {
@@ -615,6 +616,9 @@ export class GameHandlers {
       }),
       controlMob: later(async (m, aggro) => {
         let e = this.lifeByOid.get(m.oid);
+        // with several people on one monster the server can hand it over just after it has died: taken as a monster
+        // coming in, it would stand there for good, since no second death ever comes for it
+        if (!e && this.deadMobs?.has(m.oid)) return;
         if (e && !e.pending) { e.controlled = true; e.fly = null; e.moveWait = false; e.moveAggro = false; e.movedOnce = false; } else { await this.spawnLife('Mob', m, true); e = this.lifeByOid.get(m.oid); }
         if (e && !e.pending) for (const s of m.statuses) this.applyMobStatus(e, s);   // what it was already under
         if (aggro && e && !e.pending && e.aggro?.kind !== 'Mob') e.chase(this.player);      // the server wants it after us (not off a monster it was set on)
@@ -764,7 +768,7 @@ export class GameHandlers {
         else if (act >= 24 && act <= 41) { e.facingRight = !(act & 1); e.playAttack((act - 24) >> 1, act & 1, data); }
         else if (act >= 42 && act <= 59 && skill) { e.facingRight = !(act & 1); e.playSkill(skill, level); }
       }),
-      killMob: later((oid, anim) => this.killLife(oid, anim)),
+      killMob: later((oid, anim) => { (this.deadMobs ??= new Set()).add(oid); this.killLife(oid, anim); }),   // (until it spawns again, or the map changes)
       catchMob: (item, ok, oid) => {
         // Effect/ItemEff.img/<item> on the monster, or its fail child (if it has one) when the catch failed
         const m = this.lifeByOid.get(oid);

@@ -433,12 +433,12 @@ export class Life {
   kill(type = 1) {
     this.status = { first: 0, second: 0 }; this.statusArt.clear();
     this.dying = true;
-    if (type !== 1 && type !== 3 && this.anims.attack1) { this.deathAttack = true; this.attacking = null; this.playAttack(0, this.attackFacing, 0); return; }
+    if (type !== 1 && type !== 3 && this.anims.attack1) { this.deathAttack = true; this.attacking = null; this.playAttack(0, this.attackFacing, 0); this.lastPose = true; return; }
     const dies = Object.keys(this.src).filter((k) => k.startsWith('die')).length;
     const name = type === 3 ? 'skill1' : ['die1', 'die2', 'dieF'][Math.floor(Math.random() * dies)];
     if (name && name !== 'die1' && this.src[name]) this.anims.die1 = new Anim(this.src[name], false);
     this.dieAction = { die1: 9, die2: 10, dieF: 11, skill1: 21 }[name] ?? 9;   // its action number, for the line it says
-    this.state = ''; this.setState('die1'); if (!this.anims.die1) this.removed = true;
+    this.state = ''; this.setState('die1'); this.lastPose = true; if (!this.anims.die1) this.removed = true;
     else this.onDie?.(this);
   }
 
@@ -447,7 +447,8 @@ export class Life {
   get node() { return this.anims[this.state]?.node; }
 
   setState(s) {
-    if (this.state === s || !this.anims[s]) return;
+    // (dying, it keeps the pose it dies in: it goes once that has played, so one put back on its feet would never go)
+    if (this.state === s || !this.anims[s] || this.lastPose) return;
     this.state = s; this.anims[s].reset();
   }
 

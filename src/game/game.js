@@ -272,7 +272,7 @@ export class Game {
       for (const rp of this.others.values()) if (rp.path) { rp.update(STEP); any = true; }
       for (const pet of this.pets.values()) if (!pet.mine && pet.path) { pet.replay(STEP); any = true; }
       for (const sm of this.summons.values()) if (sm.path) { sm.replay(STEP); any = true; }
-      for (const m of this.map?.life || []) if (m.path && m.online && !m.controlled && m.playPath) { m.playPath(STEP); any = true; }
+      for (const m of this.map?.life || []) if (m.path && m.online && !m.controlled && !m.dying && m.playPath) { m.playPath(STEP); any = true; }
       if (!any) break;
     }
   }
