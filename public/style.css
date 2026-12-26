@@ -25,13 +25,6 @@ body.fit-screen #game-container { width: 100vw; height: var(--screen-h); }   /* 
 #ui-root { position: absolute; inset: 0; pointer-events: none; }
 #ui-root > * { pointer-events: auto; }
 body.at-login #game-container { display: none; }
-body:not(.offline) .offline-only { display: none; }
-.keys { position: fixed; bottom: 2px; right: 8px; font-size: 11px; color: #777; pointer-events: none; z-index: 5; }
-body.at-login .keys, body:not(.offline) .keys { display: none; }
-
-#hud { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(0,0,0,0.6); padding: 8px 12px; border-radius: 6px; line-height: 1.6; }
-#hud .label { color: #999; } #hud .value { color: #ffd54f; }
-#map-form { margin-top: 4px; display: flex; gap: 4px; } #map-form input { width: 110px; padding: 2px 6px; }
 
 #loading-overlay { position: absolute; inset: 0; background: #000; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.3s; }
 #loading-overlay.hidden { opacity: 0; pointer-events: none; }
