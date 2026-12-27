@@ -808,7 +808,7 @@ export class Life {
       this.pullStep(dt); this.rebasePath(); return;
     }
     if (this.online) {
-      if (this.state === 'die1') { if (anim?.done || !anim) this.removed = true; return; }
+      if (this.state === 'die1') { if ((anim?.done || !anim) && !this.bodyStays?.()) this.removed = true; return; }
       if (this.recoil && this.fh) this.recoilStep(dt);
       if (this.state === 'hit1') {
         this.hitTimer -= dt;

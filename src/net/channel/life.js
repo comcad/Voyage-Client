@@ -97,12 +97,12 @@ export class ChannelLife {
     const readMob = (r, controlMode) => {
       const oid = r.int(); r.ubyte(); const id = r.int();
       const statuses = readMobStats(r, readMobMask(r));
-      const pos = r.pos2(); const stance = r.ubyte(); r.short(); const fh = r.short();
+      const pos = r.pos2(); const stance = r.ubyte(), fh = r.short(), homeFh = r.short();   // the floor it is on, then its home one
       // how it appears: -1 already here, -2 a new spawn, -3 (with its parent's oid) once its parent has died, 0 and up
       // with Effect/Summon.img/<n> (and an option, ms added to the effect's delay); then its Monster Carnival team
       const appear = r.available ? r.byte() : -1, option = appear === -3 || appear >= 0 ? (r.available >= 4 ? r.int() : 0) : 0;
       const team = r.available ? r.ubyte() : 0;
-      return { oid, id, x: pos.x, y: pos.y, stance, fh, newSpawn: appear === -2, appear, option, team, statuses };
+      return { oid, id, x: pos.x, y: pos.y, stance, fh, homeFh, newSpawn: appear === -2, appear, option, team, statuses };
     };
     on(S.SPAWN_MONSTER, (r) => this.emit('spawnMob', readMob(r)));
     on(S.SPAWN_MONSTER_CONTROL, (r) => {

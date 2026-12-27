@@ -12,6 +12,7 @@ import { npcTalk, NpcDialog, SlideMenu } from '../ui/npc/dialogs.js';
 import { npcQuestMenu } from '../ui/npc/quests-ui.js';
 import { Reactor, loadReactorImg } from './reactors.js';
 import { pad } from '../data/assets.js';
+import { Footholds } from './physics.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { drawnRight, Game } from '../game/game.js';
@@ -30,6 +31,8 @@ function mesoTiming(node, amount) {
   for (let i = 0; node[i]; i++) out[i] = { ...node[i], delay: delays[i] ?? delays[delays.length - 1] };
   return out;
 }
+/** The longest a boss's parts hold each other back while their art loads (ms). */
+const PARTS_WAIT = 12000;
 /** How long a pickup takes (s); see updateDrops. */
 const PICKUP_TIME = 0.7;
 
@@ -78,15 +81,32 @@ export class GameLife {
     // a new spawn is followed straight away by its control packet (not marked new): keep the mark across both
     const prev = this.lifeByOid.get(d.oid);
     const seq = prev?.pending ? prev.seq : (this.spawnSeq = (this.spawnSeq || 0) + 1);
-    const entry = { pending: true, seq, newSpawn: d.newSpawn || !!prev?.newSpawn,
+    const entry = { pending: true, seq, spot: kind === 'Mob' && (d.newSpawn || prev?.newSpawn) ? `${d.x},${d.y}` : '', newSpawn: d.newSpawn || !!prev?.newSpawn,
       appearAs: d.appear >= 0 || d.appear === -3 ? { type: d.appear, option: d.option || 0 } : prev?.pending ? prev.appearAs : null };
     this.lifeByOid.set(d.oid, entry);
+    // a part of a boss that shows once the one bringing it in has died: its parent waits for it while it loads
+    if (kind === 'Mob' && entry.appearAs?.type === -3) this.partsLoading(entry.appearAs.option).add(entry);
     const spawn = kind === 'Npc'
       ? { id: d.id, oid: d.oid, x: d.x, cy: d.y, f: d.facingRight ? 1 : 0, fh: d.fh, rx0: d.rx0, rx1: d.rx1 }
       : { id: d.id, oid: d.oid, x: d.x, cy: d.y, f: d.stance & 1 ? 0 : 1, fh: d.fh, rx0: -Infinity, rx1: Infinity };
-    const e = await map.createLife(kind, spawn);
+    let e = null;
+    try { e = await map.createLife(kind, spawn); } finally { if (entry.appearAs?.type === -3) this.partsLoading(entry.appearAs.option).delete(entry); }
+    // a boss that comes in as several monsters on one spot (Zakum and his arms) rises as one: each waits for the art of
+    // the others that came with it
+    if (entry.spot && Number(e?.src?.info?.boss)) {
+      entry.loaded = true;
+      const until = performance.now() + PARTS_WAIT, others = () => [...this.lifeByOid.values()].some((o) => o.pending && !o.loaded && o.spot === entry.spot);
+      while (others() && this.map === map && this.lifeByOid.get(d.oid) === entry && performance.now() < until) await new Promise((r) => setTimeout(r, 30));
+    }
     if (!e || this.map !== map || this.lifeByOid.get(d.oid) !== entry) return;
-    if (kind === 'Mob') { e.y = d.y; e.facingRight = !(d.stance & 1); }
+    if (kind === 'Mob') {
+      // on the floor it was given it stands on that floor, whatever height came with it (the parts of one boss come a
+      // pixel or two apart, and would show a gap between them). The game server gives none for a monster a script
+      // brings in: then the floor just under it. A flyer, or one in the air, is where it was sent
+      const given = map.fh.get(d.fh), floor = e.flying ? null : given || e.fh, fy = floor ? Math.trunc(Footholds.yAt(floor, e.x)) : d.y;   // (whole, as its moves send it)
+      e.y = given || Math.abs(fy - d.y) <= 6 ? fy : d.y;
+      e.facingRight = !(d.stance & 1);
+    }
     e.spawnSeq = seq;
     // control taken away while it was still loading (stopControl marks the placeholder) stays taken away
     e.controlled = controlled && entry.controlled !== false; e.fly = null; e.moveWait = false; e.moveAggro = false; e.movedOnce = false;   // a flyer taken over starts its AI afresh; nothing is awaited yet
@@ -113,7 +133,9 @@ export class GameLife {
       const ap = entry.appearAs;
       if (ap?.type >= 0) this.summonAppear(e, ap.type, ap.option);
       // -3: hidden until its parent (a part of the same boss) has finished dying
-      else if (ap?.type === -3) { const parent = this.lifeByOid.get(ap.option); if (parent && !parent.pending) { e.appearing = true; e.parentMob = parent; } }
+      else if (ap?.type === -3) { e.appearing = true; e.parentOid = ap.option; }
+      e.bodyStays = () => this.partsComing(d.oid);
+      this.loadRevives(e);
     }
     this.lifeByOid.set(d.oid, e);
     map.life.push(e);
@@ -139,9 +161,42 @@ export class GameLife {
     await this.assets.preload(anim.frames);
     this.after(Math.max(0, now + option - performance.now()), () => { if (this.map.life.includes(e)) this.fx.push({ anim, x: e.x, y: e.y, flip: false }); });
   }
-  /** Monsters waiting on a parent (appear -3) show once the parent is gone. */
+  /**
+   * Monsters waiting on a parent (appear -3: Horntail's parts, on the one that brings him in) show once the parent is
+   * gone, all in the same frame: one whose art is still loading holds the rest back (and the parent's body: bodyStays),
+   * so he doesn't come in piece by piece.
+   */
   revealChildren() {
-    for (const m of this.map.life) if (m.parentMob && (m.parentMob.removed || !this.map.life.includes(m.parentMob))) { m.parentMob = null; m.appearing = false; }
+    const waiting = this.map.life.filter((m) => m.parentOid);
+    if (!waiting.length) return;
+    const here = new Set(this.map.life.filter((m) => m.kind === 'Mob' && !m.removed).map((m) => m.oid));
+    for (const m of waiting) {
+      if (here.has(m.parentOid) || this.lifeByOid.get(m.parentOid)?.pending || this.partsComing(m.parentOid)) continue;
+      m.parentOid = 0; m.appearing = false;
+    }
+  }
+  /** The parts still loading for the monster `oid` brings in. */
+  partsLoading(oid) {
+    const all = (this.partsIn ??= new Map());
+    if (!all.has(oid)) all.set(oid, new Set());
+    return all.get(oid);
+  }
+  /** Whether parts for `oid` are still loading (PARTS_WAIT at most from when it is first asked: art may never come). */
+  partsComing(oid) {
+    const set = this.partsIn?.get(oid);
+    if (!set?.size) return false;
+    return performance.now() - (set.since ??= performance.now()) < PARTS_WAIT;
+  }
+  /** What a monster turns into when it dies (info/revive) is loaded while it lives, so it is there the moment it is due. */
+  async loadRevives(e) {
+    const r = e.src?.info?.revive, ids = r && typeof r === 'object' ? Object.entries(r).filter(([k]) => /^\d+$/.test(k)).map(([, id]) => Number(id)) : [];
+    for (const id of new Set(ids)) {
+      let src = await this.assets.json(`Mob/${pad(id, 7)}.img`);
+      if (src?.info?.link) src = await this.assets.json(`Mob/${pad(src.info.link, 7)}.img`) || src;
+      const nodes = [], walk = (n) => { if (!n || typeof n !== 'object') return; if (n._canvas) { nodes.push(n); return; } for (const k in n) walk(n[k]); };
+      for (const k in src || {}) if (k !== 'info') walk(src[k]);
+      this.assets.preload(nodes, null, 1);
+    }
   }
   /**
    * IMITATED_NPC_DATA: every NPC of each id on the map takes that name and is drawn as a character with that look,
