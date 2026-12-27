@@ -167,6 +167,7 @@ export class Life {
     // its skills (info/skill: skill, level, which skillN animation, effectAfter); the server offers one at a time
     this.mobSkills = Object.values(src.info?.skill || {}).filter((s) => s?.skill);
     for (let n = 1; kind === 'Mob' && src[`skill${n}`]; n++) this.anims[`skill${n}`] = new Anim(src[`skill${n}`], false);
+    if (kind === 'Mob' && src.skill16) this.anims.skill16 = new Anim(src.skill16, false);   // (its coming back after being disabled)
     this.nextSkill = null;
     // statuses on it (MonsterStatus masks) and, per skill that caused them, that skill's mob art and icon
     this.status = { first: 0, second: 0 };
@@ -443,7 +444,7 @@ export class Life {
   }
 
   allFrames() { return [...Object.values(this.anims), ...(this.tv ? [this.tv.msg.anim, this.tv.ad.anim] : [])].flatMap((a) => a.frames); }
-  get alive() { return this.state !== 'die1' && this.respawnTimer <= 0 && !this.appearing; }
+  get alive() { return this.state !== 'die1' && this.respawnTimer <= 0 && !this.appearing && !this.unseen; }
   get node() { return this.anims[this.state]?.node; }
 
   setState(s) {
@@ -788,7 +789,7 @@ export class Life {
     }
     if (this.state === 'regen') { if (anim.done) this.setState(this.flying ? 'fly' : 'stand'); return; }
     if (this.kind === 'Npc') { this.npcStep(dt); return; }
-    if (this.appearing) return;   // still being summoned in: unseen, and it doesn't act
+    if (this.appearing || (this.unseen && this.state !== 'die1')) return;   // still being summoned in, or disabled: unseen, and it doesn't act
     // what its attacks will strike, each at its own time from the attack's start, whatever pose it is in by then
     if (this.lands.length && (this.state !== 'die1' || this.deathAttack)) this.stepLands(dt * 1000);
     if (this.attacking) {
@@ -1194,6 +1195,13 @@ export class Life {
     if (anim) { this.setState(`skill${entry.action || 1}`); anim.reset(); this.attacking = { a: null, t: 0 }; }
     this.onSkill?.(this, entry);
   }
+  /** Its skill16, played once by itself; false without one. */
+  playSkill16() {
+    const anim = this.anims.skill16;
+    if (!anim) return false;
+    this.recoil = 0; this.setState('skill16'); anim.reset(); this.attacking = { a: null, t: 0 };
+    return true;
+  }
   /**
    * Start attack number `index` (0 = attack1), facing `facing` (1 left, 0 right), aimed by `data` (pickAttack): its
    * animation plays, and what it will strike is set going (registerAttack).
@@ -1563,7 +1571,7 @@ export class Life {
       if (this.name && !this.hideName) nameTag(ctx, this.name, sx, sy + 4, '#ff0');
       return;
     }
-    if (this.appearing) return;
+    if (this.appearing || this.unseen) return;
     const doomArt = this.doomArt, doom = doomArt?.[this.state === 'move' ? 'move' : 'stand']?.node;
     const node = doom && assets.ready(doom) ? doom : this.node;
     // (drawn straight from its file's sheet when it is packed in one; taken down at once, the next call gives another)

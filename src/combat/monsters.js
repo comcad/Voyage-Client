@@ -449,7 +449,11 @@ export class GameMonsters {
     const bit = s.second ? 31 - Math.clz32(s.second) : -1;
     if ((bit >= 0 && bit <= 5) || (bit >= 12 && bit <= 15)) (m.buffVal ??= {})[bit] = s.value;
     // values the damage rolls read: bit 31's guard, bit 34's damage taken (%)
-    if (s.second & 0x80000000) { m.guardValue = s.value; m.disableValue = s.value2 || 0; }
+    if (s.second & 0x80000000) {
+      m.guardValue = s.value; m.disableValue = s.value2 || 0;
+      m.unseen = !!s.value2;   // disabled: out of sight, it can't be hit
+      if (!s.value && !s.value2) this.mobIsBack(m);
+    }
     if (s.second & DOT_BITS) for (let b = 1; b; b <<= 1) if (s.second & DOT_BITS & b) (m.dots ??= new Map()).set(b >>> 0, { value: s.value, source: s.source });
     if (s.first & 0x4) m.takenPct = s.value;
     const low = s.source & 0xffff, high = s.source >>> 16, mobSkill = s.source > 0 && low >= 100 && low <= 200 && high > 0 && high < 256;
@@ -696,6 +700,12 @@ export class GameMonsters {
     this.damageNumbers(v, [Math.max(0, dmg)], false);
     const left = a ? !m.facingRight : v.x < m.x;
     this.net.mobDamageMob(m.oid, this.player.id, v.oid, a ? a.index : -1, dmg, left, cx, cy);
+  }
+  /** A monster no longer invincible or disabled plays its skill16 (Balrog turning dark, and coming back), with its line. */
+  mobIsBack(m) {
+    if (m.dying || !m.playSkill16?.()) return;
+    const t = this.speakTable(m), n = t.findIndex((x) => x.action === 36), lines = t[n]?.lines;
+    if (lines?.length) { m.chat = null; this.mobSay(m, n, Math.floor(Math.random() * lines.length)); }
   }
   /** A monster that can't attack now: status bit 31's second byte, or info/disable when that status isn't on it. */
   mobDisabled(m) { return m.status?.second & 0x80000000 ? !!m.disableValue : !!Number(m.src?.info?.disable); }
