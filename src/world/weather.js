@@ -1,7 +1,6 @@
 import { music, sfx } from '../data/audio.js';
 import { pad, nodeAt, frameAt } from '../data/assets.js';
 import { allCanvases } from '../ui/kit/win.js';
-import { uiText } from '../ui/kit/wzui.js';
 import { VIEW_W, VIEW_H, UI_W } from '../render/view.js';
 
 const isCanvas = (n) => !!n?._canvas;
@@ -105,9 +104,7 @@ export class Weather {
     }
   }
   /**
-   * The weather's message for 20s on its FloatNotice frame at 75%: the left piece, the middle repeated as many
-   * times as the text needs, the right piece; centred, its top at y 160; the text centred on it, at the
-   * frame's own y.
+   * The weather's message for 20s on its FloatNotice frame at 75% (drawFloatNotice).
    */
   drawNotice(ctx) {
     const c = this.cur;
@@ -116,21 +113,32 @@ export class Weather {
   }
 }
 
+const NOTICE_FONT = 'bold 14px Arial, sans-serif';
+let noticeText = null;   // the last message laid out: { text, w, at: each letter's x }
+/** Each letter of a message on a whole pixel, as wide as its own rounded width. */
+function layNotice(ctx, text) {
+  if (noticeText?.text === text) return noticeText;
+  const at = []; let w = 0;
+  for (const c of text) { at.push([c, w]); w += Math.round(ctx.measureText(c).width); }
+  return noticeText = { text, w, at };
+}
 /**
  * A FloatNotice frame round a message, at 75%: the left piece, the middle repeated as many times as the text needs,
- * the right piece; centred, its top at y 160; the text centred on it, at the frame's own y. (The weather's message
- * and the OX Quiz's each have one.)
+ * the right piece; centred, its top at y 160; the text in bold white over the middle pieces alone (a face on the left
+ * piece stays clear of it), at the frame's own y. (The weather's message and the OX Quiz's each have one.)
  */
 export function drawFloatNotice(ctx, a, N, text) {
   const l = a.image(N?.[0]), m = a.image(N?.[1]), r = a.image(N?.[2]);
   if (!l || !m || !r || !text) return;
-  ctx.save(); ctx.font = '12px Arial, sans-serif';
-  const tw = Math.ceil(ctx.measureText(text).width), n = Math.max(1, Math.ceil(tw / m.width));
-  const w = l.width + n * m.width + r.width, x = Math.floor((UI_W - w) / 2), y = 160;
+  ctx.save(); ctx.font = NOTICE_FONT;
+  const t = layNotice(ctx, String(text)), n = Math.max(1, Math.ceil(t.w / m.width)), mid = n * m.width;
+  const x = Math.floor((UI_W - (l.width + mid + r.width)) / 2), y = 160;
   ctx.globalAlpha = 0xc0 / 255;
   ctx.drawImage(l, x, y);
   for (let i = 0; i < n; i++) ctx.drawImage(m, x + l.width + i * m.width, y);
-  ctx.drawImage(r, x + l.width + n * m.width, y);
+  ctx.drawImage(r, x + l.width + mid, y);
+  ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  const tx = x + l.width + Math.floor((mid - t.w) / 2), ty = y + (Number(N.y) || 0);
+  for (const [c, dx] of t.at) ctx.fillText(c, tx + dx, ty);
   ctx.restore();
-  uiText(ctx, text, x + Math.round((w - tw) / 2), y + (Number(N.y) || 0), { color: '#fff', size: 12 });
 }
