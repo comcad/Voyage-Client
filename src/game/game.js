@@ -535,6 +535,7 @@ export class Game {
       this.vfx?.drawHud(ctx);
       this.drawAranCombo(ctx);
       this.weather.drawNotice(ctx);
+      this.drawScreenLines(ctx);
       if (this.quizNotice) drawFloatNotice(ctx, this.assets, this.quizNotice.N, this.quizNotice.text);
       this.avatarBanner.draw(ctx);
       this.drawClock(ctx);

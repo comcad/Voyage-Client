@@ -797,7 +797,7 @@ export class GameHandlers {
         }
       }),
       mobHp: later((oid, pct) => this.onMobHp(oid, pct)),
-      bossHp: later((d) => this.vfx?.bossHp(d)),
+      bossHp: later((d) => { this.vfx?.bossHp(d); if (d.hp > 0) this.bossBarSeen(d.oid); }),
       // level up, job change, quest clear, a monster card, an item levelling up: everyone hears it in full
       foreignEffect: later((chrId, effect) => {
         const rp = chrId === null ? this.player : this.others.get(chrId), name = this.vfx?.foreign(effect);

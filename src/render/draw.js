@@ -4,6 +4,7 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
+import { drawScreenChat } from '../ui/screenchat.js';
 import { drawParts, composeMounted, mountPose, makeSprite, holdFrame } from '../characters/character.js';
 import { saveControls } from '../input/controls.js';
 import { drawTip } from '../ui/kit/win.js';
@@ -407,6 +408,16 @@ export class GameDraw {
     }
   }
 
+  /** The bosses' lines fixed on the screen (ui/screenchat.js), the newest over the rest. */
+  drawScreenLines(ctx) {
+    const said = this.map.life.filter((e) => e.kind === 'Mob' && e.chat && this.vfx?.CB?.mob?.[e.chat.style]?.screenChat);
+    for (const e of said.sort((a, b) => (a.chat.at || 0) - (b.chat.at || 0))) {
+      ctx.save(); ctx.globalAlpha *= Math.max(0, Math.min(1, e.chat.t / (e.chat.fade || 0.6)));
+      drawScreenChat(ctx, this.assets, this.vfx.CB.mob[e.chat.style], e.chat.text);
+      ctx.restore();
+    }
+  }
+
   drawBalloons(ctx, cam) {
     // pets talk from just over their heads, without a name in front
     // a pet's balloon sits on top of the pet: its standing frame's height, so a tall pet's is higher
@@ -420,6 +431,7 @@ export class GameDraw {
       if (!e.chat || this.vfx?.questIcons.has(e) || !this.inView(e.x, e.y, 300, 500, 100)) continue;
       // a monster's line: its ChatBalloon.img/mob/<n> over its body, fading at the end (the height over it is inferred)
       if (e.kind === 'Mob') {
+        if (this.vfx?.CB?.mob?.[e.chat.style]?.screenChat) continue;   // on the screen itself (drawScreenLines)
         const b = e.hitBox?.();
         ctx.save(); ctx.globalAlpha *= Math.max(0, Math.min(1, e.chat.t / (e.chat.fade || 0.6)));
         this.vfx?.drawBalloon(ctx, cam, { x: e.x, y: (b ? b.top : e.y - 80) + 77 }, e.chat.text, `mob/${e.chat.style || 0}`);

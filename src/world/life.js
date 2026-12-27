@@ -62,7 +62,7 @@ export class GameLife {
     }
     if (!line) return;
     if (!this.speakClear(m)) line = line.replace(/[^ \t\n.,!']+/g, (w) => 'x'.repeat(Math.ceil(w.length / 2)));
-    m.chat = { text: line, t: life, fade, style: Number(m.src?.info?.speak?.chatBalloon) || 0 };
+    m.chat = { text: line, t: life, fade, style: Number(m.src?.info?.speak?.chatBalloon) || 0, at: performance.now() };
     const name = this.windows.strings.mob?.[Number(m.spawn?.id)]?.name || '';
     this.hud.message(`${name} : ${line}`, '#ffff00');
   }
@@ -190,13 +190,24 @@ export class GameLife {
   /** What a monster turns into when it dies (info/revive) is loaded while it lives, so it is there the moment it is due. */
   async loadRevives(e) {
     const r = e.src?.info?.revive, ids = r && typeof r === 'object' ? Object.entries(r).filter(([k]) => /^\d+$/.test(k)).map(([, id]) => Number(id)) : [];
-    for (const id of new Set(ids)) {
-      let src = await this.assets.json(`Mob/${pad(id, 7)}.img`);
-      if (src?.info?.link) src = await this.assets.json(`Mob/${pad(src.info.link, 7)}.img`) || src;
-      const nodes = [], walk = (n) => { if (!n || typeof n !== 'object') return; if (n._canvas) { nodes.push(n); return; } for (const k in n) walk(n[k]); };
-      for (const k in src || {}) if (k !== 'info') walk(src[k]);
-      this.assets.preload(nodes, null, 1);
-    }
+    for (const id of new Set(ids)) await this.fetchMobArt(id);
+  }
+  /** Fetches a monster's art ahead of its coming. */
+  async fetchMobArt(id) {
+    let src = await this.assets.json(`Mob/${pad(id, 7)}.img`);
+    if (src?.info?.link) src = await this.assets.json(`Mob/${pad(src.info.link, 7)}.img`) || src;
+    const nodes = [], walk = (n) => { if (!n || typeof n !== 'object') return; if (n._canvas) { nodes.push(n); return; } for (const k in n) walk(n[k]); };
+    for (const k in src || {}) if (k !== 'info') walk(src[k]);
+    this.assets.preload(nodes, null, 1);
+  }
+  /**
+   * The HP bar of a boss that isn't on the map: it stands for several monsters and only comes in itself at the end
+   * (Balrog, with his last words), so its art is fetched when its bar first shows.
+   */
+  bossBarSeen(id) {
+    if (this.barArt === id || this.map?.life.some((e) => e.kind === 'Mob' && Number(e.spawn.id) === id)) return;
+    this.barArt = id;
+    this.fetchMobArt(id).catch(() => {});
   }
   /**
    * IMITATED_NPC_DATA: every NPC of each id on the map takes that name and is drawn as a character with that look,
