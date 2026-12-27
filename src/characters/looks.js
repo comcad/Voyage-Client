@@ -18,6 +18,7 @@ import { uiText } from '../ui/kit/wzui.js';
 import { morphTemplate, morphTemplateNow, MorphView } from './morph.js';
 import { snapPx } from '../render/view.js';
 import { readSets, wornSet } from './seteff.js';
+import { mapLook, dressed } from '../fields/mapdress.js';
 import { PRELOAD_ACTIONS, MORPH, wrap, isPetPart, WEDDING_RINGS } from '../game/shared.js';
 import { EMOTES, setExpression, drawnRight, Game, equippedIds } from '../game/game.js';
 
@@ -320,11 +321,19 @@ export class GameLooks {
       pets: this.petsOf(this.player.id).map((p) => p?.id || 0) };
   }
 
+  /** The look the map you are on puts on you, or null (fields/mapdress.js). */
+  ownMapLook() {
+    if (!this.map?.data?.user) return null;
+    const s = this.stats || {};
+    return mapLook(this.map, { job: s.job, gender: s.gender, team: this.player?.team, self: true, count: (id) => this.itemCount(id) });
+  }
+
   async rebuildLook() {
-    const s = this.stats;
-    const look = new CharacterLook(this.assets, { skin: s.skin, face: s.face, hair: s.hair, gender: s.gender, equips: this.forcedEquips || equippedIds(this.inventory.equipped) });
+    const s = this.stats, seq = this.ownLookSeq = (this.ownLookSeq || 0) + 1;
+    const look = new CharacterLook(this.assets, { skin: s.skin, face: s.face, hair: s.hair, gender: s.gender, equips: this.forcedEquips || dressed(equippedIds(this.inventory.equipped), this.mapDress = this.ownMapLook()) });
     await look.load();
     await this.assets.preload(lookCanvases(look, PRELOAD_ACTIONS));
+    if (seq !== this.ownLookSeq) return;   // changed again while this one loaded
     const old = this.look;
     this.look = look;
     if (old && old !== look) dropFrames(old);   // (the frame you are drawn from now stays until the new look's is up)

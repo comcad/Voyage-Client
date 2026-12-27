@@ -7,6 +7,7 @@
 import { Anim } from './anim.js';
 import { CharacterLook, lookCanvases, makeSprite, holdFrame, dropFrames, dropOtherFrames, unholdFrame } from '../characters/character.js';
 import { STANCE_NAMES, lookEquipIds } from '../net/proto.js';
+import { mapLook, dressed } from '../fields/mapdress.js';
 import { lineDelay } from '../combat/effects.js';
 import { pad } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
@@ -169,7 +170,7 @@ export class GamePlayers {
   async addOther(d) {
     const map = this.map;
     // on an event field that dresses its teams, their team's outfit instead
-    const equips = this.fieldMode?.teamLook?.(d.look.gender, d.team) || lookEquipIds(d.look);
+    const equips = this.fieldMode?.teamLook?.(d.look.gender, d.team) || this.dressOther(d.look, d.job, d.team);
     const look = new CharacterLook(this.assets, { skin: d.look.skin, face: d.look.face, hair: d.look.hair, gender: d.look.gender, equips });
     await look.load();
     // they show once the pose they arrive in is in; how they move about loads behind it
@@ -253,10 +254,13 @@ export class GamePlayers {
     }
   }
 
+  /** What someone else is drawn wearing here: their own items, with the map's look for them over it. */
+  dressOther(look, job, team) { return dressed(lookEquipIds(look), mapLook(this.map, { job, gender: look.gender, team, self: false })); }
+
   async updateOtherLook(id, lookData) {
     const rp = this.others.get(id); if (!rp) return;
     const seq = (rp.lookSeq = (rp.lookSeq || 0) + 1);
-    const equips = this.fieldMode?.teamLook?.(lookData.gender, rp.team) || lookEquipIds(lookData);   // a team outfit stays on
+    const equips = this.fieldMode?.teamLook?.(lookData.gender, rp.team) || this.dressOther(lookData, rp.job, rp.team);   // a team outfit stays on
     const look = new CharacterLook(this.assets, { skin: lookData.skin, face: lookData.face, hair: lookData.hair, gender: lookData.gender, equips });
     await look.load();
     // the new look's art for the pose they are in (and standing) is in, and that frame put together, before it takes

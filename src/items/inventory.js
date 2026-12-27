@@ -199,7 +199,7 @@ export class GameInventory {
         if (op.pos < 0) lookChanged = true;
       }
     }
-    if (lookChanged) this.rebuildLook();
+    if (lookChanged || this.ownMapLook() !== (this.mapDress ?? null)) this.rebuildLook();   // (a map's look can hang on what you carry)
     for (const [id, pos] of touched) {
       const now = this.itemCount(id), before = was.get(id) ?? now, mark = this.newItem;
       if (now > before) this.newItem = { id, pos };

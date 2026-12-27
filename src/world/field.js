@@ -105,6 +105,8 @@ export class GameField {
       if (!current()) return;
       this.fieldMode?.leave?.();
       this.map = map; this.fieldMode = fieldMode;
+      // the clothes this map puts on you, or your own again after the last map's; on before it lights up
+      const dressing = (map.data?.user || this.mapDress) && this.stats && this.inventory?.equipped ? this.rebuildLook().catch((e) => console.error(e)) : null;
       this.questLayerTags();
       for (const { tag, on } of this.objVisQueue || []) map.setObjectVisible(tag, on);
       this.objVisQueue = null;
@@ -150,7 +152,7 @@ export class GameField {
       // them from its first frame
       status = 'Loading characters...';
       if (slow) this.hooks.onLoading?.(true, status);
-      await this.settleArrivals(current, ARRIVALS_MS);
+      await Promise.all([this.settleArrivals(current, ARRIVALS_MS), dressing && Promise.race([dressing, new Promise((r) => setTimeout(r, ARRIVALS_MS))])]);
       if (!current()) return;
       this.fade = { dir: 'in', t0: performance.now() };
     } catch (e) {
