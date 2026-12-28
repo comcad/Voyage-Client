@@ -1,3 +1,5 @@
+import { beginPlaces, endPlaces, placesOf, windowPoint, withWindow, hasPlaces, layOut } from '../kit/lookplaces.js';
+import { dress, wearing, colourIn } from '../kit/look.js';
 import { GameMap } from '../../world/map.js';
 import { LoginSession } from '../../net/login.js';
 import { wsTransport } from '../../net/connection.js';
@@ -7,6 +9,8 @@ import { jobName } from '../../data/data.js';
 import { WzSprite, WzButton, TextField, uiText, wrapText } from '../kit/wzui.js';
 import { config } from '../../app/config.js';
 import { bridgeUrl } from './login-ui.js';
+import { ownLogin } from './login-own.js';
+import { STEP_AT, hasSky, hasScenery, viewOf } from './login-art.js';
 import { TERMS } from './terms.js';
 import { music, sfx } from '../../data/audio.js';
 
@@ -53,6 +57,8 @@ const DELETE_NOTICE = {
   6: 15, 9: 18, 10: 19, 0x12: 11, 0x14: 93, 0x16: 34, 0x18: 39, 0x1D: 54,
   0x1A: 'You cannot delete a character that\r\n is currently going through the transfer.',
 };
+/** The name of a step by where the camera is on it. */
+const STEP_NAME = Object.fromEntries(Object.entries(STEP_AT).map(([k, y]) => [y, k]));
 // map point (28, stepY - 8) is the screen centre
 const VIEW_X = 372, VIEW_Y = 308;
 /** Screen position of a map point while the camera is on stepY. */
@@ -100,25 +106,34 @@ export class LoginScene {
     this.layer = document.createElement('div');
     this.layer.className = 'login-layer';
     root.replaceChildren(this.canvas, this.layer);
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = dress(this.canvas.getContext('2d'));
     this.ctx.imageSmoothingEnabled = false;
     this.camY = 0; this.camTarget = 0;
     this.screen = null; this.dialogs = [];
-    this.mouse = { x: -1, y: -1 };
+    this.mouse = { x: -1, y: -1 };   // on the 800x600 the windows are placed on
+    this.raw = this.mouse;           // the same, before what a login of your own moved is reckoned with
+    this.at = { x: -1, y: -1 };      // on the canvas
+    this.view = viewOf(null);        // the canvas, and where that 800x600 is on it
     this.fields = [];
   }
 
   // ------------------------------------------------------------------ setup / loop
   async init() {
     const a = this.assets;
+    this.own = await ownLogin(a);   // (a login screen of your own, when there is one)
     this.L = await a.json('UI/Login.img');
     this.scene = new GameMap(a, 0);
     await this.scene.load(null, { path: 'UI/MapLogin.img', life: false });
     // drop the Neo City promo art from the world select backdrop
     for (const l of this.scene.layers) l.objs = l.objs.filter((o) => !(o.l0 === 'WorldSelect' && o.l1 === 'neoCity'));
-    music.play(this.scene.info.bgm || 'BgmUI/Title');
+    const [sx, sy] = this.own?.box('title', 'sign') || [0, 0];   // (the title's sign goes with what is on it)
+    if (sx || sy) for (const l of this.scene.layers) for (const o of l.objs) if (o.l0 === 'Title' && o.l1 === 'signboard') { o.x += sx; o.y += sy; o.signOf = 0; }
+    const bgm = this.own?.music ?? (this.scene.info.bgm || 'BgmUI/Title');
+    if (bgm) music.play(bgm); else music.stop();
     this.frame = new WzSprite(this.L.Common.frame, W / 2, H / 2); // origin (400, 300)
     await a.preload(this.frame.frames());
+    if (this.own) { this.view = this.own.view; this.own.fit(this.root, this.canvas); this.own.around(this.root); await this.own.load(); }
+    this.ctx.imageSmoothingEnabled = this.view.z % 1 !== 0;   // (pictures twice or three times their size stay sharp)
     this.blockReasons = await a.json('Etc/BlockReason.img');
     this.servers = await fetch('/servers.json').then((r) => r.json()).catch(() => ['gameserver']);
     this.bindInput();
@@ -140,6 +155,7 @@ export class LoginScene {
     this.listening?.abort();
     this.resizer?.disconnect();
     for (const f of this.fields) f.remove();
+    this.root.removeAttribute('style');
     this.root.replaceChildren();
   }
 
@@ -148,24 +164,26 @@ export class LoginScene {
     const signal = this.listening.signal;
     const pos = (e) => {
       const r = this.canvas.getBoundingClientRect();
-      return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+      const { w, h, z, ox, oy } = this.view, at = this.at = { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h };
+      return { x: (at.x - ox) / z, y: (at.y - oy) / z };
     };
-    this.canvas.addEventListener('pointermove', (e) => { this.mouse = pos(e); this.drag?.(this.mouse); this.hover(); });
+    this.canvas.addEventListener('pointermove', (e) => { this.point(pos(e), !!this.holding); this.drag?.(this.mouse); this.hover(); });
     // hit-test at the press/release position itself, so taps and clicks without a prior move work
     this.canvas.addEventListener('pointerdown', (e) => {
-      this.mouse = pos(e); this.hover();
-      for (const b of this.buttons()) b.down = b.enabled && b.hit(this.mouse.x, this.mouse.y);
+      this.point(pos(e), false); this.holding = true; this.hover();
+      for (const b of this.buttons()) b.down = b.enabled && this.isOn(b);
       for (const b of this.buttons()) if (b.down && b.downSound) sfx.play(b.downSound);   // a channel sounds as it is pressed
       if (!this.panning() || this.dialogs.length) this.topLayer()?.onPointer?.(this.mouse.x, this.mouse.y);
     });
     addEventListener('pointerup', (e) => {
-      this.mouse = pos(e);
+      this.point(pos(e), !!this.holding); this.holding = false;
       this.drag = null;
-      const target = this.buttons().find((b) => b.down && b.enabled && b.hit(this.mouse.x, this.mouse.y));
+      const target = this.buttons().find((b) => b.down && b.enabled && this.isOn(b));
       for (const b of this.buttons()) b.down = false;
       this.hover();
       // the click, unless the button already sounded on press; a race also plays its own sound after it
       if (target) { if (!target.downSound) sfx.play(target.sound || 'UI/BtMouseClick'); if (target.alsoSound) sfx.play(target.alsoSound); target.onClick?.(); }
+      else if (e.target === this.canvas) { const link = this.linkUnder(); if (link) open(link, '_blank', 'noopener'); }
     }, { signal });
     // the wheel goes to the top layer (a dialog over the screen), as keys do
     this.canvas.addEventListener('wheel', (e) => {
@@ -183,19 +201,45 @@ export class LoginScene {
     }, { signal });
   }
 
+  /**
+   * Whether the mouse is on a button. (Those on the left border stay there on a wider login, and a login of your own can
+   * have moved them by themselves.)
+   */
+  isOn(b) {
+    if (this.dialogs.length || !this.screen?.over?.includes(b)) return b.hit(this.mouse.x, this.mouse.y);
+    const x = this.raw.x + this.view.ox / this.view.z, p = windowPoint(this.lookName(), this.lookWin('over'), x, this.raw.y);
+    return !p.dead && b.hit(p.x, p.y);
+  }
+  /** Which of a login of your own's rules a step goes by, and which of its layers is being drawn (ui/kit/lookplaces.js). */
+  lookName(y = this.camTarget) { return `Login.${STEP_NAME[y] || 'title'}`; }
+  lookWin(part) { return ((this.lookWins ??= {})[part] ??= { x: 0, y: 0, w: W, h: H }); }
+  /** Draws a part of a step by its rules. */
+  ruled(part, draw, y = this.camTarget, more = false) {
+    beginPlaces(this.lookName(y), this.ctx, this.lookWin(part), more);
+    try { draw(); } finally { endPlaces(); }
+  }
+  /** Has the mouse at a point of the screen: as the layer on top has it, where a login of your own moved what is there. */
+  point(at, hold) {
+    this.raw = at;
+    const p = windowPoint(this.lookName(), this.lookWin(this.dialogs.length ? `dialog${this.dialogs.length - 1}` : `main${this.camTarget}`), at.x, at.y, hold);
+    this.mouse = p.dead ? { x: -9999, y: -9999 } : { x: p.x, y: p.y };
+  }
+  /** The address of a picture of your own under the mouse. */
+  linkUnder() { return this.own && !this.panning() && !this.dialogs.length ? this.own.linkAt(this.ctx, this.camY, this.at.x, this.at.y) : null; }
   topLayer() { return this.dialogs[this.dialogs.length - 1] || this.screen; }
   panning() { return !!this.pan; }
   /** Only the top layer (dialog over screen) takes clicks, like the client's modal notices; nothing does while the camera moves. */
   buttons() { return this.panning() && !this.dialogs.length ? [] : this.topLayer()?.buttons || []; }
   hover() {
+    if (!this.holding) this.point(this.raw);
     let any = false;
     for (const l of [this.screen, ...this.dialogs]) for (const b of l?.buttons || []) b.hover = false;
     let over = null;
-    for (const b of this.buttons()) { b.hover = b.visible && b.hit(this.mouse.x, this.mouse.y); any ||= b.hover && b.enabled; if (b.hover && b.enabled) over = b; }
+    for (const b of this.buttons()) { b.hover = b.visible && this.isOn(b); any ||= b.hover && b.enabled; if (b.hover && b.enabled) over = b; }
     if (over && over !== this.hovered) sfx.play('UI/BtMouseOver');
     this.hovered = over;
     const hot = this.topLayer()?.hotspots?.some((h) => inRect(this.mouse, h));
-    this.canvas.style.cursor = any || hot ? 'pointer' : 'default';
+    this.canvas.style.cursor = any || hot || this.linkUnder() ? 'pointer' : 'default';
   }
 
   update(dt) {
@@ -223,38 +267,98 @@ export class LoginScene {
   }
 
   draw() {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    const ctx = this.ctx, V = this.view;
+    wearing('Login');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, V.w, V.h);
     const cam = { x: -VIEW_X, y: this.camY - VIEW_Y, w: W, h: H };
-    this.scene.drawBacks(ctx, cam, false);
+    const camOf = (y) => (y === undefined ? cam : { ...cam, y: y - VIEW_Y });   // (y: a step drawn by itself)
+    const own = this.own, sky = (draw) => (own ? own.theirs(ctx, this.camY, true, draw) : draw()), signs = (draw) => (own ? own.theirs(ctx, this.camY, false, draw) : draw());
+    own?.behind(ctx, this.camY);
+    if (V.plain) sky((y) => this.scene.drawBacks(ctx, camOf(y), false)); else this.wideSky(false);
     // while the camera moves, the old step's windows scroll away with the scene and the new step's scroll in
     const shown = [[this.screen, this.camTarget]];
     if (this.pan?.leaving && this.pan.leaving !== this.screen && !this.pan.leaving.closeAtOnce) shown.unshift([this.pan.leaving, this.pan.leavingY]);
     // scene layers above the screen's uiLayer (e.g. the title light rays) draw over its buttons
     const ui = Math.min(...shown.map(([l]) => l?.uiLayer ?? 7));
-    for (let l = 0; l <= ui; l++) this.scene.drawLayer(ctx, cam, l);
+    if (own) { wearing(null); own.items(ctx, this.camY, 'sky'); wearing('Login'); }
+    if (V.plain) signs((y) => { for (let l = 0; l <= ui; l++) this.scene.drawLayer(ctx, camOf(y), l); }); else this.wideSigns(0, ui);
+    if (own) { wearing(null); own.items(ctx, this.camY, 'back'); wearing('Login'); }
     for (const [layer, y] of shown) {
       if (!layer) continue;
-      ctx.save(); ctx.translate(0, Math.round(y - this.camY));
-      this.drawLayerContent(ctx, layer);
+      ctx.save(); ctx.translate(V.ox, V.oy + Math.round((y - this.camY) / H * V.h)); ctx.scale(V.z, V.z);
+      this.ruled(`main${y}`, () => this.drawLayerContent(ctx, layer), y);
       ctx.restore();
     }
-    for (let l = ui + 1; l < 8; l++) this.scene.drawLayer(ctx, cam, l);
-    this.scene.drawBacks(ctx, cam, true);
-    this.frame.draw(ctx, this.assets);
+    if (V.plain) {
+      signs((y) => { for (let l = ui + 1; l < 8; l++) this.scene.drawLayer(ctx, camOf(y), l); });
+      sky((y) => this.scene.drawBacks(ctx, camOf(y), true));
+      this.ruled('frame', () => this.frame.draw(ctx, this.assets));
+    } else {
+      this.wideSigns(ui + 1, 7);
+      this.wideSky(true);
+      const img = this.assets.image(this.L.Common.frame);
+      if (img && !this.wideFrame) { this.wideFrame = own.sheet((g) => g.drawImage(img, 0, 0, V.w, V.h)); this.wideFrame.lookKey = img.lookKey; }
+      if (img) this.ruled('frame', () => ctx.drawImage(this.wideFrame, 0, 0));
+    }
     // the client version, written onto the frame: bold black Arial 12 ending at x 645, y 10
-    uiText(ctx, VERSION_TEXT, 645, 10, { color: '#000', bold: true, align: 'right' });
+    const version = (x, y, size) => uiText(ctx, VERSION_TEXT, x, y, { color: '#000', bold: true, align: 'right', size });
+    if (own?.version && placesOf(this.lookName())) {
+      ctx.save(); ctx.translate(645 * V.w / W - 645 * V.z, 10 * V.h / H - 10 * V.z); ctx.scale(V.z, V.z);
+      this.ruled('version', () => version(645, 10, 12)); ctx.restore();
+    } else if (!own || own.version) version(645 * V.w / W, 10 * V.h / H, 12 * V.z);
     // step banner and navigation buttons sit on the book's border, above the frame
-    for (const o of this.screen?.over || []) o.draw(ctx, this.assets);
-    for (const d of this.dialogs) {
+    // (what goes with the windows in the middle, `mid`, stays with them on a wider login)
+    let more = false;
+    for (const o of this.screen?.over || []) {
+      ctx.save(); ctx.translate(o.mid ? V.ox : 0, V.oy); ctx.scale(V.z, V.z);
+      if (o.mid) this.ruled(`main${this.camTarget}`, () => o.draw(ctx, this.assets), this.camTarget, true); else { this.ruled('over', () => o.draw(ctx, this.assets), this.camTarget, more); more = true; }
+      ctx.restore();
+    }
+    if (own) { wearing(null); own.items(ctx, this.camY, 'front'); wearing('Login'); }
+    ctx.save(); ctx.translate(V.ox, V.oy); ctx.scale(V.z, V.z);
+    for (const [i, d] of this.dialogs.entries()) {
       // notices slide in from (+20, -20) while fading in, and fade out on close
       const k = d.fade !== undefined ? 1 - d.fade / NOTICE_SLIDE_MS : d.slide ? d.t / NOTICE_SLIDE_MS : 1;
       ctx.save();
       ctx.globalAlpha = Math.max(0, k);
       if (d.slide && d.fade === undefined) ctx.translate(Math.round(20 * (1 - k)), Math.round(-20 * (1 - k)));
-      this.drawLayerContent(ctx, d);
+      this.ruled(`dialog${i}`, () => this.drawLayerContent(ctx, d));
       ctx.restore();
     }
+    ctx.restore();
+    wearing(null);
+  }
+
+  /** The game's sky on a login of another size: drawn at its own, then made to fill the screen. */
+  wideSky(front) {
+    const { w, h } = this.view, k = Math.max(w / W, h / H);
+    if (!this.scene.backs.some((b) => !!b.front === front)) return;
+    if (!this.skyArt) { this.skyArt = document.createElement('canvas'); this.skyArt.width = W; this.skyArt.height = H; }
+    const g = (this.skyPen ??= hasPlaces() ? layOut(this.skyArt.getContext('2d')) : this.skyArt.getContext('2d'));
+    this.own.each(this.ctx, this.camY, ({ s, step }) => {
+      if (!hasSky(s)) return;
+      g.clearRect(0, 0, W, H);
+      beginPlaces(this.lookName(step), g, { x: 0, y: 0, w: W, h: H });
+      try { this.scene.drawBacks(g, { x: -VIEW_X, y: step - VIEW_Y, w: W, h: H }, front); } finally { endPlaces(); }
+      this.ctx.imageSmoothingEnabled = true;
+      this.ctx.drawImage(this.skyArt, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
+    });
+  }
+  /** Its logo, signs and scenery there: each with the step it belongs to, among that step's windows. */
+  wideSigns(from, to) {
+    const { w, h, z, ox, oy } = this.view, ctx = this.ctx;
+    this.signsOf ??= (() => {
+      const all = new Map(), at = (o) => { const n = o.anim.node; return Math.floor((o.y - (n?.origin?.[1] || 0) + (n?._h || 0) / 2 + VIEW_Y) / H) * H; };
+      this.scene.layers.forEach((layer, l) => { for (const o of layer.objs) { const y = o.signOf ?? at(o); if (!all.has(y)) all.set(y, Object.create(this.scene, { layers: { value: this.scene.layers.map((x) => ({ ...x, objs: [], tiles: [] })) }, bounds: { value: null } })); all.get(y).layers[l].objs.push(o); } });
+      return all;
+    })();
+    this.own.each(ctx, this.camY, ({ s, step }) => {
+      const scene = this.signsOf.get(step);
+      if (!scene || !hasScenery(s)) return;
+      ctx.scale(z, z);
+      beginPlaces(this.lookName(step), ctx, { x: ox / z, y: oy / z, w: W, h: H });
+      try { for (let l = from; l <= to; l++) scene.drawLayer(ctx, { x: -VIEW_X - ox / z, y: step - VIEW_Y - oy / z, w: w / z, h: h / z }, l); } finally { endPlaces(); }
+    });
   }
 
   drawLayerContent(ctx, l) {
@@ -269,11 +373,13 @@ export class LoginScene {
     const r = this.canvas.getBoundingClientRect();
     const root = this.root.getBoundingClientRect();
     const box = { left: r.left - root.left, top: r.top - root.top };
-    for (const f of this.fields) f.layout(box, r.width / W);
+    const k = r.width / this.view.w;
+    box.left += this.view.ox * k; box.top += this.view.oy * k;
+    withWindow(this.lookName(), this.lookWin('fields'), () => { for (const f of this.fields) f.layout(box, k * this.view.z); });
   }
 
   field(x, y, w, h, opts) {
-    const f = new TextField(this.layer, x, y, w, h, opts);
+    const f = new TextField(this.layer, x, y, w, h, { ...opts, color: colourIn('Login', opts?.color || '#000') });
     this.fields.push(f);
     this.layoutFields();
     return f;
@@ -300,6 +406,7 @@ export class LoginScene {
     }
     this.step = STEP_NO[step];
     this.camTarget = camY;
+    if (placesOf(this.lookName())) this.layoutFields();
     this.hover();
     return arrived;
   }
@@ -770,11 +877,11 @@ export class LoginScene {
   titleScreen() {
     const T = this.L.Title;
     // the Title signboard's top-left, map (-47, -97)
-    const sx = 325, sy = 211;
+    const moved = (box) => this.own?.box('title', box) || [0, 0], sx = 325 + moved('sign')[0], sy = 211 + moved('sign')[1], [ix, iy] = moved('id'), [px, py] = moved('pw'), [cx, cy] = moved('check');
     return new Promise((resolve) => {
       this.clearFields();
-      const id = this.field(sx + 116, sy + 24, 145, 22, { max: 12, color: '#fff', autocomplete: 'username' });
-      const pw = this.field(sx + 116, sy + 53, 145, 22, { password: true, max: 12, color: '#fff' });
+      const id = this.field(sx + 116 + ix, sy + 24 + iy, 145, 22, { max: 12, color: '#fff', autocomplete: 'username' });
+      const pw = this.field(sx + 116 + px, sy + 53 + py, 145, 22, { password: true, max: 12, color: '#fff' });
       let saveId = store.get('maple.saveid') !== '0';
       if (saveId) id.value = store.get('maple.user') || '';
       let server = this.servers.includes(store.get('maple.server')) ? store.get('maple.server') : this.servers[0];
@@ -794,7 +901,7 @@ export class LoginScene {
         resolve(creds);
       };
       // rows are spaced evenly across the signboard planks (middle: x 56-365 y 89-119, bottom: x 59-363 y 129-183)
-      const check = { x: sx + 73, y: sy + 93 };
+      const check = { x: sx + 73 + cx, y: sy + 93 + cy };
       const serverBox = { x: 120, y: 470, w: 160, h: 18 };
       const layer = {
         buttons: [
@@ -1134,6 +1241,7 @@ export class LoginScene {
       /** A click on the message's scrollbar: the arrows step a row, the track jumps there. */
       const recBarClick = (mx, my) => { const f = this.vscrClick(recBar(), mx, my, rec.first, recMax()); if (f !== null) rec.first = f; };
       const recPanel = {
+        mid: true,
         frames: () => [A.backgrd, ...Object.values(this.B?.VScr7 || {}).flatMap((st) => Object.values(st || {}))].filter((n) => n?._canvas),
         draw: (ctx) => {
           if (!rec) return;
@@ -1155,7 +1263,7 @@ export class LoginScene {
         if (!autoOpened && this.s.lastWorld === 0xFF && recs().length) { autoOpened = true; rec = { i: 0, first: 0 }; }
       };
       // the Events balloon draws over the book frame
-      const eventPanel = { frames: () => [], draw: (ctx) => { if (opened() && this.camY === this.camTarget) this.eventBalloon(ctx, world, win); } };
+      const eventPanel = { mid: true, frames: () => [], draw: (ctx) => { if (opened() && this.camY === this.camTarget) this.eventBalloon(ctx, world, win); } };
       const select = new WzSprite(WS.channel.chSelect, 0, 0, { loop: false }); // swirls in once per selection
       const layer = {
         // channel window buttons only exist once the scroll is open
@@ -1748,7 +1856,7 @@ export class LoginScene {
    * the name board is cancelled (back to race select).
    */
   async creator(race, world, channel) {
-    const cfg = RACES[race], NC = this.L[cfg.ui];
+    const cfg = RACES[race], NC = this.L[cfg.ui], moved = (box) => this.own?.box(race === 'normal' ? 'explorer' : race, box) || [0, 0], [nx, ny] = moved('name'), [wx, wy] = moved('who');
     const [mci, eqp] = await Promise.all([this.assets.json('Etc/MakeCharInfo.img'), this.assets.json('String/Eqp.img')]);
     const table = (g) => (cfg.info === 'Orient' ? mci?.[`OrientChar${g ? 'Female' : 'Male'}`] : mci?.Info?.[`Char${g ? 'Female' : 'Male'}`]);
     if (!table(0) || !table(1)) { await this.notice('Etc/MakeCharInfo.img is missing.'); return null; }
@@ -1766,7 +1874,7 @@ export class LoginScene {
       if (r >= 1 && r <= 3) return mci?.Name?.[`Char${gender ? 'Female' : 'Male'}`]?.[r]?.[id] ?? (r === 1 ? itemName(id) : '');
       return itemName(id);
     };
-    const preview = { x: 394, y: 339 };
+    const preview = { x: 394 + wx, y: 339 + wy };
     // the preview stands still on its first frame
     let look = null, name = '';
     let build = 0;
@@ -1785,8 +1893,8 @@ export class LoginScene {
     for (;;) {
       // name board
       const chosen = await new Promise((resolve) => {
-        const keep = [...this.fields], B = cfg.name, at = (o) => [B.x + o[0], B.y + o[1]];
-        const f = this.field(B.x + B.field[0], B.y + B.field[1] - 3, 120, 20, { max: 12, color: '#fff' });
+        const keep = [...this.fields], [mx, my] = moved('board'), B = { ...cfg.name, x: cfg.name.x + mx, y: cfg.name.y + my }, at = (o) => [B.x + o[0], B.y + o[1]];
+        const f = this.field(B.x + B.field[0] + nx, B.y + B.field[1] - 3 + ny, 120, 20, { max: 12, color: '#fff' });
         f.value = name;
         let checking = false;
         const done = (v) => { this.clearFields(keep); leave = null; resolve(v); };
@@ -1814,7 +1922,7 @@ export class LoginScene {
 
       // settings board
       const created = await new Promise((resolve) => {
-        const B = cfg.set, at = (o) => [B.x + o[0], B.y + o[1]];
+        const [mx, my] = moved('looks'), B = { ...cfg.set, x: cfg.set.x + mx, y: cfg.set.y + my }, at = (o) => [B.x + o[0], B.y + o[1]];
         const rowY = (i) => B.y + B.rowY + i * 18;
         const arrows = [];
         let busy = false;

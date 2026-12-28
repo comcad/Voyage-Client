@@ -1,3 +1,4 @@
+import { fieldPlace } from './lookplaces.js';
 import { isCanvas, frames } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
 import { UI_W } from '../../render/view.js';
@@ -125,9 +126,11 @@ export class TextField {
   remove() { this.el.remove(); }
   /** Place the input over its canvas rect, given the canvas' on-screen box and scale (sy: the height's, when stretched). */
   layout(box, scale, sy = scale * TextField.stretchY) {
-    const { x, y, w, h } = this.rect;
+    const { w, h } = this.rect, [x, y, big, gone] = fieldPlace(this.rect.x, this.rect.y);
+    if (big !== 1) { scale *= big; sy *= big; }
+    if (gone !== !!this.gone) { this.gone = gone; this.el.style.visibility = gone ? 'hidden' : ''; }
     Object.assign(this.el.style, {
-      left: `${box.left + x * scale}px`, top: `${box.top + y * sy}px`,
+      left: `${box.left + (x * scale) / big}px`, top: `${box.top + (y * sy) / big}px`,
       width: `${w * scale}px`, height: `${h * sy}px`, fontSize: `${Math.max(9, 12 * Math.min(scale, sy))}px`,
     });
   }

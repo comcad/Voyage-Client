@@ -39,6 +39,7 @@ import { CharInfoWin } from '../social/social.js';
 import { jobName } from '../../data/data.js';
 import { richText, LIGHT_COLORS } from '../kit/richtext.js';
 import { classed as el } from '../kit/dom.js';
+import { mobileCss, mobileInk } from '../kit/look.js';
 
 /** The message boxes shown as cards (all of them, their name and group lists too). */
 const BOX_KINDS = new Set(['ok', 'okcancel', 'okcancelLeft', 'quantity', 'text', 'whisper', 'buddy', 'group']);
@@ -273,7 +274,7 @@ export class MobileSkins {
     this.hud = hud; this.g = hud.g;
     if (!document.getElementById('mhud-skin-css')) {
       const s = document.createElement('style');
-      s.id = 'mhud-skin-css'; s.textContent = CSS;
+      s.id = 'mhud-skin-css'; s.textContent = mobileCss(CSS);
       document.head.append(s);
     }
     this.el = el('div', 'mh-skins');
@@ -377,7 +378,7 @@ export class MobileSkins {
       if (r.img || r.icon) { row.append(this.img(r.img || r.icon, r.img ? 'mh-pic' : 'mh-ic')); continue; }
       if (r.t === undefined) continue;
       const s = el('span', null, r.t);
-      if (r.color && r.color !== TEXT.base) s.style.color = r.color;
+      if (r.color && r.color !== TEXT.base) s.style.color = mobileInk(r.color);
       if (r.bold) s.style.fontWeight = '800';
       row.append(s);
     }
@@ -849,7 +850,7 @@ class TradeView {
   }
   log() {
     const w = this.w, log = this.p.log;
-    log.replaceChildren(...w.lines.map((l) => { const d = el('div', null, l.text); d.style.color = LOG_COLORS[l.color] || '#e8edf8'; return d; }));
+    log.replaceChildren(...w.lines.map((l) => { const d = el('div', null, l.text); d.style.color = mobileInk(LOG_COLORS[l.color] || '#e8edf8'); return d; }));
     log.scrollTop = log.scrollHeight;
     this.logN = w.lines.length; this.logLast = w.lines[w.lines.length - 1];
   }
@@ -920,7 +921,7 @@ class MessengerView {
     const last = w.lines[w.lines.length - 1];
     if (last !== this.logLast || w.lines.length !== this.logN) {
       const log = this.p.log;
-      log.replaceChildren(...w.lines.map((l) => { const d = el('div', null, l.text); d.style.color = LOG_COLORS[l.color] || '#e8edf8'; return d; }));
+      log.replaceChildren(...w.lines.map((l) => { const d = el('div', null, l.text); d.style.color = mobileInk(LOG_COLORS[l.color] || '#e8edf8'); return d; }));
       log.scrollTop = log.scrollHeight;
       this.logLast = last; this.logN = w.lines.length;
     }
@@ -987,9 +988,9 @@ class QuestHelperView {
       for (const r of e.rows) {
         const row = el('div', 'mh-qa-r'), right = el('em');
         row.append(el('span', null, r.label));
-        if (r.status) { right.textContent = r.status.replace(/[()]/g, ''); right.style.color = r.status.includes('Incomplete') ? '#ff8a8a' : '#a6f08a'; }
-        else if (r.amount) { right.textContent = Number(r.amount).toLocaleString('en-US'); right.style.color = r.color === '#336600' ? '#a6f08a' : '#ff8a8a'; }
-        else { const h = el('b', null, String(r.have)); h.style.color = QA_COLOR(r.have, r.need); right.append(h, ` / ${r.need}`); }
+        if (r.status) { right.textContent = r.status.replace(/[()]/g, ''); right.style.color = mobileInk(r.status.includes('Incomplete') ? '#ff8a8a' : '#a6f08a'); }
+        else if (r.amount) { right.textContent = Number(r.amount).toLocaleString('en-US'); right.style.color = mobileInk(r.color === '#336600' ? '#a6f08a' : '#ff8a8a'); }
+        else { const h = el('b', null, String(r.have)); h.style.color = mobileInk(QA_COLOR(r.have, r.need)); right.append(h, ` / ${r.need}`); }
         row.append(right);
         body.append(row);
       }

@@ -10,6 +10,8 @@ import { setupTouchDevice } from './app/touchdevice.js';
 import { setupSideFrames } from './ui/kit/sideframes.js';
 import { config, loadConfig } from './app/config.js';
 import { loadMadeJobs } from './data/jobs.js';
+import { loadLook } from './ui/kit/look.js';
+import { nameWindows } from './ui/kit/looknames.js';
 
 setupTouchDevice();
 setupSideFrames();   // the space beside the 4:3 login screens and Cash Shop
@@ -80,6 +82,8 @@ async function main() {
   const assets = new Assets('/assets');
   await Promise.all([loadZmap(assets), loadConfig()]);
   await loadMadeJobs(assets, config.custom);
+  await loadLook(assets);
+  nameWindows();
   await online(assets);
 }
 

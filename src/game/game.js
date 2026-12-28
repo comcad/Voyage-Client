@@ -8,6 +8,8 @@ import { Weather, drawFloatNotice } from '../world/weather.js';
 import { AvatarBanner } from '../ui/cash/megaphone.js';
 import { MapleTVScreen } from '../ui/cash/mapletv.js';
 import { drawTip } from '../ui/kit/win.js';
+import { dress, wearing } from '../ui/kit/look.js';
+import { beginPlaces, endPlaces } from '../ui/kit/lookplaces.js';
 import { drawPartyHp } from '../ui/social/social.js';
 import { ShopBoards } from '../world/shopboards.js';
 import { Kites } from '../world/kites.js';
@@ -203,7 +205,7 @@ export class Game {
     // again on the next map (after a channel change or the Cash Shop)
     this.partySearch = { state: 0, min: 0, max: 0, members: 0, mask: 0, restore: false };
     // (opaque: nothing shows through the game, so the browser needn't blend it with the page behind)
-    this.canvas = canvas; this.ctx = snapToPixels(canvas.getContext('2d', { alpha: false }));
+    this.canvas = canvas; this.ctx = dress(snapToPixels(canvas.getContext('2d', { alpha: false })));
     this.frames = frameMaker; frameMaker.start();   // frames made ahead of use are made off the page's thread, where the browser can
     canvas.width = VIEW_W; canvas.height = VIEW_H; this.ctx.resync?.();   // (a resized canvas starts its context over)
     this.ctx.imageSmoothingEnabled = false;
@@ -549,8 +551,13 @@ export class Game {
     }
     this.hud?.drawBanner?.(ctx);        // the server's scrolling notice, under the bar and every window
     if (ui) {
+      wearing('Tip');
       if (this.hoverTip) drawTip(ctx, this.hoverTip, this.hoverTip.x, this.hoverTip.y);
+      wearing('StatusBar');
+      if (this.statusBar) beginPlaces(this.statusBar.lookName, ctx, this.statusBar.lookWin);
       this.statusBar?.draw(ctx);
+      endPlaces();
+      wearing(null);
       this.windows?.draw(ctx);
     }
     this.vfx?.drawBoss(ctx);

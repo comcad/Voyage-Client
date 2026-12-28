@@ -6,6 +6,8 @@
  * alone. A tap on the picture opens the World Map; the fold button keeps just the name bar (remembered on this
  * device). It steps aside while a sheet is open.
  */
+import { mobileCss } from '../kit/look.js';
+
 const KEY = 'voyage.mobileMinimap';
 const FOLD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg>';
 const OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg>';
@@ -31,7 +33,7 @@ export class MobileMiniMap {
     this.hud = hud; this.g = hud.g;
     if (!document.getElementById('mhud-mm-css')) {
       const s = document.createElement('style');
-      s.id = 'mhud-mm-css'; s.textContent = CSS;
+      s.id = 'mhud-mm-css'; s.textContent = mobileCss(CSS);
       document.head.append(s);
     }
     const el = this.el = document.createElement('div');

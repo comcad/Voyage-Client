@@ -76,8 +76,8 @@ export class Balloon extends Win {
   draw(ctx) {
     const now = performance.now();
     this.update(now);
-    const bar = this.g.statusBar?.y ?? UI_H - 71;
-    this.x = (this.g.statusBar?.ox ?? 0) + TAIL_X + TAIL_IN - this.w;
+    const k = this.g.statusBar?.k ?? 1, bar = (this.g.statusBar?.y ?? UI_H - 71) * k;   // (k: how large a look has the bar)
+    this.x = Math.round(((this.g.statusBar?.ox ?? 0) + TAIL_X + TAIL_IN) * k - this.w);
     this.y = bar - this.h - (this.lift || 0) - 5 * (this.n - 1);   // resting on the bar, its tail just over the pencil
     ctx.save(); ctx.globalAlpha = this.alpha;
     super.draw(ctx);

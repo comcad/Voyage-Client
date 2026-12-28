@@ -23,6 +23,7 @@ import { UI_W } from '../../render/view.js';
 import { MobileSheets } from './mobilesheets.js';
 import { MobileMiniMap } from './mobileminimap.js';
 import { MobileSkins } from './mobileskins.js';
+import { mobileCss, mobileInk } from '../kit/look.js';
 
 /** Seconds the chat lines stay after the last new one before they fade. */
 const CHAT_SHOW = 8;
@@ -149,7 +150,7 @@ export class MobileHud {
     this.g = game;
     if (!document.getElementById('mhud-css')) {
       const s = document.createElement('style');
-      s.id = 'mhud-css'; s.textContent = CSS;
+      s.id = 'mhud-css'; s.textContent = mobileCss(CSS);
       document.head.append(s);
     }
     const el = this.el = document.createElement('div');
@@ -189,7 +190,7 @@ export class MobileHud {
     this.actionBtns = [];
     for (const [m, title, icon] of ACTIONS) {
       const b = document.createElement('div');
-      b.className = 'mh-btn'; b.title = title; b.innerHTML = ICON[icon];
+      b.className = `mh-btn mh-b-${icon}`; b.title = title; b.innerHTML = ICON[icon];
       this.actionBtns.push([b, MobileSheets.kindOf(m, MENU)]);
       this.tap(b, () => { this.closeMenu(); this.g.toggleMenu(m); });
       P.act.append(b);
@@ -343,7 +344,7 @@ export class MobileHud {
     P.log.replaceChildren(...list.map((l) => {
       const d = document.createElement('div');
       d.textContent = l.text.replace(/^\s+/, (m) => (m.length > 1 ? '  ' : m));
-      d.style.color = l.color || '#fff';
+      d.style.color = mobileInk(l.color || '#fff');
       if (l.bg) { d.className = 'mh-tag'; d.style.background = l.bg; }
       return d;
     }));

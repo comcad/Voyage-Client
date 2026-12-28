@@ -6,12 +6,25 @@
  */
 import { touchShown, bindingLabel } from '../../input/controls.js';
 import { UI_W } from '../../render/view.js';
+import { mobileCss } from '../kit/look.js';
 
 const BUTTON = 58, STICK = 120, KNOB = 50;   // sizes in interface pixels (System Option UI SIZE), before the layout's size setting
+
+const CSS = `
+.touch-controls .tc-disc { background: rgba(0, 0, 64, 0.627); border: 2px solid #fff; border-radius: 50%; }
+.touch-controls .tc-btn { color: #fff; }
+.touch-controls .tc-btn.tc-down { background: rgba(70, 110, 210, 0.8); }
+.touch-controls .tc-knob { background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 2px rgba(0, 0, 64, 0.63); border-radius: 50%; }
+`;
 
 export class TouchControls {
   constructor(game, root) {
     this.g = game;
+    if (!document.getElementById('touch-css')) {
+      const s = document.createElement('style');
+      s.id = 'touch-css'; s.textContent = mobileCss(CSS);
+      document.head.append(s);
+    }
     this.el = document.createElement('div');
     this.el.className = 'touch-controls';
     Object.assign(this.el.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '5' });
@@ -46,10 +59,12 @@ export class TouchControls {
     const s = this.scale * (t.size || 1);
     // the stick
     const base = this.disc(t.stick.x, t.stick.y, STICK * s, t.opacity);
+    base.classList.add('tc-stick');
     const knob = document.createElement('div');
+    knob.className = 'tc-knob';
     Object.assign(knob.style, {
       position: 'absolute', left: '50%', top: '50%', width: `${KNOB * s}px`, height: `${KNOB * s}px`, marginLeft: `${-KNOB * s / 2}px`,
-      marginTop: `${-KNOB * s / 2}px`, borderRadius: '50%', background: 'rgba(255,255,255,0.85)', boxShadow: '0 0 0 2px rgba(0,0,64,0.63)',
+      marginTop: `${-KNOB * s / 2}px`,
     });
     base.append(knob);
     base.addEventListener('pointerdown', (e) => this.stickDown(e, base, knob));
@@ -57,7 +72,7 @@ export class TouchControls {
     // the buttons
     for (const b of t.buttons) {
       const el = this.disc(b.x, b.y, BUTTON * s, t.opacity);
-      el.dataset.id = b.id;
+      el.dataset.id = b.id; el.classList.add('tc-btn');
       const img = document.createElement('img');
       Object.assign(img.style, { width: `${32 * s}px`, height: `${32 * s}px`, imageRendering: 'pixelated', pointerEvents: 'none' });
       img.alt = '';
@@ -66,14 +81,14 @@ export class TouchControls {
       // centred in the circle, small enough that two short lines fit inside it
       Object.assign(word.style, {
         position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '78%',
-        font: `bold ${Math.max(7, 8.5 * s)}px Arial, sans-serif`, color: '#fff', textAlign: 'center', lineHeight: '1.1',
+        font: `bold ${Math.max(7, 8.5 * s)}px Arial, sans-serif`, textAlign: 'center', lineHeight: '1.1',
         textShadow: '0 0 2px #000, 0 0 2px #000', pointerEvents: 'none', overflowWrap: 'anywhere',
       });
       el.append(word);
       const count = document.createElement('span');
       Object.assign(count.style, {
         position: 'absolute', right: `${8 * s}px`, bottom: `${6 * s}px`, font: `bold ${Math.max(9, 11 * s)}px Arial, sans-serif`,
-        color: '#fff', textShadow: '0 0 2px #000, 0 0 2px #000', pointerEvents: 'none',
+        textShadow: '0 0 2px #000, 0 0 2px #000', pointerEvents: 'none',
       });
       el.append(count);
       el.addEventListener('pointerdown', (e) => this.buttonDown(e, el, `touch:${b.id}`));
@@ -85,9 +100,10 @@ export class TouchControls {
   /** A round panel centred at (fx, fy) of the view, `d` px across. */
   disc(fx, fy, d, opacity) {
     const el = document.createElement('div');
+    el.className = 'tc-disc';
     Object.assign(el.style, {
       position: 'absolute', left: `calc(${fx * 100}% - ${d / 2}px)`, top: `calc(${fy * 100}% - ${d / 2}px)`,
-      width: `${d}px`, height: `${d}px`, borderRadius: '50%', background: 'rgba(0,0,64,0.627)', border: '2px solid #fff',
+      width: `${d}px`, height: `${d}px`,
       boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: String(opacity ?? 0.8),
       pointerEvents: 'auto', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none',
     });
@@ -112,12 +128,12 @@ export class TouchControls {
     e.preventDefault();
     try { el.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
     this.held.set(e.pointerId, new Set([code]));
-    el.style.background = 'rgba(70,110,210,0.8)';
+    el.classList.add('tc-down');
     // let go: lifted, cancelled, its capture lost, or ended from outside (no ev)
     const up = (ev) => {
       if (ev && ev.pointerId !== e.pointerId) return;
       this.held.delete(e.pointerId); this.ends.delete(e.pointerId);
-      el.style.background = 'rgba(0,0,64,0.627)';
+      el.classList.remove('tc-down');
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.removeEventListener(t, up);
       this.sync();
     };

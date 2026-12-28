@@ -1,9 +1,11 @@
+import { beginPlaces, endPlaces, onWindow, sizeOf, windowPoint } from './lookplaces.js';
 import { itemIcon, itemName, itemInfo, invType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { nearButton } from './wzui.js';
 import { settings } from '../../app/settings.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { drawTip, allCanvases } from './win.js';
+import { wearing, dressFields } from './look.js';
 import { InventoryWin } from '../player/inventory.js';
 import { EquipWin } from '../player/equip.js';
 import { StatWin } from '../player/stat.js';
@@ -54,8 +56,14 @@ export class WindowManager {
   open(name, sound = null) {
     const w = this.wins[name];
     if (!w) return null;
-    if (!this.order.includes(w)) { this.order.push(w); w.openedSeq = this.openSeq = (this.openSeq || 0) + 1; w.onOpen?.(); this.fit(w); const s = w.openSound || sound; if (s) sfx.play(s); } else this.raise(w);
+    if (!this.order.includes(w)) { this.order.push(w); w.openedSeq = this.openSeq = (this.openSeq || 0) + 1; w.onOpen?.(); this.middle(w); this.fit(w); const s = w.openSound || sound; if (s) sfx.play(s); } else this.raise(w);
     return w;
+  }
+  /** A window that opens in the middle does so at the size a look gives it, too. */
+  middle(w) {
+    const k = sizeOf(w.lookName);
+    if (k === 1 || Math.abs(w.x + w.w / 2 - UI_W / 2) > 2) return;
+    w.x = Math.round(w.x - (w.w * (k - 1)) / 2); w.y = Math.max(0, Math.round(w.y - (w.h * (k - 1)) / 2));
   }
   /**
    * Brings a window into view as it opens or the screen size changes: wholly, when it fits; one too big for the
@@ -64,7 +72,8 @@ export class WindowManager {
   fit(w) {
     if (!w) return;
     const into = (v, size, view) => Math.round(size <= view ? Math.max(0, Math.min(view - size, v)) : Math.max(0, Math.min(view - 40, v)));
-    w.x = into(w.x, w.w, UI_W); w.y = into(w.y, w.h, UI_H);
+    const k = sizeOf(w.lookName);
+    w.x = into(w.x, w.w * k, UI_W); w.y = into(w.y, w.h * k, UI_H);
     // MOBILE UI: a window opening under its top panels (your gauges, the buttons) goes down below them, as far as it fits
     for (const r of this.game?.mobileHud?.reserved?.() || []) {
       if (w.x < r.x + r.w && w.x + w.w > r.x && w.y < r.y + r.h && w.y + w.h > r.y) w.y = Math.max(w.y, Math.min(Math.ceil(r.y + r.h + 2), Math.max(0, UI_H - w.h)));
@@ -124,6 +133,7 @@ export class WindowManager {
   /** A transient window (dialog, shop) on top of everything; its onOpen runs as it comes up, as open()'s does. */
   show(w, sound = 'UI/DlgNotice') {
     const fresh = !this.order.includes(w);
+    this.middle(w);
     this.order.push(w); w.openedSeq = this.openSeq = (this.openSeq || 0) + 1;
     if (fresh) w.onOpen?.();
     this.fit(w);
@@ -148,7 +158,7 @@ export class WindowManager {
     if (!typing && this.modal) e.stopImmediatePropagation();   // no walking or attacking under a dialog
   }
   raise(w) { const i = this.order.indexOf(w); if (i >= 0 && i !== this.order.length - 1) { this.order.splice(i, 1); this.order.push(w); } }
-  top(x, y) { for (let i = this.order.length - 1; i >= 0; i--) if (!this.skin?.(this.order[i]) && this.order[i].contains(x, y)) return this.order[i]; return null; }
+  top(x, y) { for (let i = this.order.length - 1; i >= 0; i--) { const w = this.order[i]; if (!this.skin?.(w) && (onWindow(w.lookName, w, x, y) ?? w.contains(x, y))) return w; } return null; }
   /**
    * MOBILE UI shows some windows as its own HTML (ui/mobileskins.js sets skin(w) to say which): they stay open and do
    * all their work, but aren't drawn here nor take the pointer; a dialog among them still holds the rest back.
@@ -245,6 +255,7 @@ export class WindowManager {
     const c = this.carry, w = this.top(x, y);
     this.carry = null;
     if (w) {
+      ({ x, y } = windowPoint(w.lookName, w, x, y));
       w.drop?.(x - w.x, y - w.y, c);
       // an item put down in the inventory or on the equipment window makes the drop sound
       if (c.kind === 'item' && (w === this.wins.inventory || w === this.wins.equip)) sfx.play('UI/DragEnd');
@@ -256,11 +267,11 @@ export class WindowManager {
 
   // ---------------------------------------------------------------- input (canvas coordinates)
   pointer(type, x, y, dy = 0) {
-    this.mouse = { x, y };
+    this.mouse = this.at = { x, y };   // (mouse: as the window under it has it, where a look moved things; at: on the screen)
     if (type === 'down' && this.holder && this.top(x, y) !== this.holder) this.holder = null;   // a click elsewhere takes the keyboard back
     if (this.drag) {
       const d = this.drag;
-      d.win.x = Math.round(Math.max(-d.win.w + 40, Math.min(UI_W - 40, x - d.dx)));
+      d.win.x = Math.round(Math.max(-d.win.w * sizeOf(d.win.lookName) + 40, Math.min(UI_W - 40, x - d.dx)));
       d.win.y = Math.round(Math.max(Math.min(0, UI_H - d.win.h), Math.min(UI_H - 40, y - d.dy)));   // a window taller than the screen goes up to its bottom
       if (type === 'up') { this.drag = null; d.win.dragged?.(); }
       return true;
@@ -268,7 +279,12 @@ export class WindowManager {
     const modal = this.modal;
     let w = this.top(x, y);
     if (modal && w !== modal) w = null;   // a dialog takes every click while it is open
+    // (a look may have moved what is under the mouse: from here on x and y are where the window has it)
+    const sx = x, sy = y, p = w ? windowPoint(w.lookName, w, x, y, type !== 'down' && !!this.pressed) : null;
+    if (p) { x = p.x; y = p.y; this.mouse = { x, y }; }
+    if (type !== 'move' && type !== 'wheel') this.pressed = type === 'down';
     for (const o of this.order) for (const b of o.buttons) b.hover = false;
+    if (p?.dead) { this.hovered = null; this.tip = null; if (type === 'down' && !this.carry) { this.raise(w); if ((sy - w.y) / sizeOf(w.lookName) < (w.dragH ?? 20) && !w.fixed) this.drag = { win: w, dx: sx - w.x, dy: sy - w.y }; return true; } if (type === 'down') { this.placeCarry(sx, sy); return true; } if (type === 'move') return true; }
     let over = null;
     if (w) {
       // (MOBILE UI: a tap just off a button's art still takes the nearest one)
@@ -289,14 +305,14 @@ export class WindowManager {
       // menus close on any click outside them
       for (const o of [...this.order]) if (o.transient && o !== w) this.close(o);
       // anything held by a click goes where the next click is (a quick second click on it is a double-click)
-      const held = this.carry?.sticky ? this.carry : null, quick = held && performance.now() - held.at < 350 && Math.abs(held.x - x) < this.slop && Math.abs(held.y - y) < this.slop;
-      if (held && !quick) { this.lastDown = null; if (!modal || w === modal) this.placeCarry(x, y); return true; }
+      const held = this.carry?.sticky ? this.carry : null, quick = held && performance.now() - held.at < 350 && Math.abs(held.x - sx) < this.slop && Math.abs(held.y - sy) < this.slop;
+      if (held && !quick) { this.lastDown = null; if (!modal || w === modal) this.placeCarry(sx, sy); return true; }
       if (!w) return !!modal;
       this.raise(w);
       const lx = x - w.x, ly = y - w.y;
       for (const b of w.buttons) b.down = b === over;
       // pulled up past the top, a window is dragged by the top of what is still on screen
-      if (!over && ly - Math.max(0, -w.y) < (w.dragH ?? 20) && !w.fixed) { this.drag = { win: w, dx: lx, dy: ly }; return true; }
+      if (!over && ly - Math.max(0, -w.y) < (w.dragH ?? 20) && !w.fixed) { this.drag = { win: w, dx: sx - w.x, dy: sy - w.y }; return true; }
       const now = performance.now(), last = this.lastDown;
       this.lastDown = { w, x, y, t: now };
       if (last && last.w === w && now - last.t < 350 && Math.abs(last.x - x) < this.slop && Math.abs(last.y - y) < this.slop) {
@@ -304,7 +320,7 @@ export class WindowManager {
       }
       if (!over) {
         w.down?.(lx, ly);
-        if (this.carry) Object.assign(this.carry, { source: w, x, y, at: now });
+        if (this.carry) Object.assign(this.carry, { source: w, x: sx, y: sy, at: now });
       }
       return true;
     }
@@ -314,8 +330,8 @@ export class WindowManager {
         const c = this.carry;
         if (c.sticky) return !!w;
         // released where it was picked up: a click, not a drag - keep holding it until the next click
-        if (Math.abs(c.x - x) < this.slop && Math.abs(c.y - y) < this.slop) { c.sticky = true; return true; }
-        return this.placeCarry(x, y);
+        if (Math.abs(c.x - sx) < this.slop && Math.abs(c.y - sy) < this.slop) { c.sticky = true; return true; }
+        return this.placeCarry(sx, sy);
       }
       if (!w) return false;
       const target = w.buttons.find((b) => b.down && b === over);
@@ -343,7 +359,10 @@ export class WindowManager {
   draw(ctx) {
     for (const w of this.order) {
       if (this.skin?.(w)) continue;   // shown by MOBILE UI instead
-      try { w.draw(ctx); } catch (e) {
+      wearing(w.lookName);
+      beginPlaces(w.lookName, ctx, w);
+      try { w.draw(ctx); endPlaces(); } catch (e) {
+        endPlaces();
         // a window that throws mid-draw would leave saves / clips open and blank everything after it:
         // report it once, put the canvas back and go on with the rest
         if (!w.drawFailed) { w.drawFailed = true; console.error(`${w.constructor.name} failed to draw`, e); }
@@ -351,23 +370,29 @@ export class WindowManager {
         this.game.fitBacking?.();
       }
     }
+    wearing(null);
     // text boxes sit over the canvas: under a question box they hide, let clicks through and let go of the keyboard
     const modal = this.modal, top = modal ? this.order.indexOf(modal) : -1;
     this.order.forEach((w, i) => {
       const covered = i < top;
+      dressFields(w.lookName, w.textFields?.() || []);
       for (const f of w.textFields?.() || []) {
         f.el.style.opacity = covered ? '0' : ''; f.el.style.pointerEvents = covered ? 'none' : '';
         if (covered && document.activeElement === f.el) f.el.blur();
       }
     });
     if (this.carry?.node || (this.carry?.id && this.noIcon?.has(this.carry.id))) {
-      ctx.globalAlpha = this.carry.alpha ?? 0.7; this.drawIcon(ctx, this.carry.node, this.mouse.x - 16, this.mouse.y - 16, this.carry.node ? 0 : this.carry.id); ctx.globalAlpha = 1;
+      ctx.globalAlpha = this.carry.alpha ?? 0.7; this.drawIcon(ctx, this.carry.node, this.at.x - 16, this.at.y - 16, this.carry.node ? 0 : this.carry.id); ctx.globalAlpha = 1;
     }
+    wearing('Tip');
+    beginPlaces('Tip', ctx, null);
     const ty = this.tip?.above ? { bottom: this.tip.above } : null;
-    if (this.tip?.item) this.drawItemTip?.(ctx, this, this.tip.item, this.mouse.x + 14, ty ?? this.mouse.y + 18);
-    else if (this.tip?.skill) this.drawSkillTip?.(ctx, this, this.tip.skill, this.mouse.x, ty ?? this.mouse.y + 20, !!this.tip.noLevels);
-    else if (this.tip?.draw) this.tip.draw(ctx, this.mouse.x + 14, this.mouse.y + 18);   // a tooltip that draws itself
-    else if (this.tip) drawTip(ctx, this.tip, this.mouse.x + 14, this.mouse.y + 18);
+    if (this.tip?.item) this.drawItemTip?.(ctx, this, this.tip.item, this.at.x + 14, ty ?? this.at.y + 18);
+    else if (this.tip?.skill) this.drawSkillTip?.(ctx, this, this.tip.skill, this.at.x, ty ?? this.at.y + 20, !!this.tip.noLevels);
+    else if (this.tip?.draw) this.tip.draw(ctx, this.at.x + 14, this.at.y + 18);   // a tooltip that draws itself
+    else if (this.tip) drawTip(ctx, this.tip, this.at.x + 14, this.at.y + 18);
+    endPlaces();
+    wearing(null);
   }
 }
 

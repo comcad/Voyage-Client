@@ -1,3 +1,4 @@
+import { dress } from '../kit/look.js';
 import { music, sfx } from '../../data/audio.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { settings, saveSettings, MOB_INFO, FPS_CHOICES } from '../../app/settings.js';
@@ -263,7 +264,7 @@ export class SysOptWin extends Win {
     ctx.drawImage(bg, 0, ROWS_END, 299, ART_H - ROWS_END, 0, ROWS_END + ADDED * 30, 299, ART_H - ROWS_END);
     // the rows' fixed lettering, drawn once
     if (!this.letters) {
-      const c = this.letters = document.createElement('canvas'), lc = c.getContext('2d');
+      const c = this.letters = document.createElement('canvas'), lc = dress(c.getContext('2d'));
       c.width = 299; c.height = ADDED * 30;
       this.label(lc, 'MOBILE', 32, 6); this.label(lc, 'UI', 32, 16);
       this.label(lc, 'FOR PHONES AND TABLETS', CHECK_X + 16, ROW_Y(MOBILE_ROW) - 3 - ROWS_END, '#224466', null, SMALL, false);

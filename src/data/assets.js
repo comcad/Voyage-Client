@@ -107,7 +107,7 @@ export class Assets {
     // one that failed to load (a dropped connection) is tried again 5s later, three tries in all
     const retry = e?.err && e.tries < 3 && performance.now() - e.failedAt > 5000;
     if (!e || retry) {
-      e = { img: null, ready: false, tries: e?.tries || 0, src: `${this.base}/${node._canvas}${node._canvas.startsWith('_sheets/') ? '' : pictureVersion(node._canvas)}`, pri: this.waiting.length, started: false, sheet: node._canvas.startsWith('_sheets/') ? node : null };
+      e = { key: node._canvas, img: null, ready: false, tries: e?.tries || 0, src: `${this.base}/${node._canvas}${node._canvas.startsWith('_sheets/') ? '' : pictureVersion(node._canvas)}`, pri: this.waiting.length, started: false, sheet: node._canvas.startsWith('_sheets/') ? node : null };
       e.promise = new Promise((res) => { e.settle = res; });
       this.imgCache.set(node._canvas, e);
     }
@@ -143,6 +143,7 @@ export class Assets {
     const release = () => { if (held) { held = false; this.inFlight--; this._pump(); } };
     const img = new Image();
     e.img = img;
+    img.lookKey = e.key;   // (which picture it is, for a look's rules: ui/kit/lookplaces.js)
     const finish = (ok) => { if (settled) return; settled = true; clearTimeout(guard); release(); e.settle(ok ? img : null); };
     // decoded before it counts as loaded: drawn undecoded, the first frame that shows it would decode it there and then
     img.onload = () => { const done = () => { e.ready = true; this.loaded++; this.loadedPx += img.naturalWidth * img.naturalHeight; if (e.sheet) this.sheets++; finish(true); }; if (img.decode) img.decode().then(done, done); else done(); };

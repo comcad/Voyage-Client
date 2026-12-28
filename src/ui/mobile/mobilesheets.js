@@ -32,6 +32,7 @@ import { PANELS as PS_PANELS, FIRST_JOBS as PS_FIRST } from '../social/partysear
 import { ICONS as FAMILY_ICONS } from '../social/family.js';
 import { endedText } from '../npc/medal.js';
 import { classed as el } from '../kit/dom.js';
+import { mobileCss, mobileInk } from '../kit/look.js';
 import { isMadeJob } from '../../data/jobs.js';
 
 const INV_TABS = [[1, 'Equip'], [2, 'Use'], [3, 'Set-up'], [4, 'Etc'], [5, 'Cash']];
@@ -282,7 +283,7 @@ export class MobileSheets {
     this.hud = hud; this.g = hud.g;
     if (!document.getElementById('mhud-sheet-css')) {
       const s = document.createElement('style');
-      s.id = 'mhud-sheet-css'; s.textContent = CSS;
+      s.id = 'mhud-sheet-css'; s.textContent = mobileCss(CSS);
       document.head.append(s);
     }
     const n = this.el = el('div', 'mh-sheet mh-glass');
@@ -1467,7 +1468,7 @@ export class MobileSheets {
         if (r.icon) { const im = this.img(r.icon); im.style.verticalAlign = 'middle'; box.append(im); continue; }
         if (r.t === undefined) continue;
         const sp = el('span', null, r.t);
-        if (r.color) sp.style.color = r.color;
+        if (r.color) sp.style.color = mobileInk(r.color);
         if (r.bold) sp.style.fontWeight = '800';
         box.append(sp);
       }

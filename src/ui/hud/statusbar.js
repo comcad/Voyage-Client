@@ -1,3 +1,5 @@
+import { windowPoint, withWindow, versionOf, sizeOf } from '../kit/lookplaces.js';
+import { colourIn } from '../kit/look.js';
 import { isCanvas } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
 import { EXP, jobName, itemIcon, itemKeyType } from '../../data/data.js';
@@ -69,6 +71,7 @@ const MENU_ITEMS = {
 export class StatusBar {
   constructor(game, layer) {
     this.game = game; this.assets = game.assets; this.layer = layer;
+    this.lookName = 'StatusBar'; this.k = 1;
     this.y = 0; this.ox = 0; this.side = false; this.lines = []; this.menu = null; this.chatTarget = 'all'; this.targetMenu = false;
     this.mouse = { x: -1, y: -1 }; this.hovered = null; this.quick = [];
     this.quickLevel = (() => { try { const v = localStorage.getItem(QUICK_KEY); return v === '0' ? 0 : v === '2' ? 2 : 1; } catch { return 1; } })();
@@ -110,7 +113,7 @@ export class StatusBar {
     // size (20x19, its own frame drawn over the cell's); the pencil keeps the right one
     this.claimBtn = this.btn(S.BtClaim, NOTICE_BOX.x, () => y() + NOTICE_BOX.y, () => g.openReport());
 
-    this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: '#000' });
+    this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: colourIn('StatusBar', '#000') });
     this.chat.el.classList.add('chatinput');
     this.chat.show(false);
     this.chat.el.addEventListener('keydown', (e) => this.chatKey(e));
@@ -160,6 +163,9 @@ export class StatusBar {
    * right, kept 2px in from the edge. Everything else here is in the bar's own space, x 0 at its left edge.
    */
   layout(viewW, viewH) {
+    // (a look can have a version of the bar for this size of screen, and have it larger: it is then laid out on a smaller one)
+    this.lookName = versionOf('StatusBar', viewW, viewH); this.k = sizeOf(this.lookName);
+    viewW /= this.k; viewH /= this.k;
     this.y = Math.ceil(viewH) - BAR_H;   // on a whole pixel; a fractional screen height runs off the bottom
     this.side = viewW >= BAR_W + 2 * QUICK_X - QUICK_W;
     const mid = (viewW - BAR_W) >> 1;
@@ -168,7 +174,7 @@ export class StatusBar {
   }
 
   /** Lay the chat field over the canvas: box = the canvas' on-screen rect relative to the UI layer. */
-  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; this.chat.layout(box, scale); }
+  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); }
 
   /** Opens the input: minimized, the log's line moves up a row for it (state 2). */
   focusChat(prefix = '') {
@@ -399,7 +405,7 @@ export class StatusBar {
   }
   /** The mouse wheel over the log: one line a notch. */
   wheel(x, y, dy) {
-    x -= this.ox;
+    [x, y] = this.lookAt(x, y);
     const b = this.logBox();
     if (this.hidden || this.inMenu(x, y) || x >= CHAT_W || y < b.top || y >= b.top + b.h || !dy) return false;
     this.scrollBy(Math.sign(dy));
@@ -467,7 +473,7 @@ export class StatusBar {
   /** The tooltip for the quick slot under the mouse: the item's, or the skill's. */
   quickTip(x, y) {
     if (settings.mobileUi) return null;
-    x -= this.ox;
+    [x, y] = this.lookAt(x, y);
     // the buttons' hints (String/ToolTipHelp.img/Game/Button): Cash Shop, Menu, Key Config., Show / Hide Quick Slot
     const bt = this.allButtons().find((b) => !this.menu?.buttons.includes(b) && b.hit(x, y));
     const help = bt && this.btnHelp?.[this.helpKey(bt)];
@@ -515,7 +521,7 @@ export class StatusBar {
   /** A skill, or a Use item, dropped from a window onto a quick slot binds it to that key. */
   dropOnQuickSlot(x, y, c) {
     if (settings.mobileUi) return;
-    x -= this.ox;
+    [x, y] = this.lookAt(x, y);
     if (!this.quickOpen || this.inMenu(x, y)) return;
     const i = this.slotAt(x, y);
     if (i < 0) return;
@@ -546,7 +552,8 @@ export class StatusBar {
   /** Canvas-space pointer events from Game. Returns true when the UI took the event. */
   pointer(type, x, y) {
     if (settings.mobileUi) return false;   // hidden for MOBILE UI
-    x -= this.ox;
+    [x, y] = this.lookAt(x, y, type !== 'down' && !!this.pressed);
+    if (type !== 'move') this.pressed = type === 'down';
     this.mouse = { x, y };
     // an open pop-up menu sits on top: what's under it doesn't take the mouse
     const onMenu = this.inMenu(x, y);
@@ -631,7 +638,11 @@ export class StatusBar {
     return !!m && x >= m.x && x < m.x + m.bg._w && y >= m.y && y < m.y + m.bg._h;
   }
 
-  contains(x, y) { return !settings.mobileUi && this.hit(x - this.ox, y); }
+  contains(x, y) { return !settings.mobileUi && this.hit(...this.lookAt(x, y)); }
+  /** Where the bar is on the screen, for a look that moved things on it (its places are those of an 800x600 screen). */
+  get lookWin() { const b = (this.lookBox ??= { w: 800, h: 600, deep: BAR_H }); b.x = this.ox; b.y = this.y - 529; b.tx = b.x * this.k; b.ty = b.y * this.k; return b; }
+  /** A point on the screen as the bar has it: [x, y], from its left end. */
+  lookAt(x, y, hold) { const p = windowPoint(this.lookName, this.lookWin, x, y, hold); return p.dead ? [-9999, -9999] : [p.x - this.ox, p.y]; }
   hit(x, y) {
     if (y >= this.y && x >= 0 && x < BAR_W) return true;
     // the open log (and the line over the bar while typing) takes clicks; above it they reach the map

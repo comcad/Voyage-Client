@@ -204,7 +204,9 @@ well. [Voyage-Editor](https://github.com/comcad/Voyage-Editor) writes them when 
 same game. The client looks at `customs` again whenever a page asks for its settings (a couple of seconds apart at
 most), and players get a changed file the next time they change maps; restarting the client does no harm either.
 Classes and skills made in the editor come the same way (`customs/Etc/CustomJobs.img.json` and `customs/Skill/`); restart
-the client after publishing those. The assets folder itself is only ever read. Delete a file from `customs` and the game is as the assets have it again.
+the client after publishing those. A UI look is the same: changed UI files and pictures in `customs/UI/`, and in
+`customs/UI/CustomUI.img.json` the colours the client writes text in and what is moved or added in its windows. A login
+screen of your own is in `customs/UI/CustomLogin.img.json`. The assets folder itself is only ever read. Delete a file from `customs` and the game is as the assets have it again.
 
 ## 📁 Project Layout
 
