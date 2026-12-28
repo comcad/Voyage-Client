@@ -1,4 +1,4 @@
-import { beginPlaces, endPlaces, placesOf, windowPoint, withWindow, hasPlaces, layOut } from '../kit/lookplaces.js';
+import { beginPlaces, endPlaces, placesOf, windowPoint, withWindow, hasPlaces, layOut, layered, beginLayers, endLayers, beginGroup, groupPart, endGroup } from '../kit/lookplaces.js';
 import { dress, wearing, colourIn } from '../kit/look.js';
 import { GameMap } from '../../world/map.js';
 import { LoginSession } from '../../net/login.js';
@@ -280,6 +280,9 @@ export class LoginScene {
     if (this.pan?.leaving && this.pan.leaving !== this.screen && !this.pan.leaving.closeAtOnce) shown.unshift([this.pan.leaving, this.pan.leavingY]);
     // scene layers above the screen's uiLayer (e.g. the title light rays) draw over its buttons
     const ui = Math.min(...shown.map(([l]) => l?.uiLayer ?? 7));
+    // (a step whose things are in another order than the game's: from here on its drawing is put in it)
+    const sorted = !!own && layered(own.inView(this.camY).map((v) => `Login.${v.name}`));
+    if (sorted) beginLayers(ctx);
     if (own) { wearing(null); own.items(ctx, this.camY, 'sky'); wearing('Login'); }
     if (V.plain) signs((y) => { for (let l = 0; l <= ui; l++) this.scene.drawLayer(ctx, camOf(y), l); }); else this.wideSigns(0, ui);
     if (own) { wearing(null); own.items(ctx, this.camY, 'back'); wearing('Login'); }
@@ -315,6 +318,7 @@ export class LoginScene {
       ctx.restore();
     }
     if (own) { wearing(null); own.items(ctx, this.camY, 'front'); wearing('Login'); }
+    if (sorted) endLayers();
     ctx.save(); ctx.translate(V.ox, V.oy); ctx.scale(V.z, V.z);
     for (const [i, d] of this.dialogs.entries()) {
       // notices slide in from (+20, -20) while fading in, and fade out on close
@@ -1568,24 +1572,29 @@ export class LoginScene {
         drawFront: (ctx) => {
           for (let i = 0; i < perPage; i++) {
             const idx = page * perPage + i, x = placeX(i);
+            beginGroup(`player${i + 1}`);   // (moved, a character takes all that goes with it along)
             if (idx >= list.chars.length) {
               if (idx < list.slots) { shadow.x = ghost.x = x; shadow.y = ghost.y = footY; shadow.draw(ctx, this.assets); ghost.draw(ctx, this.assets); }
               continue;
             }
             const c = list.chars[idx], look = looks[idx], a = anim[idx];
-            const bd = backdrops[idx]; bd.x = x; bd.y = footY; bd.draw(ctx, this.assets);
+            const bd = backdrops[idx]; bd.x = x; bd.y = footY;
+            groupPart('lamp'); bd.draw(ctx, this.assets); groupPart();
             if (idx === sel) { beam.x = 260 + 125 * i; beam.y = 0; beam.draw(ctx, this.assets); }
-            drawParts(ctx, this.assets, look.compose(a.act || look.standAction(), a.frame), x, footY, CHAR_FACING_RIGHT);
+            groupPart('body'); drawParts(ctx, this.assets, look.compose(a.act || look.standAction(), a.frame), x, footY, CHAR_FACING_RIGHT); groupPart();
             if (idx === sel) { sparkle.x = 260 + 125 * i; sparkle.y = 0; sparkle.draw(ctx, this.assets); }
             this.nameTag(ctx, c.stats.name, x, footY + 2, idx === sel);
           }
+          endGroup();
           for (const a of arrows) arrowSpr(a).draw(ctx, this.assets);
           layer.hotspots = arrows.map((a) => a.r);
           if (sel >= 0 && panel.scroll) {
             const at = panelAt();
             panel.scroll.x = at.x - 20; panel.scroll.y = at.y - 25;
+            beginGroup('info', at.x - 152, at.y - 160);
             panel.scroll.draw(ctx, this.assets);
             if (panel.scroll.anim.done) this.drawCharInfo(ctx, list.chars[sel], at.x, at.y, Math.min(1, panel.t / 80));
+            endGroup();
           }
           if (hint.fade === null || hint.fade < 1000) this.tabHint(ctx, hint.fade === null ? 1 : 1 - hint.fade / 1000);
         },
@@ -1736,7 +1745,9 @@ export class LoginScene {
             if (!at) return;
             const cx = VW.x + 117 * at.c, cy = VW.y + 117 * at.r;
             if (i === sel) { selFx.x = cx + 79; selFx.y = cy + 122; selFx.draw(ctx, this.assets); }
+            beginGroup(null, 0, 0, [cx + 54, cy + 86, 40, 64]); groupPart('body');
             drawParts(ctx, this.assets, looks[i].compose(anim[i].act || looks[i].standAction(), anim[i].frame), cx + 74, cy + 150, CHAR_FACING_RIGHT);
+            endGroup();
             const icon = this.assets.image(VA.WorldIcons[c.world]);
             if (icon) ctx.drawImage(icon, cx + 26, cy + 155);
             this.nameTag(ctx, c.stats.name, cx + 47, cy + 159, false, { fromLeft: true });   // grey even when selected

@@ -7,33 +7,82 @@
  *   pic:  the place of a picture or a button in the asset files, wherever this window draws it
  *   kind: 'text' or 'box' with at: [x, y] or [x, y, w, h], where the window writes it or fills it (from its corner)
  *   kind: 'area' with at: [x, y, w, h]: everything that is drawn wholly within it
+ *   group: a name of GROUPS: a thing drawn as many that is one to a look (a character with all that goes with it)
  * and what becomes of them: move [right, down], hide, size (percent), see, flip (pictures), ink, edge (an outline), font
- * (pixels), bold, face, say (words in place of the game's, {} where the game's go).
+ * (pixels), bold, face, say (words in place of the game's, {} where the game's go), apart (a character's lamp stays).
+ * layers: { 0: { put, over } } is the order things are drawn in, where it isn't the game's: `put` goes right over `over`,
+ * or under everything (""), one after the other. Each is a picture's place, or "text:x,y", "box:x,y,w,h", "group:name" or
+ * "own:0" (yours; "own:char:0" on a step of the login).
  */
 export const FACES = ['Arial', 'Tahoma', 'Georgia', 'Verdana', 'Courier New', 'Impact', 'Comic Sans MS'];
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), pair = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 
+/**
+ * The groups, all on the login's character screen: the three places a character stands (with its lamp, its lights and
+ * its name), and what is told of the one picked, which is told here as if that were the first. `box` is what an area has
+ * to take in to have all of it, `foot` the point that stays where it is when it is made larger.
+ */
+export const GROUPS = {
+  player1: { box: [232, 306, 40, 64], foot: [252, 370] }, player2: { box: [357, 306, 40, 64], foot: [377, 370] }, player3: { box: [482, 306, 40, 64], foot: [502, 370] },
+  info: { box: [132, 135, 217, 158], foot: [240, 214] },
+};
+/** A layer's name read: what it is of. */
+function layerRef(name, keysOf) {
+  const m = /^(text|box|group|own):(.*)$/.exec(name);
+  if (!m) return { kind: 'picture', keys: new Set(keysOf(name)) };
+  return m[1] === 'text' || m[1] === 'box' ? { kind: m[1], at: m[2].split(',').map(Number) } : { kind: m[1], id: m[2] };
+}
+/** Whether a drawing ({ kind, key, x, y, w, h, group, own }, where the window has it) is of a layer. */
+function isOf(l, d) {
+  if (l.kind === 'group') return d.group === l.id;
+  if (l.kind === 'own') return d.own === l.id;
+  if (d.own !== undefined || d.kind !== l.kind) return false;
+  if (l.kind === 'picture') return l.keys.has(d.key);
+  return l.kind === 'text' ? near(l.at[0], d.x, 6) && near(l.at[1], d.y, 2) : l.at.every((v, i) => near(v, [d.x, d.y, d.w, d.h][i], 1));
+}
+/** Drawings in the order a look has them; those `mine` says no to stay where they are. */
+export function inLayers(layers, draws, mine = () => true) {
+  let all = draws;
+  for (const { put, over } of layers) {
+    const some = [], rest = [];
+    for (const d of all) (mine(d) && isOf(put, d) ? some : rest).push(d);
+    if (!some.length) continue;
+    let at = 0;
+    if (over) { for (let i = rest.length; i > 0 && !at; i--) if (mine(rest[i - 1]) && isOf(over, rest[i - 1])) at = i; if (!at) continue; }
+    all = [...rest.slice(0, at), ...some, ...rest.slice(at)];
+  }
+  return all;
+}
+
 /** A window's rules made ready; `keysOf(pic)`: what its pictures are told by. Null when there is nothing to do. */
 export function readPlaces(t, keysOf) {
   if (!isObj(t)) return null;
-  const c = { k: Math.max(0.5, Math.min(3, (Number(t.size) || 100) / 100)), see: typeof t.see === 'number' ? Math.max(0, Math.min(1, t.see)) : 1, face: FACES.includes(t.face) ? t.face : null, pics: new Map(), text: [], box: [], area: [], items: [], moved: false };
+  const c = { k: Math.max(0.5, Math.min(3, (Number(t.size) || 100) / 100)), see: typeof t.see === 'number' ? Math.max(0, Math.min(1, t.see)) : 1, face: FACES.includes(t.face) ? t.face : null, pics: new Map(), groups: new Map(), layers: [], text: [], box: [], area: [], items: [], moved: false };
   for (const n of Object.keys(t.pieces || {}).sort((a, b) => a - b)) {
     const r = t.pieces[n];
     if (!isObj(r)) continue;
-    if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); c.pics.get(k).push(r); }
+    if (typeof r.group === 'string') c.groups.set(r.group, r);
+    else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); c.pics.get(k).push(r); }
     else if (['text', 'box', 'area'].includes(r.kind) && Array.isArray(r.at)) c[r.kind].push(r); else continue;
     if (r.hide || r.size || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
   }
-  c.items = Object.keys(t.pictures || {}).sort((a, b) => a - b).map((k) => t.pictures[k]).filter(isObj);
-  c.rules = c.pics.size + c.text.length + c.box.length + c.area.length;
-  return c.rules || c.items.length || c.k !== 1 || c.see !== 1 || c.face ? c : null;
+  c.items = Object.keys(t.pictures || {}).sort((a, b) => a - b).filter((k) => isObj(t.pictures[k])).map((k) => ({ ...t.pictures[k], id: k }));
+  for (const n of Object.keys(t.layers || {}).sort((a, b) => a - b)) { const l = t.layers[n]; if (typeof l?.put === 'string' && typeof l.over === 'string') c.layers.push({ put: layerRef(l.put, keysOf), over: l.over ? layerRef(l.over, keysOf) : null }); }
+  c.rules = c.groups.size + c.pics.size + c.text.length + c.box.length + c.area.length;
+  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face ? c : null;
 }
 const near = (a, b, d) => Math.abs(a - b) <= d;
+const holds = ([ax, ay, aw, ah], x, y, w, h) => x >= ax - 1 && y >= ay - 1 && x + w <= ax + aw + 1 && y + h <= ay + ah + 1;
+/**
+ * Whether an area takes in a thing. g: the group it is of, { name, box, foot, body, lamp }: an area takes in all of a
+ * group or, but for its body (the character, which is never torn apart), what there is of it inside.
+ */
+export function inArea(at, x, y, w, h, g = null) { const all = !!g?.box && holds(at, ...g.box); return all || (!g?.body && holds(at, x, y, w, h)); }
 /**
  * What becomes of one thing a window draws, null for nothing: { dx, dy, hide, size, see, ... }. x and y are from the
  * window's corner: a text's are where it is written from (its middle when it is centred), the others' a corner.
  */
-export function ruleFor(c, kind, key, x, y, w = 0, h = 0) {
+export function ruleFor(c, kind, key, x, y, w = 0, h = 0, g = null) {
   let out = null;
   const add = (r) => {
     out ??= { dx: 0, dy: 0, size: 1, see: 1, hide: false };
@@ -47,7 +96,14 @@ export function ruleFor(c, kind, key, x, y, w = 0, h = 0) {
   if (kind === 'picture') { for (const r of c.pics.get(key) || []) add(r); } else for (const r of c[kind]) {
     if (kind === 'text' ? near(r.at[0], x, 6) && near(r.at[1], y, 2) : near(r.at[0], x, 1) && near(r.at[1], y, 1) && (near(r.at[3], h, 1) || near(r.at[2], w, 1))) add(r);
   }
-  for (const r of c.area) { const [ax, ay, aw, ah] = r.at; if (x >= ax - 1 && y >= ay - 1 && x + w <= ax + aw + 1 && y + h <= ay + ah + 1) add(r); }
+  for (const r of c.area) if (inArea(r.at, x, y, w, h, g)) add(r);
+  const all = g && c.groups.get(g.name);
+  if (all && !(all.apart && g.lamp)) {
+    const k = (all.size || 100) / 100, dx = out?.dx || 0, dy = out?.dy || 0;
+    add(all);
+    if (k !== 1) { out.dx += (x + w / 2 + dx - g.foot[0]) * (k - 1); out.dy += (y + h / 2 + dy - g.foot[1]) * (k - 1); }
+    if (all.hide) out.button = true;
+  }
   return out;
 }
 /** A canvas font ("bold 12px Arial") as a rule, and the window's own font, have it. */

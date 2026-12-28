@@ -1,5 +1,5 @@
 import { config } from '../../app/config.js';
-import { placesOf, beginPlaces, endPlaces } from '../kit/lookplaces.js';
+import { placesOf, beginPlaces, endPlaces, asOwn } from '../kit/lookplaces.js';
 import { STEP_AT, W, H, viewOf, screenOf, hasSky, hasScenery, drawBehind, drawItems, boxOf } from './login-art.js';
 
 /**
@@ -43,7 +43,7 @@ class OwnLogin {
   }
   /** A picture as large as the screen. */
   sheet(draw) { const c = document.createElement('canvas'); c.width = this.view.w; c.height = this.view.h; draw(c.getContext('2d')); return c; }
-  items(ctx, camY, layer) { const t = this.now(); this.at(ctx, camY, (s) => drawItems(ctx, s, layer, t, this.image, this.view)); }
+  items(ctx, camY, layer) { const t = this.now(); this.each(ctx, camY, ({ s, name }) => { if (s) drawItems(ctx, s, layer, t, this.image, this.view, (i, draw) => asOwn(`Login.${name}`, i.id, draw)); }); }
   /** Draws the game's sky (or its signs) only on the screens that have it. */
   theirs(ctx, camY, sky, draw) {
     const all = this.inView(camY), some = all.filter(({ s }) => (sky ? hasSky(s) : hasScenery(s)));
@@ -61,7 +61,7 @@ class OwnLogin {
   /** The address of the picture under a point, if it has one. */
   linkAt(ctx, camY, x, y) {
     const v = this.inView(camY).find((q) => q.y === 0), t = this.now();
-    for (const i of (v?.s?.pictures || []).slice().reverse()) { if (!/^https?:\/\//.test(i.link || '')) continue; const b = boxOf(ctx, i, t, this.view); if (b && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) return i.link; }
+    for (const i of (v?.s?.pictures || []).slice().reverse()) { if (i.hide || !/^https?:\/\//.test(i.link || '')) continue; const b = boxOf(ctx, i, t, this.view); if (b && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) return i.link; }
     return null;
   }
   /** A login of another size than the game's: how large it is on the window. */

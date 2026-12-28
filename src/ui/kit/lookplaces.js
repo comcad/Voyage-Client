@@ -6,7 +6,7 @@
  * What was drawn where is kept from one frame to the next, so that a point on a moved thing is told to the window as the
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
-import { readPlaces, ruleFor, fontFor, wordsFor, isGround, versionFor } from './lookrules.js';
+import { readPlaces, ruleFor, fontFor, wordsFor, isGround, versionFor, inLayers, GROUPS } from './lookrules.js';
 import { drawItem, layerOf } from '../login/login-art.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
@@ -19,14 +19,14 @@ export async function loadPlaces(all, assets) {
   const made = new Map();
   for (const [name, t] of Object.entries(all || {})) {
     const keys = new Map();
-    for (const r of Object.values(t?.pieces || {})) {
-      if (typeof r?.pic !== 'string' || keys.has(r.pic)) continue;
-      const cut = r.pic.indexOf('.img/') + 4, tree = cut > 4 ? await assets.json(r.pic.slice(0, cut)).catch(() => null) : null;
-      let n = tree; for (const s of r.pic.slice(cut + 1).split('/')) n = n?.[s];
-      keys.set(r.pic, canvasesIn(n));
+    for (const pic of [...Object.values(t?.pieces || {}).map((r) => r?.pic), ...Object.values(t?.layers || {}).flatMap((l) => [l?.put, l?.over])]) {
+      if (typeof pic !== 'string' || keys.has(pic)) continue;
+      const cut = pic.indexOf('.img/') + 4, tree = cut > 4 ? await assets.json(pic.slice(0, cut)).catch(() => null) : null;
+      let n = tree; for (const s of pic.slice(cut + 1).split('/')) n = n?.[s];
+      keys.set(pic, canvasesIn(n));
     }
     const c = readPlaces(t, (pic) => keys.get(pic) || []);
-    if (c) { c.assets = assets; made.set(name, c); }
+    if (c) { c.name = name; c.assets = assets; made.set(name, c); }
   }
   places = made.size ? made : null;
   versions = Object.keys(all || {}).some((n) => n.includes('@')) ? Object.keys(all) : null;
@@ -35,6 +35,52 @@ export const hasPlaces = () => !!places;
 
 /** Whether a look has anything to do to a window. */
 export const placesOf = (name) => !!places?.has(name);
+/**
+ * A window whose things are in another order than the game draws them has its drawing kept as it is made, each piece with
+ * all the canvas was set to, and is drawn from that once it is all there. The login's screen is many windows: it says
+ * itself where that begins and ends (beginLayers, endLayers).
+ */
+let queue = null, own = null, group = null;
+const FOR_ALL = ['globalAlpha', 'globalCompositeOperation', 'imageSmoothingEnabled', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'filter'];
+// (the ones a picture doesn't go by: a canvas is slow to tell them, and most of what is drawn is pictures)
+const FOR_INK = ['shadowColor', 'font', 'lineWidth', 'lineJoin', 'lineCap', 'textAlign', 'textBaseline', 'fillStyle', 'strokeStyle'], KEPT = [...FOR_ALL, ...FOR_INK];
+// (a look swaps the colours a canvas is given: one read back from it, or a rule's own, is put there as it is)
+const PENS = {};
+const setPen = (ctx, pen, v) => { (PENS[pen] ??= Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, pen)).set.call(ctx, v); };
+export const layered = (names) => names.some((n) => places?.get(n)?.layers.length);
+export function beginLayers(ctx) { queue = { ctx, all: [], clips: [], saved: [], wins: new Set(), path: null, m: null }; }
+export function endLayers() {
+  const q = queue;
+  queue = null;
+  if (!q) return;
+  let all = q.all;
+  for (const name of new Set(all.map((d) => d.name))) { const c = places?.get(name); if (c?.layers.length) all = inLayers(c.layers, all, (d) => d.name === name); }
+  const { ctx } = q;
+  // (only what is different from the drawing before is set again)
+  let clips = null, now = [], m = null;
+  ctx.save();
+  for (const d of all) {
+    if (d.clips !== clips) {
+      if (clips) { ctx.restore(); ctx.save(); }
+      for (const c of d.clips) { ctx.setTransform(c.m); ctx.clip(c.path); }
+      clips = d.clips; now = []; m = null;
+    }
+    if (!m || m.a !== d.m.a || m.b !== d.m.b || m.c !== d.m.c || m.d !== d.m.d || m.e !== d.m.e || m.f !== d.m.f) ctx.setTransform(m = d.m);
+    for (let k = 0; k < d.kept.length; k++) if (now[k] !== d.kept[k]) { now[k] = d.kept[k]; if (KEPT[k].endsWith('Style')) setPen(ctx, KEPT[k], now[k]); else ctx[KEPT[k]] = now[k]; }
+    d.draw();
+  }
+  ctx.restore();
+  // (what is on top is what the mouse finds)
+  if (q.wins.size) { const hits = new Map([...q.wins].map((w) => [w, []])); for (const d of all) if (d.hit) hits.get(d.win)?.push(d.hit); for (const [w, h] of hits) seen.set(w, h); }
+}
+/** From here to endGroup, what is drawn is group `name` (lookrules.js; null: only one thing to an area); ox, oy: how far it is from where the rules have it. */
+export function beginGroup(name, ox = 0, oy = 0, box = null) { if (places) group = { name, box, ...GROUPS[name], ox, oy, body: false, lamp: false }; }
+/** Which part of the group comes next: 'body', 'lamp' or none. */
+export function groupPart(part = null) { if (group) { group.body = part === 'body'; group.lamp = part === 'lamp'; } }
+export function endGroup() { group = null; }
+/** While one of a look's own is drawn: `id` (its number, on the login after its step), on window `name`. */
+export function asOwn(name, id, draw) { const was = own; own = { name, id }; try { draw(); } finally { own = was; } }
+
 /** The version of a window for a screen of w by h (lookrules.js). */
 export const versionOf = (name, w, h) => (versions ? versionFor(versions, name, w, h) : name);
 /**
@@ -47,14 +93,19 @@ export function beginPlaces(name, ctx, win, more = false) {
   if (!c) return;
   if (win && c.k !== 1) { ctx.save(); ctx.translate(win.tx ?? win.x, win.ty ?? win.y); ctx.scale(c.k, c.k); ctx.translate(-win.x, -win.y); }
   cur = c; c.ctx = ctx; c.win = win; c.w = win?.w || 0; c.h = win?.h || 0; c.deep = win?.deep; c.m = ctx.getTransform(); c.drawn = (more && seen.get(win)) || [];
+  c.mine = !!win && c.layers.length > 0 && !queue;
+  if (c.mine) beginLayers(ctx);
   c.wait = !!win && c.items.some((i) => layerOf(i) === 'back');
   if (win) items(c, 'sky');
 }
 export function endPlaces() {
   const c = cur;
+  group = null;
   if (!c) return;
   if (c.win) { if (c.wait) { c.wait = false; items(c, 'back'); } items(c, 'front'); seen.set(c.win, c.drawn); }
+  if (c.win && queue) queue.wins.add(c.win);
   cur = null;
+  if (c.mine) endLayers();
   if (c.win && c.k !== 1) c.ctx.restore();
 }
 /** The look's own pictures and words on a window. */
@@ -67,7 +118,7 @@ function items(c, layer) {
   for (const i of some) {
     ctx.save();
     if (i.drift) { ctx.beginPath(); ctx.rect(0, 0, c.w, c.h); ctx.clip(); }
-    drawItem(ctx, i, performance.now() - t0, (n) => c.assets.image(n), { w: c.w, h: c.h });
+    asOwn(c.name, String(i.id), () => drawItem(ctx, i, performance.now() - t0, (n) => c.assets.image(n), { w: c.w, h: c.h }));
     ctx.restore();
   }
   ctx.restore();
@@ -77,76 +128,118 @@ function items(c, layer) {
 /** Makes a canvas go by the rules while a window that has some draws on it. */
 export function layOut(ctx) {
   const N = {};
-  for (const k of ['drawImage', 'fillText', 'strokeText', 'fillRect', 'strokeRect', 'rect', 'fill', 'stroke']) N[k] = ctx[k].bind(ctx);
-  /** Where (x, y) is from the window's corner, however the canvas was moved since the window began. */
-  const from = (c, x, y) => { const m = ctx.getTransform(), k = c.m.a || 1; return [(m.a * x + m.e - c.m.e) / k - c.win.x, (m.d * y + m.f - c.m.f) / k - c.win.y]; };
+  for (const k of ['drawImage', 'fillText', 'strokeText', 'fillRect', 'strokeRect', 'rect', 'fill', 'stroke', 'clip', 'save', 'restore']) N[k] = ctx[k].bind(ctx);
+  /**
+   * Where a thing is from the window's corner, however the canvas was moved since the window began: { x, y, w, h }, and
+   * how a pixel of the window is on the canvas as it is (fx, fy: -1 in what is drawn mirrored, a character).
+   */
+  const from = (c, x, y, w = 0, h = 0) => {
+    const m = ctx.getTransform(), k = c.m.a || 1, fx = m.a / k || 1, fy = m.d / k || 1, x0 = (m.a * x + m.e - c.m.e) / k - c.win.x, y0 = (m.d * y + m.f - c.m.f) / k - c.win.y;
+    return { x: fx < 0 ? x0 + w * fx : x0, y: fy < 0 ? y0 + h * fy : y0, w: w * Math.abs(fx), h: h * Math.abs(fy), fx, fy, m };
+  };
+  let last = null;   // (what `look` found of the thing now being drawn)
+  /** Draws a thing now, or keeps it for when its window's order is known. */
+  const put = (draw, picture = false) => {
+    const q = queue, d = last;
+    last = null;
+    if (!q || q.ctx !== ctx) { draw(); return; }
+    const c = cur?.ctx === ctx ? cur : null;
+const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(names.length);
+    for (let i = 0; i < names.length; i++) kept[i] = ctx[names[i]];
+    q.all.push({ name: own?.name ?? c?.name, own: own?.id, kind: d?.kind, key: d?.key, x: d?.x, y: d?.y, w: d?.w, h: d?.h, group: d?.group, hit: d?.hit, win: c?.win, draw, m: d?.m || ctx.getTransform(), clips: q.clips, kept });
+  };
+  ctx.save = () => { if (queue?.ctx === ctx) queue.saved.push(queue.clips); N.save(); };
+  ctx.restore = () => { if (queue?.ctx === ctx && queue.saved.length) queue.clips = queue.saved.pop(); N.restore(); };
+  // (a path can't be read back from a canvas: it is made a second time for what is kept)
+  for (const k of ['moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'roundRect', 'closePath', 'quadraticCurveTo', 'bezierCurveTo']) { const n = ctx[k]?.bind(ctx); if (!n) continue; ctx[k] = (...a) => { if (queue?.ctx === ctx) queue.path?.[k](...a); n(...a); }; }
+  { const n = ctx.beginPath.bind(ctx); ctx.beginPath = () => { if (queue?.ctx === ctx) queue.path = new Path2D(); n(); }; }
+  ctx.clip = (...a) => {
+    const q = queue?.ctx === ctx ? queue : null;
+    if (q) { const path = typeof a[0] === 'object' ? a[0] : q.path; if (path) q.clips = [...q.clips, { m: ctx.getTransform(), path }]; }
+    N.clip(...a);
+  };
   /** Finds what becomes of a thing and notes where it is; the look's pictures on the window's ground come before the first thing that isn't ground. */
   const look = (c, kind, key, x, y, w, h) => {
     if (!c.win) return null;
     const ground = kind === 'picture' && isGround(c, w, h);
     if (c.wait && !ground) { c.wait = false; items(c, 'back'); }
-    if (!c.rules) return null;
-    const [wx, wy] = from(c, x, y), r = ruleFor(c, kind, key, wx, wy, w, h);
+    if (!c.rules && !queue) return null;
+    const g = group, b = from(c, x, y, w, h), wx = b.x, wy = b.y, ox = g?.ox || 0, oy = g?.oy || 0;
+    w = b.w; h = b.h;
+    const r = c.rules ? ruleFor(c, kind, key, wx - ox, wy - oy, w, h, g) : null;
+    last = { kind, key, x: wx - ox, y: wy - oy, w, h, group: g?.name, m: b.m };
     if (c.moved && !ground) {
       const tw = kind === 'text' && r ? ctx.measureText(key).width : w, th = kind === 'text' ? 14 : h, tx = kind !== 'text' ? wx : ctx.textAlign === 'center' ? wx - tw / 2 : ctx.textAlign === 'right' || ctx.textAlign === 'end' ? wx - tw : wx;
-      if (kind !== 'text' || r) c.drawn.push({ x: tx + (r?.dx || 0) - (tw * ((r?.size || 1) - 1)) / 2, y: wy + (r?.dy || 0) - (th * ((r?.size || 1) - 1)) / 2, w: tw * (r?.size || 1), h: th * (r?.size || 1), x0: tx, y0: wy, w0: tw, h0: th, k: r?.size || 1, r, text: kind === 'text' });
+      // (of a group only the body is there for the mouse: a scroll or a light over another character isn't in its way)
+      if ((kind !== 'text' || r) && (!g || g.body)) c.drawn.push(last.hit = { x: tx + (r?.dx || 0) - (tw * ((r?.size || 1) - 1)) / 2, y: wy + (r?.dy || 0) - (th * ((r?.size || 1) - 1)) / 2, w: tw * (r?.size || 1), h: th * (r?.size || 1), x0: tx, y0: wy, w0: tw, h0: th, k: r?.size || 1, r, text: kind === 'text' });
     }
+    if (r?.hide) put(() => {});   // (nothing to see, but still where it was, for the mouse)
+    if (r && (b.fx !== 1 || b.fy !== 1)) { r.dx /= b.fx; r.dy /= b.fy; }
     return r;
   };
   /** Draws with a rule's see-through and colours. */
-  const pens = (c, r, draw) => {
+  const pens = (c, r, draw, picture = false) => {
     const see = c.see * (r?.see ?? 1);
-    if (see === 1 && !r?.ink && !r?.edge) { draw(); return; }
-    ctx.save();
-    if (see !== 1) ctx.globalAlpha *= see;
-    draw();
-    ctx.restore();
+    if (see === 1 && !r?.ink && !r?.edge) { put(draw, picture); return; }
+    put(() => {
+      ctx.save();
+      if (see !== 1) ctx.globalAlpha *= see;
+      draw();
+      ctx.restore();
+    }, picture);
   };
   ctx.drawImage = function (img, p1, p2, p3, p4, p5, p6, p7, p8) {
     const c = cur, args = arguments.length;
-    if (!c || c.ctx !== ctx) { if (args === 3) N.drawImage(img, p1, p2); else if (args === 5) N.drawImage(img, p1, p2, p3, p4); else N.drawImage(img, p1, p2, p3, p4, p5, p6, p7, p8); return; }
+    if (!c || c.ctx !== ctx) {
+      if (queue?.ctx === ctx) { const v = [...arguments]; put(() => N.drawImage(...v), true); return; }
+      if (args === 3) N.drawImage(img, p1, p2); else if (args === 5) N.drawImage(img, p1, p2, p3, p4); else N.drawImage(img, p1, p2, p3, p4, p5, p6, p7, p8);
+      return;
+    }
     const a = [p1, p2, p3, p4, p5, p6, p7, p8].slice(0, args - 1), n = a.length, at = n > 4 ? 4 : 0;
     let x = a[at], y = a[at + 1], w = n === 2 ? img.width : a[at + 2], h = n === 2 ? img.height : a[at + 3];
     const r = look(c, 'picture', img.lookKey, x, y, w, h);
     if (r?.hide) return;
-    if (!r) { pens(c, null, () => N.drawImage(img, ...a)); return; }
+    if (!r) { pens(c, null, () => N.drawImage(img, ...a), true); return; }
     x += r.dx - (w * (r.size - 1)) / 2; y += r.dy - (h * (r.size - 1)) / 2; w *= r.size; h *= r.size;
     pens(c, r, () => {
-      const put = (px, py) => { if (at) N.drawImage(img, a[0], a[1], a[2], a[3], px, py, w, h); else N.drawImage(img, px, py, w, h); };
-      if (r.flip) { ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1); put(0, 0); ctx.restore(); } else put(x, y);
-    });
+      const show = (px, py) => { if (at) N.drawImage(img, a[0], a[1], a[2], a[3], px, py, w, h); else N.drawImage(img, px, py, w, h); };
+      if (r.flip) { ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1); show(0, 0); ctx.restore(); } else show(x, y);
+    }, true);
   };
   const text = (name) => function (t, x, y, ...max) {
     const c = cur;
-    if (!c || c.ctx !== ctx) { N[name](t, x, y, ...max); return; }
+    if (!c || c.ctx !== ctx) { put(() => N[name](t, x, y, ...max)); return; }
     const r = look(c, 'text', String(t), x, y);
     if (r?.hide) return;
     const font = fontFor(ctx.font, r, c.face), says = wordsFor(String(t), r);
     if (!r && font === ctx.font) { pens(c, null, () => N[name](t, x, y, ...max)); return; }
-    ctx.save();
-    ctx.font = font; ctx.globalAlpha *= c.see * (r?.see ?? 1);
     x += r?.dx || 0; y += r?.dy || 0;
-    if (name === 'fillText' && r?.edge) { ctx.strokeStyle = r.edge; ctx.lineWidth = 3; ctx.lineJoin = 'round'; N.strokeText(says, x, y); }
-    if (r?.ink && name === 'fillText') ctx.fillStyle = r.ink;
-    if (name === 'fillText' || !r?.edge) N[name](says, x, y);
-    ctx.restore();
+    put(() => {
+      ctx.save();
+      ctx.font = font; ctx.globalAlpha *= c.see * (r?.see ?? 1);
+      if (name === 'fillText' && r?.edge) { setPen(ctx, 'strokeStyle', r.edge); ctx.lineWidth = 3; ctx.lineJoin = 'round'; N.strokeText(says, x, y); }
+      if (r?.ink && name === 'fillText') setPen(ctx, 'fillStyle', r.ink);
+      if (name === 'fillText' || !r?.edge) N[name](says, x, y);
+      ctx.restore();
+    });
   };
   ctx.fillText = text('fillText'); ctx.strokeText = text('strokeText');
   const box = (name, pen) => function (x, y, w, h) {
     const c = cur;
-    if (!c || c.ctx !== ctx) { N[name](x, y, w, h); return; }
+    if (!c || c.ctx !== ctx) { put(() => N[name](x, y, w, h)); return; }
     const r = look(c, 'box', null, x, y, w, h);
     if (r?.hide) return;
-    pens(c, r, () => { if (r?.ink) ctx[pen] = r.ink; const k = r?.size || 1; N[name](x + (r?.dx || 0) - (w * (k - 1)) / 2, y + (r?.dy || 0) - (h * (k - 1)) / 2, w * k, h * k); });
+    pens(c, r, () => { if (r?.ink) setPen(ctx, pen, r.ink); const k = r?.size || 1; N[name](x + (r?.dx || 0) - (w * (k - 1)) / 2, y + (r?.dy || 0) - (h * (k - 1)) / 2, w * k, h * k); });
   };
   ctx.fillRect = box('fillRect', 'fillStyle'); ctx.strokeRect = box('strokeRect', 'strokeStyle');
   // (a part of a window drawn within a frame of its own, a list: the frame goes with it)
   ctx.rect = function (x, y, w, h) {
     const c = cur;
-    if (c?.win && c.ctx === ctx && c.area.length) { const [wx, wy] = from(c, x, y), r = ruleFor({ ...c, box: [] }, 'box', null, wx, wy, w, h); if (r) { x += r.dx; y += r.dy; } }
+    if (c?.win && c.ctx === ctx && c.area.length) { const b = from(c, x, y, w, h), r = ruleFor({ ...c, box: [] }, 'box', null, b.x, b.y, b.w, b.h); if (r) { x += r.dx / b.fx; y += r.dy / b.fy; } }
+    if (queue?.ctx === ctx) queue.path?.rect(x, y, w, h);
     N.rect(x, y, w, h);
   };
-  for (const k of ['fill', 'stroke']) ctx[k] = (...a) => { const c = cur; if (c && c.ctx === ctx && c.see !== 1) pens(c, null, () => N[k](...a)); else N[k](...a); };
+  for (const k of ['fill', 'stroke']) ctx[k] = (...a) => { const c = cur, v = queue?.ctx === ctx && queue.path && typeof a[0] !== 'object' ? [queue.path, ...a] : a, draw = () => N[k](...v); if (c && c.ctx === ctx && c.see !== 1) pens(c, null, draw); else put(draw); };
   return ctx;
 }
 
@@ -167,10 +260,10 @@ export function windowPoint(name, win, x, y, hold) {
   let to = null;
   if (c.moved) {
     const all = seen.get(win) || [];
-    // (from the top down: what is there now, unless something that was there has been taken away from over it)
-    for (let i = all.length - 1; i >= 0 && !to && !dead; i--) {
+    // (from the top down: what is there now, unless something that was there has been taken away from over it: then only what has come there since)
+    for (let i = all.length - 1; i >= 0 && !to; i--) {
       const b = all[i];
-      if (!b.r?.hide && inside(b, lx, ly)) to = b; else if (b.r && !b.text && (b.r.hide ? b.r.button : b.r.dx || b.r.dy) && wasIn(b, lx, ly)) dead = true;
+      if (!b.r?.hide && inside(b, lx, ly)) { if (dead && b.x === b.x0 && b.y === b.y0 && b.k === 1) break; to = b; } else if (b.r && !b.text && (b.r.hide ? b.r.button : b.r.dx || b.r.dy) && wasIn(b, lx, ly)) dead = true;
     }
     if (!to?.r) for (const r of c.area) if (!r.hide && r.move && inside({ x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], w: r.at[2], h: r.at[3] }, lx, ly)) to = { x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], x0: r.at[0], y0: r.at[1], k: 1 };
     if (to) dead = false; else dead ||= c.area.some((r) => (r.hide || r.move) && inside({ x: r.at[0], y: r.at[1], w: r.at[2], h: r.at[3] }, lx, ly));

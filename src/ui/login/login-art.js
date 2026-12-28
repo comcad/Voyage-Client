@@ -4,7 +4,7 @@
  *
  * A screen: { back: a picture, fit, colour, scenery: false (none of the game's signs), sky: false (none of its sky),
  * pictures: { 0: { frames: { 0: a picture with its delay... } or text, x, y (its top left corner), size (percent), see
- * (0 to 1), flip, at: 'sky' (behind the signs), 'back' (behind the buttons, when left out) or 'front', drift: [right, down] in pixels a second, bob:
+ * (0 to 1), flip, hide, at: 'sky' (behind the signs), 'back' (behind the buttons, when left out) or 'front', drift: [right, down] in pixels a second, bob:
  * [pixels, seconds], link } }, boxes: { id: [right, down]... } } (the boxes: the title's sign with all that is on it, id, pw and check on it; a
  * new character's name board with all that is on it, looks its other board, name the box to type in, who the character).
  */
@@ -25,14 +25,14 @@ const inOrder = (o) => Object.keys(o || {}).sort((a, b) => a - b);
 export const STEP_AT = { title: 0, world: -600, char: -1200, race: -1800, knight: -2400, explorer: -3000, aran: -3600 };
 /** A step's screen with what is for every screen (and, making a character, for all three kinds) under it; null: nothing. */
 export function screenOf(screens, step) {
-  const parts = ['all', ...(step === 'knight' || step === 'explorer' || step === 'aran' ? ['create'] : []), step].map((k) => screens?.[k]).filter(isObj);
+  const names = ['all', ...(step === 'knight' || step === 'explorer' || step === 'aran' ? ['create'] : []), step].filter((k) => isObj(screens?.[k])), parts = names.map((k) => screens[k]);
   if (!parts.length) return null;
   const out = { pictures: [], boxes: {} };
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     // (a background or a colour for this screen goes in place of the one for every screen, whichever that is)
     if (p.back || p.colour) { delete out.back; delete out.fit; delete out.colour; }
     for (const k of ['back', 'fit', 'colour', 'scenery', 'sky']) if (p[k] !== undefined) out[k] = p[k];
-    for (const k of inOrder(p.pictures)) if (isObj(p.pictures[k])) out.pictures.push(p.pictures[k]);
+    for (const k of inOrder(p.pictures)) if (isObj(p.pictures[k])) out.pictures.push({ ...p.pictures[k], id: `${names[i]}:${k}` });   // (which it is, for the order of the layers)
     Object.assign(out.boxes, p.boxes);
   }
   return out;
@@ -79,7 +79,7 @@ export function boxOf(ctx, item, t, V = PLAIN) {
 /** Draws one of a screen's own pictures or texts; `image(frame)` gives a picture, or null while it comes in. */
 export function drawItem(ctx, item, t, image, V = PLAIN) {
   const b = boxOf(ctx, item, t, V), k = (item.size || 100) / 100;
-  if (!b) return;
+  if (!b || item.hide) return;
   ctx.save();
   ctx.globalAlpha *= item.see ?? 1;
   ctx.translate(b.x, b.y);
@@ -103,6 +103,6 @@ export function drawBehind(ctx, s, image, V = PLAIN) {
   if (img) drawFit(ctx, img, s.fit, V.w, V.h);
 }
 export const layerOf = (i) => (i.at === 'front' || i.at === 'sky' ? i.at : 'back');
-export const drawItems = (ctx, s, layer, t, image, V = PLAIN) => { for (const i of s.pictures) if (layerOf(i) === layer) drawItem(ctx, i, t, image, V); };
+export const drawItems = (ctx, s, layer, t, image, V = PLAIN, each = (i, draw) => draw()) => { for (const i of s.pictures) if (layerOf(i) === layer) each(i, () => drawItem(ctx, i, t, image, V)); };
 /** Whether anything of a screen moves by itself. */
 export const moves = (s) => !!s && s.pictures.some((i) => i.drift || i.bob || Object.keys(i.frames || {}).length > 1);

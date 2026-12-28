@@ -24,7 +24,7 @@ const maps = new Map(), written = new Map();
 export async function loadLook(assets) {
   const [t, login] = await Promise.all([FILE, LOGIN].map((f) => (config.custom?.[f] ? assets.json(f).catch(() => null) : null)));
   // (what is moved or changed on a step of the login goes by the same rules as a window's)
-  const steps = Object.fromEntries(Object.entries(login?.screens || {}).filter(([, s]) => s?.pieces).map(([k, s]) => [`Login.${k}`, { pieces: s.pieces }])), has = (o) => !!o && typeof o === 'object';
+  const steps = Object.fromEntries(Object.entries(login?.screens || {}).filter(([, s]) => s?.pieces || s?.layers).map(([k, s]) => [`Login.${k}`, { pieces: s.pieces, layers: s.layers }])), has = (o) => !!o && typeof o === 'object';
   if (has(login?.colours) || Object.keys(steps).length) look = { every: {}, windows: {}, mobile: {}, login: login.colours || {} };
   await loadPlaces({ ...(has(t?.places) ? t.places : null), ...steps }, assets);
   if (!t || !['every', 'windows', 'mobile', 'places'].some((k) => t[k] && typeof t[k] === 'object')) return;
