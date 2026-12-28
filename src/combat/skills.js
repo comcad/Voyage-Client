@@ -47,7 +47,8 @@ const SNIPE = 3221007;
 const HIDDEN_SWING_OF = { 21110007: 21110002, 21110008: 21110002, 21120009: 21120002, 21120010: 21120002 };
 /** Shots that need no ammo: Soul Blade, Shark Wave, Taunt, Shadow Meso, Vampire, Energy Orb, the Aran's combo skills. */
 export const NO_AMMO_SHOTS = new Set([11101004, 15111007, 4121003, 4221003, 4111004, 14101006, 5121002, 21100004, 21110004, 21120006]);
-onMadeSkill((id, own) => { if (own.noAmmo) NO_AMMO_SHOTS.add(id); });
+onMadeSkill((id, own) => { if (own.noAmmo || own.uses) NO_AMMO_SHOTS.add(id);   // (what it uses up is asked for as it is cast: see madeAmmo)
+ });
 /**
  * Weapons (category % 100) a skill needs where its data doesn't say: 30/40 swords, 31/41 axes, 32/42 blunt, 43 spear,
  * 44 polearm, 37 wand, 38 staff, 47 claw, 48 knuckle, 49 gun. No weapon is type 0, which none of these take.

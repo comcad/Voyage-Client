@@ -4,6 +4,7 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
+import { madeThrown } from '../combat/made-skills.js';
 import { isMadeJob } from '../data/jobs.js';
 import { Anim } from './anim.js';
 import { CharacterLook, lookCanvases, makeSprite, holdFrame, dropFrames, dropOtherFrames, unholdFrame } from '../characters/character.js';
@@ -321,9 +322,11 @@ export class GamePlayers {
       // their ultimate's rain over its box, their Explosion's or Big Bang's bursts, at their skill's level and charge
       if (a.kind === 'magic' && a.skill) this.spellArt(a.skill, a.skillLevel, rp, a.charge || 0);
       this.remoteAfterimage(rp, a.skill, a.kind);
-      delay = (a.kind === 'ranged' && SHOT_LAUNCH[a.skill]) || rp.look.attackDelay(act) * artScale;
+      delay = this.hitTimeOf(a.skill) ?? ((a.kind === 'ranged' && SHOT_LAUNCH[a.skill]) || rp.look.attackDelay(act) * artScale);
       if (SHAKERS.has(a.skill)) this.startShake(a.skill, 400 - Math.min(400, Math.hypot(rp.x - this.player.x, rp.y - this.player.y)), delay);
     }
+    // the star, bullet or arrow a made attack or spell of theirs is seen throwing
+    if (rp && a.skill && a.kind !== 'ranged') this.skills?.ensure(a.skill).then((n) => { if (n?.own?.uses && n.own.throws) this.throwItem(rp, madeThrown(n.own), this.lifeByOid.get(a.targets[0]?.oid) || null, delay, n.own.each ? a.targets[0]?.dmg?.length || 1 : 1); });
     // only a spell with a ball is shot; one without lands where it is
     const ball = a.kind === 'magic' && a.skill && this.skills ? this.skills.ensure(a.skill).then((n) => !!n?.ball) : Promise.resolve(false);
     // their shots, drawn as the client draws another's (remoteShots), with when each monster is struck; the special
@@ -374,7 +377,7 @@ export class GamePlayers {
           this.linesLanded(e, last);
           if (--e.pendingHits <= 0) { if (e.queuedKill) this.after(last, () => { if (e.queuedKill) this.finishKill(e); }); else this.releaseDrops(e); }
         };
-        if (at !== null) this.after(at + (LATE_BLOWS.has(a.skill) ? 360 : 0), land);
+        if (at !== null) this.after(at + (LATE_BLOWS.has(a.skill) && this.hitTimeOf(a.skill) === null ? 360 : 0), land);
         else this.after(delay, () => this.shoot(a.skill, rp, e, a.projectile, land));
       }
       // a spell that hit nothing we can see still flies, as our own miss does: 300px ahead, stopped by a wall

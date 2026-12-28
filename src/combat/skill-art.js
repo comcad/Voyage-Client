@@ -60,7 +60,7 @@ const REMOTE_OWN_WAY = new Set([5121002, 15111006, 5221008]);
 const REMOTE_FAR = new Set([11101004, 15111007, 13111006, 21100004, 21110004]);
 /** Made shots that fly one ball of their own however many hits they have (own.each: one for each): id -> its shape. */
 const ONE_BALL = new Map();
-onMadeSkill((id, own, node) => { if (own.type === 'shot' && own.shape !== 'rain' && !own.each && node.ball) ONE_BALL.set(id, own.shape || ''); });
+onMadeSkill((id, own, node) => { if (own.type === 'shot' && own.shape !== 'rain' && !own.each && (node.ball || own.uses)) ONE_BALL.set(id, own.shape || ''); });
 /** Others' shots that fly their ball, never the item: Hurricane (both), Battleship Cannon, Wind Shot, the homing shots. */
 const REMOTE_BALL_ONLY = new Set([3121004, 13111002, 5221007, 13111007, 5211006, 5220011, 22151002]);
 /** Which weapons a cash bullet suits: 5020xxx bows and crossbows, 5021xxx claws, 5022xxx guns. */
@@ -273,8 +273,8 @@ export class GameSkillArt {
     if (REMOTE_OWN_WAY.has(id)) return null;
     const bc = Math.max(1, ld?.bulletCount || 1), pf = rp.partner ? 2 : 1, n = bc * pf, G = arrowGap(id, a.projectile || 0);
     const x0 = Math.round(rp.x), y0 = Math.round(rp.y) - 28, dir = rp.facingRight ? 1 : -1;
-    const ball = !!(id && Game.fxNode(this.skills?.node(id)?.ball)), far = REMOTE_FAR.has(id), combo = id === 21100004 || id === 21110004;
-    const itemOk = !(rp.soulArrow && !ball) && !REMOTE_BALL_ONLY.has(id), boxed = !id || !!(ld?.lt && ld?.rb);
+    const made = id ? this.skills?.node(id)?.own : null, ball = !!(id && Game.fxNode(this.skills?.node(id)?.ball)), far = REMOTE_FAR.has(id), combo = id === 21100004 || id === 21110004;
+    const itemOk = !(rp.soulArrow && !ball) && !REMOTE_BALL_ONLY.has(id) && !(made?.uses && !made.throws), boxed = !id || !!(ld?.lt && ld?.rb);
     const one = ONE_BALL.has(id), targets = [];
     for (const [i, m] of mobs.entries()) {
       const left = m.x < rp.x, r = typeof m.hitBox === 'function' ? m.hitBox(true) : null;
@@ -303,7 +303,7 @@ export class GameSkillArt {
     if (one) {
       // a made shot's one ball: through them all to the end of its range, or to the first it strikes
       const sx = x0 + dir * 50, t = ONE_BALL.get(id) === 'pierce' ? null : targets[0], ex = t ? t.px : x0 + dir * (Number(ld?.range) || 400), ey = t ? t.py : y0;
-      this.after(D, () => this.fly(id, 0, sx, y0, ex, ey, rp, Math.trunc(Math.hypot(ex - sx, ey - y0) * 1.5)));
+      this.after(D, () => this.fly(id, made?.throws ? a.projectile || 0 : 0, sx, y0, ex, ey, rp, Math.trunc(Math.hypot(ex - sx, ey - y0) * 1.5)));
       return { targets };
     }
     if (far && targets.length) {
@@ -405,6 +405,24 @@ export class GameSkillArt {
       ...(mob ? { mob, mdx: tx - mob.x, mdy: ty - mob.y } : {}) });
   }
   /**
+   * The star, bullet or arrow a made attack or spell uses up, seen flying from `ent` to the first monster it strikes (or
+   * 300px ahead) so as to get there `at` ms from now; `n` of them, one after another.
+   */
+  async throwItem(ent, itemId, mob, at, n = 1) {
+    const art = this.bulletNode(itemId), dir = ent.facingRight ? 1 : -1, spot = () => {
+      const h = mob && typeof mob.hitBox === 'function' ? mob.hitBox() : null, sx = Math.round(ent.x) + dir * 20, sy = Math.round(ent.y) - 28;
+      return { sx, sy, tx: h ? (h.left + h.right) / 2 : sx + dir * 300, ty: h ? Math.max(h.top, Math.min(h.bottom, sy)) : sy };
+    };
+    const s0 = spot(), ms = Math.max(60, Math.hypot(s0.tx - s0.sx, s0.ty - s0.sy) * 1.5);
+    for (let i = 0; i < n; i++) {
+      this.after(Math.max(0, at - ms) + i * 60, async () => {
+        const node = await art; if (!node) return;
+        const anim = new Anim(node, true); await this.assets.preload(anim.frames);
+        const s = spot(); this.shots.push({ anim, ...s, t: 0, dur: ms / 1000, flip: s.tx > s.sx, turn: true, spin: Number(node.rotatePeriod) || 0 });
+      });
+    }
+  }
+  /**
    * A level's own ball, when its level has one (Three Snails' shell for its level, Shadow Meso's coins growing every 10
    * levels): yours at your level, another's at the level their attack said.
    */
@@ -437,7 +455,7 @@ export class GameSkillArt {
     // Archer's, whichever Soul Arrow it is
     const soulOn = ent === this.player ? this.buffs.some((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now()) : !!ent?.soulArrow;
     const soul = soulOn ? (Math.floor(((ent === this.player ? this.stats?.job : ent?.job) || 0) / 1000) === 1 ? 13101003 : 3101004) : 0;
-    if (!node && soul) node = Game.fxNode((await this.skills?.ensure(soul))?.ball);
+    if (!node && soul && !sn?.own?.uses) node = Game.fxNode((await this.skills?.ensure(soul))?.ball);
     if (!node && ammoId) node = await this.bulletNode(ammoId);
     return node;
   }

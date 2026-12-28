@@ -102,6 +102,7 @@ export class GameMovement {
       } else this.endKeydown();
     }
 
+    if (this.again && !chargingFree) this.castAgainNow();
     // the pickup key works on ladders and ropes and mid-attack, not while seated
     if (this.net && !p.seat && this.pickupKey()) this.tryPickup();
     if (p.ladder) {

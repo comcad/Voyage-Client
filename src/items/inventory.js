@@ -9,6 +9,7 @@ import { equipPath } from '../characters/character.js';
 import { itemSpec, itemReward, itemInfo, invType, isScroll, scrollFits } from '../data/data.js';
 import { localTalk } from '../ui/npc/dialogs.js';
 import { NO_AMMO_SHOTS } from '../combat/skills.js';
+import { madeTakes } from '../combat/made-skills.js';
 import { pad } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
@@ -777,6 +778,14 @@ export class GameInventory {
     const usable = (id) => { const info = this.windows?.info(id); return !info || (Number(info.reqLevel) || 0) <= (this.stats?.level || 0); };
     if (cat === 149 && capsule) for (const k of slots) if (Math.floor(use[k].id / 1000) === capsule && use[k].quantity >= count && usable(use[k].id)) return use[k].id;
     for (const k of slots) if (ok(use[k].id) && use[k].quantity >= count && usable(use[k].id)) return use[k].id;
+    return 0;
+  }
+  /** What a made skill uses up: the first in USE it takes with enough left, within your level (the game server takes the same); 0 for none. */
+  madeAmmo(own) {
+    const use = this.inventory?.[2] || {}, need = Math.max(1, Number(own.takes) || 1), level = this.stats?.level || 0;
+    for (const k of Object.keys(use).map(Number).sort((a, b) => a - b)) {
+      if (k > 0 && madeTakes(own, use[k].id) && use[k].quantity >= need && (Number(this.windows?.info(use[k].id)?.reqLevel) || 0) <= level) return use[k].id;
+    }
     return 0;
   }
   /**

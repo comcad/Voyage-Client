@@ -18,7 +18,7 @@ import { PUPPETS } from '../companions/summons.js';
 import { config } from '../app/config.js';
 import { TELEPORTS, TELEPORT_AFTER_ULTIMATE, DRAGON_ROAR, MONSTER_MAGNETS, BIG_BANGS, EVAN_CHARGES, AMPLIFIERS, FP_COMPOSITION, IL_COMPOSITION, DRAGON_SOUL, EVAN_MAGIC_MASTERY, CRITICAL_MAGIC, EXPLOSION, CHARGE_BLOWS, CORKSCREWS, HEAL, ULTIMATE_SPELLS, AIR_SPELLS, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, SWEEP_STRIKES, BOX_SHOTS, SHOT_LAUNCH, ENERGY_ORB, FULL_ENERGY, ORB_MS_PER_PX, ORB_HOP, ORB_REACH, PIERCING_ARROW, PIERCE_HOLD, HELD_SHOTS, MORTAL_BLOWS, SNIPE, AMMO_OUT, NINJA_STORM, SHADOW_MESO, FINISHERS, ENRAGE, RUSH_DASH, RUSH_LOCK, DASH_TICK, DASH_LOCKED, BACKSPIN, BACKSPIN_LOCK, CORKSCREW_LOCK, CAPSULES, DEMOLITION, SNATCH, RECOIL_SHOT, BARRAGE_PUSH, BULLSEYE, CHARGED_BLOW, ADVANCED_CHARGE, HEAVENS_HAMMER, SHAKERS, VANISH, DARK_SIGHTS, STUN_MASTERY, BERSERK, WIND_WALK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, ASSASSINATE, hypnotized, WEAPON_IMMUNE, immuneTo, MAGIC_IMMUNE, HARD_SKIN, guarded, NO_SWING, FLASH_JUMPS, SOUL_RUSH, COMBAT_STEP, ASSAULTER, BOOMERANG_STEP, DOUBLE_STAB, HEROS_WILLS, DASHES, CHAKRA, MESO_EXPLOSION, NO_PARTNER, SHADOW_PARTNERS, masterySkills, flightMs, BAND_OF_THIEVES, SPARK, MAGIC_AT_ONCE, skillHurts, SEAL, SHOTLESS, NO_NUMBERS, LATE_BLOWS, NO_AMMO, SOUL_ARROWS } from '../game/shared.js';
 import { hitWave, Game } from '../game/game.js';
-import { onMadeSkill } from './made-skills.js';
+import { onMadeSkill, madeOut } from './made-skills.js';
 import { beginnerOf } from '../data/jobs.js';
 
 /** An Aran's basic attacks with a polearm. */
@@ -305,14 +305,15 @@ export class GameAttacks {
     if (id === ENRAGE && this.comboValue() < 10) return false;
     // Charged Blow needs a charge on; Rush waits 1.77s after the last; movement skills not on maps that forbid them
     if (id === CHARGED_BLOW && !this.activeCharge()) return false;
-    if (DASH_LOCKED.has(id) && performance.now() < (this.rushLock || 0)) return false;
+    if (DASH_LOCKED.has(id) && (this.castAgainOf(id) ? this.rush : performance.now() < (this.rushLock || 0))) return false;
     // Shockwave needs floor 55px ahead (within 30px up or down)
     if (SHOCKWAVES.has(id) && !this.floorNear(this.player.x + (this.player.facingRight ? 55 : -55), this.player.y, 30)) return false;
     if (MOVE_LIMITED.has(id) && ((this.map?.info?.fieldLimit || 0) & 2)) return false;
     // Wind Piercing and Wind Shot only in Eagle Eye's form
     if ((id === 13111006 || id === 13111007) && !(this.player.morph && this.morphReason === 13111005)) { this.notice('This skill is available only during transformation.'); return false; }
     // buffs fire once per key press; Teleport repeats while the key is held (its own delay paces it)
-    if (kind === 'special' && !this.skillKeyPressed && !TELEPORTS.has(id)) return false;
+    // (as does one the editor gave a time it can be cast again after)
+    if (kind === 'special' && !this.skillKeyPressed && !TELEPORTS.has(id) && !this.castAgainOf(id)) return false;
     if (TELEPORTS.has(id) && performance.now() < (this.teleportLock || 0)) return false;
     // lying down, as the client has it: a melee skill does nothing; a spell or a shooting skill is the plain attack
     // instead (the prone stab, with a weapon)
@@ -321,6 +322,7 @@ export class GameAttacks {
       if (kind === 'magic' || kind === 'ranged') return this.skillWentOff(this.attack(0));
     }
     const used = this.attack(id, kind);
+    if (used) this.noteCast(id, base ?? id);
     if (used && this.net) this.skillReactors(id);   // a cast can set off reactors waiting for that skill
     return this.skillWentOff(used);
   }
@@ -389,9 +391,12 @@ export class GameAttacks {
     if (opts.from !== undefined) from = opts.from;
     const lv = skillId ? sb.level(skillId) : 0;
     const ld = skillId ? sb.levelData(skillId, lv) : null;
+    // a skill made in the editor that uses up a star, a bullet or an arrow, whatever the weapon
+    const made = skillId ? sb.node(skillId)?.own : null, uses = made?.uses ? made : null, spends = uses ? this.madeAmmo(uses) : 0;
     if (skillId && this.net) {
       if (sb.cooling(skillId)) { this.notice('You may not use the skill yet.'); return false; }
       if (!this.skillCostOk(skillId, ld)) return false;
+      if (uses && !spends) { this.notice(madeOut(uses)); return false; }
       if (MOVE_LIMITED_SAY.has(skillId) && (this.map?.info?.fieldLimit || 0) & 2) { this.notice('You cannot use that skill on this map.'); return false; }
       if (!sb.weaponOk(skillId, weapon)) {
         // (Brandish has a check of its own, with the weapon's message)
@@ -430,13 +435,14 @@ export class GameAttacks {
       p.attack = this.look.has(action) ? action : this.look.attackAction();
       p.frame = 0; p.frameT = 0; p.action = p.attack;
       p.attackScale = this.poseScale(skillId, p.attack, this.attackScale(this.attackSpeed(skillId)));
+      if (!skillId) this.again = null;
       this.freeMove = this.moveFrom(skillId, p.attack, p.attackScale, this.look, this.attackScale(this.attackSpeed(skillId)));
     }
     const pose = (opts.held ? opts.pose : p.attack) || this.defaultAttackAction(kind), scale = opts.held ? this.attackScale() : p.attackScale;
     const artScale = opts.held ? scale : this.attackScale(this.attackSpeed(skillId));   // (its art, and what it hits with it, keep the weapon's speed whatever its pose's)
     // a few shots leave at a set time whatever the attack speed
     // Demolition's lines run from the start of its pose
-    const hitDelay = opts.launch ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * artScale), trailAt = this.hitFrame(pose, POLE_SHOTS.has(skillId) ? 'melee' : kind, skillId);
+    const hitDelay = opts.launch ?? (opts.held ? null : this.hitTimeOf(skillId)) ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * artScale), trailAt = this.hitFrame(pose, POLE_SHOTS.has(skillId) ? 'melee' : kind, skillId);
     // the weapon swings with its trail, as well as any cast sound
     const swingSound = kind !== 'magic' && !NO_SWING.has(skillId);
     if (!opts.held) {
@@ -457,9 +463,9 @@ export class GameAttacks {
     const sp = kind === 'ranged' && !NO_PARTNER.has(skillId) ? this.partner() : null;
     const base = ld?.fixdamage || opts.stage2 ? 1 : ld?.attackCount || ld?.bulletCount || 1;
     const lines = sp ? Math.min(15, base * 2) : base, half = Math.floor(lines / 2);
-    const ammo = kind === 'ranged' ? this.ammoItem((ld?.bulletConsume || ld?.bulletCount || 1) * (sp ? 2 : 1), skillId) : 0;
+    const ammo = uses ? (uses.throws ? spends : 0) : kind === 'ranged' ? this.ammoItem((ld?.bulletConsume || ld?.bulletCount || 1) * (sp ? 2 : 1), skillId) : 0;
     const soulOn = this.buffs.some((b) => SOUL_ARROWS.includes(b.source) && b.until > Date.now());
-    const cash = kind === 'ranged' && !soulOn && !NO_AMMO.has(skillId) ? this.cashBullet() : 0;
+    const cash = kind === 'ranged' && !uses && !soulOn && !NO_AMMO.has(skillId) ? this.cashBullet() : 0;
     const plan = kind === 'ranged' && !BOX_SHOTS.has(skillId) ? this.shotPlan(p, skillId, lv, ld, this.shotRange(skillId, lv, wcat), from) : null;
     const kept = opts.prefer && opts.prefer.alive && !opts.prefer.dying && !opts.prefer.queuedKill ? [opts.prefer] : null;
     const mx = skillId === MESO_EXPLOSION ? this.mesoExplosionPlan(p, lv, ld) : null;
@@ -631,7 +637,7 @@ export class GameAttacks {
         t.delay = AT_SEND.has(skillId) ? 0 : base;
         t.wire = wireDelay(skillId, t.dmg.length, base, this.lineTiming(p)[1], weapon);
         // (Meteor Shower's and Blizzard's blows come 360ms after the time their art goes by)
-        this.after(t.delay + (LATE_BLOWS.has(skillId) ? 360 : 0), land);
+        this.after(t.delay + (LATE_BLOWS.has(skillId) && this.hitTimeOf(skillId) === null ? 360 : 0), land);
       }
       if (skillId === CHAIN_LIGHTNING) this.chainLink(hitDelay + hitWave(i, kind, skillId), i ? out[i - 1].mob : null, t.mob, p, skillId);
       // a hit art with a hitAfter starts that far ahead of the blow (Meteor Shower's 1800ms...), as the client queues it
@@ -642,6 +648,7 @@ export class GameAttacks {
     // the ultimates' rain over their box, Explosion's and Big Bang's bursts
     if (kind === 'magic') this.spellArt(skillId, lv, p, charge);
     if (plan) { plan.partner = !!sp; plan.art = cash || ammo; this.shotFx(plan, p, skillId, ld, ammo, hitDelay); }
+    else if (uses && ammo) this.throwItem(p, ammo, out[0]?.mob || null, out[0]?.delay ?? hitDelay, uses.each ? lines : 1);
     // Combo Smash / Fenrir: their ball flies its whole range (piercing, as the client sends it), 1ms a px, struck or not
     if (COMBO_BALLS.has(skillId)) {
       const d = p.facingRight ? 1 : -1, sx = Math.round(p.x), sy = Math.round(p.y) - 28, ex = sx + d * (ld?.range || 450);
@@ -936,6 +943,28 @@ export class GameAttacks {
     let len = 0; for (let i = 0; i < look.frameCount(pose); i++) len += look.delay(pose, i);
     return len > 0 ? ms / len : usual;
   }
+  /** How long after a cast the same skill can be cast again, in ms, where the editor says so (castAgain); else 0: once its pose is over. */
+  castAgainOf(id) { const ms = id ? Number(this.skills?.node(id)?.castAgain) : 0; return ms > 0 ? Math.max(100, ms) : 0; }
+  /** A skill was cast from the key of `base`: when it can be again, if the editor says so. */
+  noteCast(id, base) {
+    const ms = this.castAgainOf(id), at = performance.now() + ms;
+    this.again = ms ? { base, at, pose: this.player.attack } : null;
+    if (!ms) return;
+    this.reuseAt = { ...this.reuseAt, [id]: at };
+    if (TELEPORTS.has(id)) this.teleportLock = at;
+  }
+  /** The key of the skill cast last is down and it can be cast again: its pose, or the wait after walking out of it, ends here. */
+  castAgainNow() {
+    const a = this.again, p = this.player;
+    if (!a || performance.now() < a.at || (p.attack && p.attack !== a.pose) || this.pressedSkill() !== a.base) return;
+    this.again = null; this.attackLock = 0;
+    if (p.attack) { p.attack = null; this.freeMove = null; }
+  }
+  /** When a skill hits (or its shot leaves), in ms from its cast, where the editor gave it a time (hitTime); else null: its pose's own. */
+  hitTimeOf(id) {
+    const ms = id ? this.skills?.node(id)?.hitTime : undefined;
+    return ms === undefined || !(Number(ms) >= 0) ? null : Number(ms);
+  }
   /**
    * When one can walk out of a skill's pose, for a skill the editor made so (moveAfter: 'cast', at once, or 'hit', once
    * its blow lands): { pose, at, end } on the clock; null for every other, whose pose holds you to its end.
@@ -945,7 +974,7 @@ export class GameAttacks {
     if (!after || !look?.has(pose)) return null;
     let len = 0; for (let i = 0; i < look.frameCount(pose); i++) len += look.delay(pose, i);
     const now = performance.now();
-    return { pose, at: now + (after === 'hit' ? look.attackDelay(pose) * artScale : 0), end: now + len * scale };
+    return { pose, at: now + (after === 'hit' ? this.hitTimeOf(id) ?? look.attackDelay(pose) * artScale : 0), end: now + len * scale };
   }
   /** Walks out of the pose, if it can be: true once out. Nothing else can be cast until the pose would have been over. */
   leavePose() {
