@@ -6,7 +6,7 @@
  */
 import { Anim } from '../world/anim.js';
 import { Footholds } from '../world/physics.js';
-import { skillMaxDamage, critical, RANGED_WEAPONS } from './skills.js';
+import { skillMaxDamage, critical, RANGED_WEAPONS, NO_AMMO_SHOTS } from './skills.js';
 import { lineDelay } from './effects.js';
 import { pad, frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
@@ -18,6 +18,8 @@ import { PUPPETS } from '../companions/summons.js';
 import { config } from '../app/config.js';
 import { TELEPORTS, TELEPORT_AFTER_ULTIMATE, DRAGON_ROAR, MONSTER_MAGNETS, BIG_BANGS, EVAN_CHARGES, AMPLIFIERS, FP_COMPOSITION, IL_COMPOSITION, DRAGON_SOUL, EVAN_MAGIC_MASTERY, CRITICAL_MAGIC, EXPLOSION, CHARGE_BLOWS, CORKSCREWS, HEAL, ULTIMATE_SPELLS, AIR_SPELLS, AREA_SPELLS, CHAIN_LIGHTNING, SWEEPS, SWEEP_STRIKES, BOX_SHOTS, SHOT_LAUNCH, ENERGY_ORB, FULL_ENERGY, ORB_MS_PER_PX, ORB_HOP, ORB_REACH, PIERCING_ARROW, PIERCE_HOLD, HELD_SHOTS, MORTAL_BLOWS, SNIPE, AMMO_OUT, NINJA_STORM, SHADOW_MESO, FINISHERS, ENRAGE, RUSH_DASH, RUSH_LOCK, DASH_TICK, DASH_LOCKED, BACKSPIN, BACKSPIN_LOCK, CORKSCREW_LOCK, CAPSULES, DEMOLITION, SNATCH, RECOIL_SHOT, BARRAGE_PUSH, BULLSEYE, CHARGED_BLOW, ADVANCED_CHARGE, HEAVENS_HAMMER, SHAKERS, VANISH, DARK_SIGHTS, STUN_MASTERY, BERSERK, WIND_WALK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, ASSASSINATE, hypnotized, WEAPON_IMMUNE, immuneTo, MAGIC_IMMUNE, HARD_SKIN, guarded, NO_SWING, FLASH_JUMPS, SOUL_RUSH, COMBAT_STEP, ASSAULTER, BOOMERANG_STEP, DOUBLE_STAB, HEROS_WILLS, DASHES, CHAKRA, MESO_EXPLOSION, NO_PARTNER, SHADOW_PARTNERS, masterySkills, flightMs, BAND_OF_THIEVES, SPARK, MAGIC_AT_ONCE, skillHurts, SEAL, SHOTLESS, NO_NUMBERS, LATE_BLOWS, NO_AMMO, SOUL_ARROWS } from '../game/shared.js';
 import { hitWave, Game } from '../game/game.js';
+import { onMadeSkill } from './made-skills.js';
+import { beginnerOf } from '../data/jobs.js';
 
 /** An Aran's basic attacks with a polearm. */
 const POLEARM_SWINGS = ['swingT2PoleArm', 'swingP1PoleArm', 'swingP2PoleArm'];
@@ -72,6 +74,16 @@ const RAIN_SHOTS = new Set([3111004, 3211004, 13111000]), RAIN_DELAY = 400;
  * where it struck catches the others: 50ms later for Arrow Bomb, 120ms and another 30ms each for the others.
  */
 const BLAST_SHOTS = new Map([[3101005, () => 50], [3111003, (i) => 120 + i * 30], [3211003, (i) => 120 + i * 30]]);
+/** The skills made in the editor: a shot goes off however close the monster is, on through all of them, as a rain or with a blast. */
+onMadeSkill((id, own) => {
+  if (own.type === 'shot') {
+    NO_CLOSE_SWING.add(id);
+    if (own.shape === 'pierce') PIERCING_SHOTS.set(id, 20);
+    if (own.shape === 'rain') RAIN_SHOTS.add(id);
+    if (own.shape === 'blast') BLAST_SHOTS.set(id, () => 50);
+  }
+  if (own.type === 'attack' && own.shape === 'rush') { MOVE_LIMITED.add(id); GROUND_ONLY.add(id); }
+});
 /**
  * Shots that strike up to mobCount in the skill's box, each when a shot leaving with them would reach it: Invisible
  * Shot, Flamethrower and Ice Splitter draw nothing; Battleship Torpedo draws one torpedo to the box's far edge.
@@ -417,9 +429,11 @@ export class GameAttacks {
         || (skillId && sb.action(skillId)) || this.defaultAttackAction(kind);
       p.attack = this.look.has(action) ? action : this.look.attackAction();
       p.frame = 0; p.frameT = 0; p.action = p.attack;
-      p.attackScale = this.attackScale(this.attackSpeed(skillId));
+      p.attackScale = this.poseScale(skillId, p.attack, this.attackScale(this.attackSpeed(skillId)));
+      this.freeMove = this.moveFrom(skillId, p.attack, p.attackScale);
     }
     const pose = (opts.held ? opts.pose : p.attack) || this.defaultAttackAction(kind), scale = opts.held ? this.attackScale() : p.attackScale;
+    const artScale = opts.held ? scale : this.attackScale(this.attackSpeed(skillId));   // (its art keeps the weapon's speed whatever its pose's)
     // a few shots leave at a set time whatever the attack speed
     // Demolition's lines run from the start of its pose
     const hitDelay = opts.launch ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * scale), trailAt = this.hitFrame(pose, POLE_SHOTS.has(skillId) ? 'melee' : kind, skillId);
@@ -430,7 +444,7 @@ export class GameAttacks {
       this.after(this.frameTime(pose, trailAt) * scale, () => { this.playAfterimage(pose, trailAt, skillId, p, trailCharge); if (swingSound) this.playWeaponSound(p); });
       if (opts.stage2) { this.playSkillEffect(skillId, p, false, 'special', 0.8); sfx.play(`Skill/${pad(skillId, 7)}/Use2`); }
       // (the Dawn Warrior's and the Wind Archer's Final Attack going off play no cast art: theirs is the buff's)
-      else if (skillId && !heal && !(opts.final && QUIET_FINALS.has(skillId))) this.playSkillEffect(skillId, p, false, 'effect', scale);
+      else if (skillId && !heal && !(opts.final && QUIET_FINALS.has(skillId))) this.playSkillEffect(skillId, p, false, 'effect', artScale);
       // Bamboo Rain and Rage of Pharaoh: black behind you for 4.4s; Combo Tempest: a dimming over everything for 4.1s
       if (BAMBOO_RAINS.has(skillId) || PHARAOHS.has(skillId)) this.darken(720, 3200, 520, 255, p);
       if (skillId === 5201006) this.leaveCopy(skillId, p);   // Recoil Shot: and a copy left where it was fired
@@ -912,6 +926,34 @@ export class GameAttacks {
   }
   attackScale(speed = this.attackSpeed()) { return (speed + 10) / 16; }
   /**
+   * The speed a skill's pose goes at: `usual`, unless the editor gave the skill a time you stand still for (poseTime,
+   * in ms), which the whole pose is then fitted to. What it hits is hit in step with it.
+   */
+  poseScale(id, pose, usual, look = this.look) {
+    const ms = id ? Number(this.skills?.node(id)?.poseTime) : 0;
+    if (!(ms > 0) || !look?.has(pose)) return usual;
+    let len = 0; for (let i = 0; i < look.frameCount(pose); i++) len += look.delay(pose, i);
+    return len > 0 ? ms / len : usual;
+  }
+  /**
+   * When one can walk out of a skill's pose, for a skill the editor made so (moveAfter: 'cast', at once, or 'hit', once
+   * its blow lands): { pose, at, end } on the clock; null for every other, whose pose holds you to its end.
+   */
+  moveFrom(id, pose, scale, look = this.look) {
+    const after = id ? this.skills?.node(id)?.moveAfter : null;
+    if (!after || !look?.has(pose)) return null;
+    let len = 0; for (let i = 0; i < look.frameCount(pose); i++) len += look.delay(pose, i);
+    const now = performance.now();
+    return { pose, at: now + (after === 'hit' ? look.attackDelay(pose) * scale : 0), end: now + len * scale };
+  }
+  /** Walks out of the pose, if it can be: true once out. Nothing else can be cast until the pose would have been over. */
+  leavePose() {
+    const p = this.player, f = this.freeMove, now = performance.now();
+    if (!f || f.pose !== p.attack || now < f.at) return false;
+    this.attackLock = f.end; this.freeMove = null; p.attack = null;
+    return true;
+  }
+  /**
    * The frame a swing's afterimage (its trail) plays on; when it lands is the look's attackDelay. A skill with its own
    * trail for the weapon (Over Swing's hidden swings: frame 0, frame 6) plays it on that trail's own frame.
    */
@@ -976,7 +1018,7 @@ export class GameAttacks {
       const ms = touch ? null : masterySkills(cat, shot, skillId, job), val = (id) => (this.skills.level(id) ? this.skills.levelData(id)?.mastery || 0 : 0);
       const over = (ms?.over || []).map(val).find((v) => v) || 0;
       const first = (ms?.first || []).map(val).find((v) => v) || 0;
-      const v = over || first + (ms?.plus || []).reduce((a, id) => a + val(id), 0);
+      const v = Math.max(over || first + (ms?.plus || []).reduce((a, id) => a + val(id), 0), touch ? 0 : this.madeMastery());
       mastery = (v * 5 + 10) * 0.009;
     }
     const main = this.totalStat(f.main), roll = rand(main * mastery, main);
@@ -1056,7 +1098,7 @@ export class GameAttacks {
     if (rand(acc * 0.5, acc * 1.2) < clamp((info.eva || 0) + this.mobBuff(m, 5), 0, 999)) return { d: 0, c: false };
     const soul = sb.level(DRAGON_SOUL) ? num(sb.levelData(DRAGON_SOUL)?.mad) : 0;
     const MAD = clamp(clamp(INT + this.equipStat('matk') + soul, 0, 1999) + buff('matk'), 0, 1999);
-    const k = (num(sb.level(EVAN_MAGIC_MASTERY) ? sb.levelData(EVAN_MAGIC_MASTERY)?.mastery : ld?.mastery) * 5 + 10) * 0.009;
+    const k = (num(sb.level(EVAN_MAGIC_MASTERY) ? sb.levelData(EVAN_MAGIC_MASTERY)?.mastery : Math.max(num(ld?.mastery), this.madeMastery())) * 5 + 10) * 0.009;
     let d = skillId === HEAL
       ? ((reached * 0.3 + 1) * num(ld?.hp) * 0.01 * (1.5 * rand(INT * 0.2, INT * 0.8) + LUK) * MAD * 0.005) / reached
       : (3.3 * rand(MAD * k, MAD) + (0.058 * MAD) ** 2 + INT * 0.5) * num(ld?.mad) * 0.01;
@@ -1075,10 +1117,13 @@ export class GameAttacks {
     const se = (this.buffs || []).find((b) => b.sharpEyes && b.until > now)?.sharpEyes;
     let rate = clamp(se?.rate || 0, 0, 100), cdmg = se?.dmg || 0;
     if ((Math.floor(job / 100) === 22 || job === 2001) && sb.level(CRITICAL_MAGIC)) { const cm = sb.levelData(CRITICAL_MAGIC); rate += num(cm?.prop); cdmg += num(cm?.damage); }
-    const c = rate > 0 && cdmg > 0 && Math.random() * 100 < rate;
-    if (c) d *= 1 + (cdmg - (cdmg <= 200 ? 100 : 200)) * 0.01;
+    // (a made buff's or passive's critical damage is what it adds, in %; the game's own counts from 100)
+    let more = cdmg > 0 ? (cdmg < 100 ? cdmg : cdmg - (cdmg <= 200 ? 100 : 200)) : 0;
+    for (const p of sb.madePassives(this.weaponId())) { rate += num(p.critRate); more += num(p.critDamage); }
+    const c = rate > 0 && (cdmg > 0 || more > 0) && Math.random() * 100 < rate;
+    if (c) d *= 1 + more * 0.01;
     // Pig's, Stump's and Slime's Weakness (your line's own): their damage % on their monster
-    const line = Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
+    const line = beginnerOf(job);
     for (const id of [9000, 9001, 9002].map((x) => line * 10000 + x)) if (sb.level(id) && num(sb.node(id)?.mobCode) === m.spawn?.id) d *= num(sb.levelData(id)?.damage) * 0.01;
     if (charge) d *= (Math.floor((charge * 90) / (BIG_BANGS.has(skillId) || EVAN_CHARGES.has(skillId) ? 1000 : 2000)) + 10) * 0.01;
     if (!c && m.status?.second & HARD_SKIN) return { d: 0, c: false };
@@ -1164,7 +1209,7 @@ export class GameAttacks {
     const extra = (id) => this.skills.levelData(id)?.range || 0;
     if (wcat === 145 || wcat === 146) return 300 + extra(cygnus ? 13000001 : 3000002);
     if (wcat === 147) return 200 + extra(cygnus ? 14000001 : 4000001);
-    return wcat === 149 ? 200 : 0;
+    return wcat === 149 ? 200 : NO_AMMO_SHOTS.has(skillId) && skillId % 10000 >= 8000 ? 300 : 0;   // (one of your own that any weapon can shoot)
   }
   /**
    * The first monster a shot meets along its line (y), from `from` px in front out to `range`: checked in 20px steps,
@@ -1336,7 +1381,7 @@ export class GameAttacks {
       }
     }
     if (needHit && hit < 0) return null;
-    p.attack = pose; p.frame = 0; p.frameT = 0; p.action = pose;
+    p.attack = pose; p.frame = 0; p.frameT = 0; p.action = pose; this.freeMove = null;
     const scale = p.attackScale = this.attackScale(this.attackSpeed(0)), trailAt = this.hitFrame(pose, 'melee');
     this.after(this.frameTime(pose, trailAt) * scale, () => { this.playAfterimage(pose, trailAt, 0); this.playWeaponSound(p); });
     this.catchBreath();

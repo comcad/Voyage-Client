@@ -5,6 +5,7 @@ import { Win, lineTip, allCanvases } from '../kit/win.js';
 import { equipCategory } from '../npc/dialogs.js';
 import { CHAT_COLOR } from '../hud/statusbar.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { beginnerOf } from '../../data/jobs.js';
 
 /**
  * The Maker (UIWindow.img/Maker, 312x393): pick a category and an item, put in what it takes, and CREATE runs the
@@ -32,7 +33,7 @@ const recipeItems = (r) => Object.values(r?.recipe || {});
 
 /** The Maker skill for a job: Evan's own, else the 1007 of its 0 / 1000 / 2000 line. */
 export function makerSkill(job) {
-  return Math.floor(job / 100) === 22 || job === 2001 ? 20011007 : Math.floor(job / 1000) * 10000000 + 1007;
+  return beginnerOf(job) * 10000 + 1007;
 }
 
 /** An icon in shades of grey (green weighs most), as the Maker shows what you don't have yet. */

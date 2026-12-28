@@ -107,7 +107,7 @@ export class GameMovement {
     if (p.ladder) {
       const l = p.ladder;
       // a buff cast here plays ladder2 / rope2, and you hang still until it's over
-      if (p.attack) { if (this.advanceFrame(p.attack, dt)) p.attack = null; return; }
+      if (p.attack && !((held('up') || held('down') || (dir && jumpHeld())) && this.leavePose())) { if (this.advanceFrame(p.attack, dt)) p.attack = null; return; }
       const skill = this.pressedSkill();   // only buffs go here (useSkill turns the rest down)
       if (skill && this.skills && performance.now() >= (this.attackLock || 0) && this.useSkill(skill)) return;
       const v = (held('down') ? 1 : 0) - (held('up') ? 1 : 0);
@@ -133,7 +133,8 @@ export class GameMovement {
       return;
     }
 
-    if (p.attack) {
+    // (a skill the editor made so is walked or jumped out of before its pose is over)
+    if (p.attack && !((dir || jumpHeld()) && this.leavePose())) {
       action = p.attack;
       // (Combat Step's pose is a walk: its push carries you until you land, which stops you, and a held direction
       // walks you on from there)

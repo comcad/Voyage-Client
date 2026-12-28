@@ -1,4 +1,6 @@
 import { pad, frames } from '../data/assets.js';
+import { meetMadeSkills, madeKind, madeWeaponOk, onMadeSkill } from './made-skills.js';
+import { beginnerOf } from '../data/jobs.js';
 
 /**
  * Skill.wz access + the player's skill levels.
@@ -45,6 +47,7 @@ const SNIPE = 3221007;
 const HIDDEN_SWING_OF = { 21110007: 21110002, 21110008: 21110002, 21120009: 21120002, 21120010: 21120002 };
 /** Shots that need no ammo: Soul Blade, Shark Wave, Taunt, Shadow Meso, Vampire, Energy Orb, the Aran's combo skills. */
 export const NO_AMMO_SHOTS = new Set([11101004, 15111007, 4121003, 4221003, 4111004, 14101006, 5121002, 21100004, 21110004, 21120006]);
+onMadeSkill((id, own) => { if (own.noAmmo) NO_AMMO_SHOTS.add(id); });
 /**
  * Weapons (category % 100) a skill needs where its data doesn't say: 30/40 swords, 31/41 axes, 32/42 blunt, 43 spear,
  * 44 polearm, 37 wand, 38 staff, 47 claw, 48 knuckle, 49 gun. No weapon is type 0, which none of these take.
@@ -71,8 +74,7 @@ const weaponCat = (id) => (id ? Math.floor(id / 10000) % 100 + 100 : 0);
 
 /** Skill books for a job: 112 -> [0, 100, 110, 111, 112], 2112 -> [2000, 2100, 2110, 2111, 2112]; Evans start from 2001. */
 export function jobBooks(job) {
-  const base = Math.floor(job / 1000) * 1000;
-  const books = [base === 2000 && (job >= 2200 || job === 2001) ? 2001 : base];
+  const books = [beginnerOf(job)];
   if (job % 1000 >= 100) books.push(Math.floor(job / 100) * 100);
   if (job % 100 >= 10) books.push(Math.floor(job / 10) * 10);
   for (let j = Math.floor(job / 10) * 10 + 1; j <= job; j++) books.push(j);
@@ -117,7 +119,7 @@ export class SkillBook {
   }
 
   async book(b) {
-    if (!(b in this.books)) this.books[b] = this.assets.json(bookFile(b)).then((j) => (this.books[b] = j));
+    if (!(b in this.books)) this.books[b] = this.assets.json(bookFile(b)).then((j) => { meetMadeSkills(j); return (this.books[b] = j); });
     return this.books[b];
   }
 
@@ -179,6 +181,7 @@ export class SkillBook {
 
   kind(id, weaponId) {
     const n = this.node(id), ld = n?.level?.[1];
+    if (n && ld && n.own) return madeKind(n.own);   // one made in the editor says what it is
     if (!n || !ld || PROCS.has(id) || PASSIVES.has(id)) return 'passive';
     if (PIRATE_SHOTS.has(id)) return 'ranged';
     if (MELEE_SKILLS.has(id)) return 'melee';
@@ -209,6 +212,7 @@ export class SkillBook {
    */
   weaponOk(id, weaponId) {
     const w = Number(this.node(id)?.weapon) || 0, cat = weaponId ? Math.floor(weaponId / 10000) % 100 : 0;
+    if (this.node(id)?.own) return madeWeaponOk(this.node(id).own, cat);
     if (SKILL_WEAPONS[id]) return SKILL_WEAPONS[id].includes(cat);
     if (!w && isBowman(id) && ['ranged', 'melee'].includes(this.kind(id, weaponId))) return cat === 45 || cat === 46;
     return !w || cat === w;
@@ -234,6 +238,18 @@ export class SkillBook {
   }
 
   icon(id) { return this.node(id)?.icon || null; }
+
+  /** The levels of your job's made passives that count with the weapon held (its item number). */
+  madePassives(weaponId) {
+    const cat = weaponId ? Math.floor(weaponId / 10000) % 100 : 0, out = [];
+    for (const b of this.jobBookIds || []) {
+      const book = this.books[b];
+      if (!book || book instanceof Promise) continue;
+      const made = (book.madePassives ??= Object.entries(book.skill || {}).filter(([, n]) => n?.own?.type === 'passive').map(([k]) => Number(k)));
+      for (const id of made) { const ld = this.level(id) > 0 && madeWeaponOk(this.node(id).own, cat) && this.levelData(id); if (ld) out.push(ld); }
+    }
+    return out;
+  }
 }
 
 /**
@@ -257,6 +273,8 @@ export function critical(game, weaponCat, shot = true) {
   if (ld) { rate += ld.prop || 0; dmg += (ld.damage || 100) - 100; }
   const se = game.buffs?.find((b) => b.sharpEyes && b.until > Date.now())?.sharpEyes;
   if (se) { rate += se.rate; dmg += se.dmg; }
+  // a made passive's chance and extra damage
+  for (const ld of sb.madePassives(game.weaponId())) { rate += Number(ld.critRate) || 0; dmg += Number(ld.critDamage) || 0; }
   // Combo Critical (Aran) with a combo going: n = combo / 10, at most its x; +(y x n + 10)% chance (0-100), and
   // 100 + damage x n points more
   const combo = game.aranCombo || 0, cc = combo > 0 && sb.level(21110000) && sb.levelData(21110000);

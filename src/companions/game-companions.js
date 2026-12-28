@@ -329,14 +329,14 @@ export class GameCompanions {
     let hp = damage, flag = 0;
     const pg = from === -1 && damage > 0 && on(POWER_GUARDS);
     if (pg) {
-      let back = Math.min(Math.trunc((damage * (this.skills.levelData(pg)?.x || 0)) / 100), Math.trunc((m.maxHp || Infinity) / 10));
+      let back = Math.min(Math.trunc((damage * (this.skills.levelData(pg)?.powerGuard || this.skills.levelData(pg)?.x || 0)) / 100), Math.trunc((m.maxHp || Infinity) / 10));
       if (m.src?.info?.boss) back = Math.trunc(back / 2);
       if (back > 0) { hp -= back; flag = 1; }
     }
     if (meso > 0) flag ||= 2;
     const mg = damage > 0 && on(MAGIC_GUARDS);
     if (mg) {
-      const mp = Math.min(Math.trunc((damage * (this.skills.levelData(mg)?.x || 0)) / 100), this.stats?.mp || 0);
+      const mp = Math.min(Math.trunc((damage * (this.skills.levelData(mg)?.magicGuard || this.skills.levelData(mg)?.x || 0)) / 100), this.stats?.mp || 0);
       if (mp > 0) { hp -= mp; flag ||= 4; }
     }
     this.petAutoPot('hp', Math.max(0, hp), flag);

@@ -8,7 +8,8 @@ import { wsTransport } from './net/connection.js';
 import { modal } from './ui/kit/dom.js';
 import { setupTouchDevice } from './app/touchdevice.js';
 import { setupSideFrames } from './ui/kit/sideframes.js';
-import { loadConfig } from './app/config.js';
+import { config, loadConfig } from './app/config.js';
+import { loadMadeJobs } from './data/jobs.js';
 
 setupTouchDevice();
 setupSideFrames();   // the space beside the 4:3 login screens and Cash Shop
@@ -78,6 +79,7 @@ async function online(assets) {
 async function main() {
   const assets = new Assets('/assets');
   await Promise.all([loadZmap(assets), loadConfig()]);
+  await loadMadeJobs(assets, config.custom);
   await online(assets);
 }
 

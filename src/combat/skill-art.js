@@ -14,6 +14,7 @@ import { settings } from '../app/settings.js';
 import { snapPx } from '../render/view.js';
 import { MONSTER_MAGNETS, BIG_BANGS, EXPLOSION, ULTIMATE_SPELLS, SOUL_ARROWS, FINISHERS, DASH_TICK, SHOUT, GRENADE, BLAST, CHARGE_LOOKS, HOLD_ART, BATTLESHIP, isSkillVehicle, flightMs, NO_AMMO, BALL_ALONE, SHOTLESS } from '../game/shared.js';
 import { drawnRight, Game } from '../game/game.js';
+import { beginnerOf } from '../data/jobs.js';
 
 const BLAST_USE = { 1211003: 'Use2', 1211004: 'Use2', 1211005: 'Use3', 1211006: 'Use3', 21111005: 'Use3', 1211007: 'Use4', 1211008: 'Use4',
   15101006: 'Use4', 1221003: 'Use5', 1221004: 'Use5', 11111007: 'Use5' };
@@ -129,7 +130,8 @@ export class GameSkillArt {
    * Beholder's), an Aran's polearm Polearm Mastery (High Mastery's once learned), knuckles Knuckler Mastery (a Thunder
    * Breaker's own); anything else 0.
    */
-  afterimageLevel() {
+  afterimageLevel() { return Math.max(this.gameAfterimageLevel(), this.madeMastery()); }
+  gameAfterimageLevel() {
     const sb = this.skills, m = (id) => (sb?.level(id) ? Number(sb.levelData(id)?.mastery) || 0 : 0);
     const job = this.stats?.job || 0;
     switch (Math.floor(this.weaponId() / 10000) % 100) {
@@ -586,7 +588,7 @@ export class GameSkillArt {
    */
   async mountArt(ent, vehicle) {
     const job = (ent === this.player ? this.stats?.job : ent?.job) || 0;
-    const group = Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
+    const group = beginnerOf(job);
     const cyg = Math.floor(job / 1000) === 1, aran = Math.floor(job / 100) === 21 || job === 2000;
     let id = 0;
     if (Math.floor(vehicle / 10000) === 190) id = group * 10000 + 1004;

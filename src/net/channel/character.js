@@ -156,7 +156,8 @@ export class ChannelCharacter {
     // GIVE_BUFF: two 64-bit masks, then (short value, int source, int duration) per set bit
     const HB_HP = 0x200000000000n, HB_MP = 0x400000000000n;
  // BuffStat.HYPERBODYHP / HYPERBODYMP
-    const SHARP_EYES = [3121002, 3221002];
+    const SHARP_EYES = 0x20n;
+   // BuffStat.SHARP_EYES
     const SPEED = 0x8000000000n, JUMP = 0x10000000000n, BOOSTER = 0x80000000000n;
    // BuffStat.SPEED / JUMP / BOOSTER
     const WATK = 0x100000000n, WDEF = 0x200000000n, MATK = 0x400000000n, MDEF = 0x800000000n, HANDS = 0x4000000000n, AVOID = 0x2000000000n, ACC = 0x1000000000n, MAPLE_WARRIOR = 0x8n, COMBO = 0x20000000000000n, STANCE = 0x10n;
@@ -232,8 +233,9 @@ export class ChannelCharacter {
       if (pick === normal && (hbHp || hbMp)) {
         r.pos = start;
         const values = Array.from({ length: n }, () => { const v = r.short(); r.int(); r.int(); return v; });
-        if (hbHp) b.hbHp = values[0];
-        if (hbMp) b.hbMp = values[hbHp ? 1 : 0];
+        const at = popcount((BigInt.asUintN(64, m2) >> 32n) & 0x1fffn);   // (a made buff may give plain stats before them)
+        if (hbHp) b.hbHp = values[at];
+        if (hbMp) b.hbMp = values[at + (hbHp ? 1 : 0)];
       }
       // Speed / Jump (Haste, Nimble Feet, speed potions...), weapon attack and accuracy: the values come in mask-bit
       // order, so each one's place is the number of set bits below it (all live in the second mask)
@@ -268,8 +270,14 @@ export class ChannelCharacter {
           r.pos = at + TWO_STATE_SIZES[k];
         });
       }
+      // the stats after those (the mask's low half, in bit order): a stat's value, or null when the buff doesn't give it
+      const late = (bit) => {
+        if (pick !== normal || !(mask & bit)) return null;
+        r.pos = start + 10 * (popcount(mask >> 32n) + popcount(mask & (bit - 1n)));
+        return r.short();
+      };
       // Maple Warrior: its one stat is the % added to STR, DEX, INT and LUK
-      if (pick === normal && n === 1 && mask === MAPLE_WARRIOR) { r.pos = start; b.mapleWarrior = r.short(); }
+      if (mask & MAPLE_WARRIOR) b.mapleWarrior = late(MAPLE_WARRIOR) ?? undefined;
       // a morph (second mask 0x2): the last stat (the one before last with GHOST_MORPH 0x20000), and its source
       if (pick === normal && mask & 0x2n) {
         r.pos = start;
@@ -300,9 +308,10 @@ export class ChannelCharacter {
       // Shadow Stars: its one stat picks the star it throws (the item 2069999 above it)
       if (pick === normal && n === 1 && mask === 0x100n) { r.pos = start; b.shadowStars = r.short(); }
       // Power Stance / Freeze Standing: its one stat is the % chance not to be knocked back
-      if (pick === normal && n === 1 && mask === STANCE) { r.pos = start; b.stance = r.short(); }
+      if (mask & STANCE) b.stance = late(STANCE) ?? undefined;
       // Sharp Eyes' one stat is (critical rate << 8 | critical damage)
-      if (pick === normal && SHARP_EYES.includes(normal.source)) { r.pos = start; const v = r.short(); b.sharpEyes = { rate: v >> 8, dmg: v & 0xff }; }
+      const eyes = late(SHARP_EYES);
+      if (eyes !== null) b.sharpEyes = { rate: eyes >> 8, dmg: eyes & 0xff };
       this.emit('buff', b);
     });
     on(S.CANCEL_BUFF, (r) => {

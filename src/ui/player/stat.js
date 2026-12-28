@@ -4,6 +4,7 @@
 import { EXP, jobName } from '../../data/data.js';
 import { uiText } from '../kit/wzui.js';
 import { Win, lineTip, helpTip, allCanvases } from '../kit/win.js';
+import { isMadeJob } from '../../data/jobs.js';
 
 // ==================================================================== Character stat
 /**
@@ -20,6 +21,7 @@ const HPMP_ASK = 'If you invest your AP in HP or MP, your character may have\nin
 const isStarter = (job) => [0, 1000, 2000, 2001].includes(job);
 /** Auto-Assign's two targets [[stat, target], [main stat, target]] for a job at level L, or null; flag 0 picks the gunslinger split at job 500. */
 function autoTargets(job, L, flag) {
+  const five = job === 500 || (isMadeJob(job) && job % 1000 === 500);
   const jm = job % 1000, branch = Math.floor(jm / 100), line = Math.floor(jm / 10);
   if (jm === 0 || job === 2001) return [['dex', L], ['str', 4 * L + 12]];
   if (branch === 1) { const d = L <= 30 ? 2 * L : L + 30; return [['dex', d], ['str', 5 * L - d + 12]]; }
@@ -27,8 +29,8 @@ function autoTargets(job, L, flag) {
   if (jm === 300 || (jm >= 310 && jm <= 312)) return [['str', L + 5], ['dex', 5 * L - (L + 5) + 12]];
   if (jm >= 320 && jm <= 322) return [['str', L], ['dex', 4 * L + 12]];
   if (branch === 4) { const d = L <= 40 ? 2 * L : L + 40; return [['dex', d], ['luk', 5 * L - d + 12]]; }
-  if (line === 51 || job === 1500 || (job === 500 && flag === 1)) { const d = L <= 20 ? 2 * L : L + 20; return [['dex', d], ['str', 5 * L - d + 12]]; }
-  if (line === 52 || (job === 500 && flag === 0)) return [['str', L], ['dex', 4 * L + 12]];
+  if (line === 51 || job === 1500 || (five && flag === 1)) { const d = L <= 20 ? 2 * L : L + 20; return [['dex', d], ['str', 5 * L - d + 12]]; }
+  if (line === 52 || (five && flag === 0)) return [['str', L], ['dex', 4 * L + 12]];
   return null;
 }
 /**
@@ -65,7 +67,7 @@ export class StatWin extends Win {
     this.hideBtn = this.button(mgr.B.BtHide, DETAIL_X + 155, DETAIL_Y + 182, () => { this.detail = !this.detail; });
   }
   /** The first job advancement's guide balloons, for this opening only (job: the new job). */
-  showGuide(job) { this.guide = [STAT_GUIDE_AUTO, ...(STAT_GUIDE[job] || [])]; }
+  showGuide(job) { this.guide = [STAT_GUIDE_AUTO, ...(STAT_GUIDE[isMadeJob(job) ? job % 1000 : job] || [])]; }
   /**
    * A guide balloon: its box W = the widest line + 20 by 15 a line + 20, the 9-slice in it, and its arrow beside it:
    * nel / sel on the right (box at (0, 23) / (0, 0), arrow at (W - 8, 0) / (W - 8, 15n + 4)), swl / nwl on the left (box
@@ -148,7 +150,7 @@ export class StatWin extends Win {
     if (!s) return;
     const starter = isStarter(s.job) && s.level <= 10, gm = Math.floor((s.job % 1000) / 100) === 9;
     for (const b of this.ap) { b.visible = !starter; b.enabled = s.ap > 0 && (s.level >= 20 || (b.stat !== 'hp' && b.stat !== 'mp')); }
-    this.auto.forEach((b, i) => { b.visible = !starter && !gm && (s.job === 500 ? i > 0 : i === 0); b.enabled = s.ap > 0; });
+    this.auto.forEach((b, i) => { b.visible = !starter && !gm && (s.job === 500 || (isMadeJob(s.job) && s.job % 1000 === 500) ? i > 0 : i === 0); b.enabled = s.ap > 0; });
     const need = EXP[s.level] || 0;
     this.t(ctx, s.name, 61, 33);
     this.drawJob(ctx, s.job);

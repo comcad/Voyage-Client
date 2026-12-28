@@ -4,6 +4,7 @@
 import { isScroll } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { Win } from '../kit/win.js';
+import { beginnerOf } from '../../data/jobs.js';
 
 // ==================================================================== Equipment
 /**
@@ -102,7 +103,7 @@ export class EquipWin extends Win {
     if (eq[-11] && Math.floor(eq[-11].id / 100000) === 14 && !eq[-10]) out.push(-10);
     const top = eq[-105] || eq[-5], bottom = eq[-106] || eq[-6];
     if (top && Math.floor(top.id / 10000) === 105 && !bottom) out.push(-6);
-    const group = Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
+    const group = beginnerOf(job);
     if (!(this.g.skills?.level(group * 10000 + 1004) > 0)) out.push(-18, -19, -20);
     return out;
   }

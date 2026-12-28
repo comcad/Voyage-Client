@@ -20,6 +20,9 @@ import { RaiseWin, IncubatorWin, TreasureBoxWin } from '../ui/player/etc-items.j
 import { PET_WEAR_PARTS, SOUL_ARROWS, CAPSULES, NO_PARTNER, CHAT_COLORS, WEDDING_RINGS } from '../game/shared.js';
 import { PET_SLOTS, equipSlotFor } from '../game/game.js';
 
+/** What a made passive's data calls the stats equipment adds to. */
+const MADE_STATS = { wdef: 'pdd', mdef: 'mdd', matk: 'mad', acc: 'acc', avoid: 'eva', speed: 'speed', jump: 'jump' };
+
 const isPetFood = (id) => Math.floor(id / 10000) === 212;
 const isPetEquip = (id) => { const c = Math.floor(id / 10000); return c === 180 || c === 181 || c === 182 || c === 183; };
 /** Wedding rings, the reservation receipts, the Parent's Blessing, the Officiator's Permission and the Admin's Candle: never dropped. */
@@ -147,6 +150,9 @@ export class GameInventory {
   weaponOf(who) { return who === this.player ? this.weaponId() : who?.look?.weaponId?.() || 0; }
   /** What your worn equipment adds to a stat; the second and third pets' accessory, label and quote slots don't count. */
   equipStat(key) {
+    return this.wornStat(key) + (MADE_STATS[key] ? this.madePassive(MADE_STATS[key]) : 0);
+  }
+  wornStat(key) {
     let v = 0;
     for (const [slot, it] of Object.entries(this.inventory?.equipped || {})) if (!PET_WEAR_PARTS.includes(-slot % 100)) v += it[key] || 0;
     return v;

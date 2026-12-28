@@ -4,6 +4,7 @@
  * wear: a slot the look leaves out keeps their own item, 0 takes it off. Their own weapon stays unless it names one.
  * (The Forest of Poison Haze turns each job into a hero of old; the Aran tutorial puts the hero's armour on you.)
  */
+import { isMadeJob } from '../data/jobs.js';
 const KIND = { cap: [100], faceAcc: [101], eyeAcc: [102], earAcc: [103], clothes: [104, 105], pants: [106], shoes: [107], gloves: [108], shield: [109], cape: [110] };
 const kind = (id) => Math.floor(id / 10000);
 const covers = (slot, id) => (slot === 'weapon' ? kind(id) >= 130 && kind(id) <= 170 : KIND[slot].includes(kind(id)));
@@ -17,7 +18,7 @@ function fits(cond, who) {
   if (!cond) return false;
   const n = (k) => (cond[k] === undefined ? null : Number(cond[k]));
   if (n('job') && n('job') !== who.job) return false;
-  if (n('jobCategory') && n('jobCategory') !== Math.floor(who.job / 100)) return false;
+  if (n('jobCategory') && n('jobCategory') !== Math.floor((isMadeJob(who.job) ? who.job % 1000 : who.job) / 100)) return false;
   if (n('gender') !== null && n('gender') !== who.gender) return false;
   if (n('battleFieldTeam') !== null && n('battleFieldTeam') !== who.team) return false;
   if (n('target') && !(n('target') & (who.self ? 1 : 2))) return false;

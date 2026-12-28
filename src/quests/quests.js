@@ -6,6 +6,7 @@
  *   Say.img        dialogue the client shows before sending QUEST_ACTION
  * Quest state itself comes from the server (SET_FIELD and SHOW_STATUS_INFO mode 1).
  */
+import { isMadeJob, questTakes } from '../data/jobs.js';
 
 const list = (node) => (node ? Object.keys(node).filter((k) => /^\d+$/.test(k)).sort((a, b) => a - b).map((k) => node[k]) : []);
 const FT_EPOCH = 11644473600000n;
@@ -310,7 +311,7 @@ export class QuestBook {
     const ov = this.timeOverride.get(id), now = this.clock(), start = ov ? ov.start : wzDate(c.start), end = ov ? ov.end : wzDate(c.end);
     if ((start !== null && start > now) || (end !== null && end < now)) return false;
     const jobs = list(c.job);
-    if (jobs.length && Math.floor((s.job % 1000) / 100) !== 9 && !jobs.includes(s.job)) return false;
+    if (jobs.length && Math.floor((s.job % 1000) / 100) !== 9 && !questTakes(jobs, s.job)) return false;
     for (const it of list(c.item)) if (!this.itemOk(this.held(ctx, it.id), it.count)) return false;
     if (ctx.equipped) {
       const all = list(c.equipAllNeed), one = list(c.equipSelectNeed);
@@ -421,7 +422,7 @@ export class QuestBook {
   /** Completion rewards for this character: Act.img/<id>/1, items filtered by job and gender. */
   rewards(id, stats = {}) {
     const a = this.act[id]?.['1'] || {};
-    const branch = Math.floor((stats.job ?? 0) / 100), fits = (it) => {
+    const branch = Math.floor((isMadeJob(stats.job) ? stats.job % 1000 : stats.job ?? 0) / 100), fits = (it) => {
       const mask = it.job === undefined ? -1 : Number(it.job);
       const g = it.gender === undefined ? 2 : Number(it.gender);
       return (((1 << (branch & 31)) & mask) !== 0 || branch === 9) && (g === 2 || g === stats.gender) && (it.count ?? 0) > 0;

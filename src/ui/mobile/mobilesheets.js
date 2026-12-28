@@ -32,6 +32,7 @@ import { PANELS as PS_PANELS, FIRST_JOBS as PS_FIRST } from '../social/partysear
 import { ICONS as FAMILY_ICONS } from '../social/family.js';
 import { endedText } from '../npc/medal.js';
 import { classed as el } from '../kit/dom.js';
+import { isMadeJob } from '../../data/jobs.js';
 
 const INV_TABS = [[1, 'Equip'], [2, 'Use'], [3, 'Set-up'], [4, 'Etc'], [5, 'Cash']];
 const EQ_STATS = [['str', 'STR'], ['dex', 'DEX'], ['int', 'INT'], ['luk', 'LUK'], ['hp', 'MaxHP'], ['mp', 'MaxMP'], ['watk', 'Weapon Attack'],
@@ -577,7 +578,7 @@ export class MobileSheets {
     const apRow = el('div', 'mh-kv');
     apRow.append(el('span', null, 'Available'), el('em', null, String(s.ap || 0)));
     // AUTO as the window has it (a pirate's two: by STR or by DEX)
-    if (!starter && !gm) for (const [flag, label] of s.job === 500 ? [[1, 'Auto (STR)'], [0, 'Auto (DEX)']] : [[1, 'Auto']]) {
+    if (!starter && !gm) for (const [flag, label] of s.job === 500 || (isMadeJob(s.job) && s.job % 1000 === 500) ? [[1, 'Auto (STR)'], [0, 'Auto (DEX)']] : [[1, 'Auto']]) {
       const b = this.button(label, () => w?.autoAssign(flag)); b.disabled = !s.ap; apRow.append(b);
     }
     out.append(apRow);

@@ -13,6 +13,7 @@ import { questNotice, dropQuestNotice, pqNotice } from '../ui/hud/notifier.js';
 import { RaiseWin } from '../ui/player/etc-items.js';
 import { UI_W } from '../render/view.js';
 import { QUEST_GREY, TAB_NAMES } from '../game/shared.js';
+import { questTakes } from '../data/jobs.js';
 
 export class GameQuests {
 
@@ -112,7 +113,7 @@ export class GameQuests {
       const req = check?.[q]?.[0];
       if (!req || Number(req.lvmin) !== level) continue;
       const jobs = Object.values(req.job || {}).map(Number);
-      if (jobs.length && !gm && !jobs.includes(job)) continue;
+      if (jobs.length && !gm && !questTakes(jobs, job)) continue;
       const path = String(pq?.[q]?.mark || '').split('/'), img = path.length > 2 && (await this.assets.json(`${path[0]}/${path[1]}.img`));
       const mark = img ? path.slice(2).reduce((n, k) => n?.[k], img) : null;
       pqNotice(this.windows, q, mark, this.quests?.name(q) || '', (id) => {

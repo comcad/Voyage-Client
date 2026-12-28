@@ -4,6 +4,7 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
+import { isMadeJob } from '../data/jobs.js';
 import { Anim } from './anim.js';
 import { CharacterLook, lookCanvases, makeSprite, holdFrame, dropFrames, dropOtherFrames, unholdFrame } from '../characters/character.js';
 import { STANCE_NAMES, lookEquipIds } from '../net/proto.js';
@@ -80,6 +81,8 @@ class RemotePlayer {
     this.x = at.x; this.y = at.y; this.shown = at;
     const look = this.look;
     if (this.charge && (this.attack || performance.now() > this.charge.until)) this.charge = null;
+    // walking or jumping out of a skill's pose (see moveFrom)
+    if (this.attack && this.freeMove?.pose === this.attack && performance.now() >= this.freeMove.at && (this.state === 'walk' || (this.state === 'jump' && this.freeFrom !== 'jump'))) this.attack = this.freeMove = null;
     const ready = this.state === 'stand' && performance.now() < (this.alertUntil || 0);
     let action = this.attack || this.charge?.pose || (ready ? 'alert' : null) || {
       walk: look.walkAction(), stand: look.standAction(), jump: 'jump', prone: 'prone', ladder: 'ladder', rope: 'rope',
@@ -184,7 +187,7 @@ export class GamePlayers {
     this.assets.preload(lookCanvases(look, ['stand1', 'stand2', 'walk1', 'walk2', 'jump', 'ladder', 'rope']), null, 1);
     const rp = new RemotePlayer(d, look);
     rp.onTeleportLand = (x, y) => this.playTeleportEffect(x, y);
-    rp.onFlash = (x, y) => { const art = flashArt(rp.job); if (art) this.playBasicEff(art, x, y, rp.facingRight); };
+    rp.onFlash = (x, y) => { const art = flashArt(rp.job) || (isMadeJob(rp.job) && !rp.jumpArt ? 'Flying' : null); if (art) this.playBasicEff(art, x, y, rp.facingRight); };
     rp.onGlide = (gliding) => this.wingsArt(rp, gliding);
     rp.onGlideEnd = () => this.playSkillEffect(5201005, rp, true, 'finish');
     rp.onMoveArt = (kinds, x, y) => {
@@ -302,7 +305,9 @@ export class GamePlayers {
         rp.alertUntil = performance.now() + 5000;   // after it they stand ready (alert) for 5s, as you do
         rp.frame = 0; rp.frameT = 0; rp.action = rp.attack;
       }
-      rp.attackScale = this.attackScale(Math.max(2, Math.min(10, a.speed ?? 6)));
+      const artScale = this.attackScale(Math.max(2, Math.min(10, a.speed ?? 6)));
+      rp.attackScale = this.poseScale(a.skill, rp.attack, artScale, rp.look);
+      rp.freeMove = this.moveFrom(a.skill, rp.attack, rp.attackScale, rp.look); rp.freeFrom = rp.state;
       if (a.skill === BOOMERANG_STEP) {   // unseen for the pose
         let len = 0; for (let i = 0; i < rp.look.frameCount(rp.attack); i++) len += rp.look.delay(rp.attack, i);
         rp.boomerangUntil = performance.now() + len * rp.attackScale;
@@ -312,7 +317,7 @@ export class GamePlayers {
       // another's Bamboo Rain or Rage of Pharaoh darkens your screen behind you, as the client does it
       if (REMOTE_DARKENERS.has(a.skill)) this.darken(720, 3200, 520, 255, this.player);
       // (not for another's Hurricane, Rapid Fire, Grenade, Recoil Shot, Spark, Wind Archer's Final Attack or Poison Bomb)
-      if (a.skill && !REMOTE_NO_CAST_ART.has(a.skill) && !(a.skill === 4221001 && (a.display & 0x20))) this.playSkillEffect(a.skill, rp, false, 'effect', rp.attackScale);
+      if (a.skill && !REMOTE_NO_CAST_ART.has(a.skill) && !(a.skill === 4221001 && (a.display & 0x20))) this.playSkillEffect(a.skill, rp, false, 'effect', artScale);
       // their ultimate's rain over its box, their Explosion's or Big Bang's bursts, at their skill's level and charge
       if (a.kind === 'magic' && a.skill) this.spellArt(a.skill, a.skillLevel, rp, a.charge || 0);
       this.remoteAfterimage(rp, a.skill, a.kind);

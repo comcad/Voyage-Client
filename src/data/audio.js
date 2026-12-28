@@ -4,14 +4,19 @@
  * Browsers block audio until the first user gesture, so a pending track starts on the first click/key.
  */
 import { config } from '../app/config.js';
+import { onMadeSkill } from '../combat/made-skills.js';
 
 /**
  * A track's address ("Bgm00", "FloralLife"). It is asked for by its version when the customs folder has its music set
  * (a track brought in again under the same name is then not an old copy a browser kept), else by which assets these are.
  */
 function trackUrl(img, name) {
-  const v = config.custom?.[`Sound/${img}.img`] || config.assets;
-  return `/assets/Sound/${img}.img/${name}.mp3${v ? `?v=${encodeURIComponent(v)}` : ''}`;
+  return `/assets/Sound/${img}.img/${name}.mp3${version(`Sound/${img}.img`)}`;
+}
+/** ?v= for a file: the customs folder's version of it, else which assets these are. */
+function version(file) {
+  const v = config.custom?.[file] || config.assets;
+  return v ? `?v=${encodeURIComponent(v)}` : '';
 }
 
 /**
@@ -145,6 +150,7 @@ class Sfx {
     this.ctx = null;
     this.imgs = new Map();     // 'Mob' -> Promise<index json>
     this.buffers = new Map();  // url -> Promise<AudioBuffer | null>
+    this.alias = new Map();    // a made skill's sound -> the path of the one it plays
     this.last = new Map();     // path -> last start time, so multi-hit lines don't stack the same sound
     this.volume = this.loadVolume();
     this.muted = load('maple.sfxMute') === '1';
@@ -177,12 +183,13 @@ class Sfx {
 
   /** 'Mob/0100100/Damage' -> mp3 url, following UOLs (relative to the linking node's parent). */
   async resolve(path) {
+    path = this.alias.get(path) ?? path;
     // a full path into another file ("Effect/Direction3.img/sound/title") is read from that folder
     const full = path.match(/^([^/]+)\/([^/]+)\.img\/(.*)$/);
     const dir = full ? full[1] : 'Sound';
     const [img, ...parts] = full ? [full[2], ...full[3].split('/')] : path.split('/');
     const key = `${dir}/${img}`;
-    if (!this.imgs.has(key)) this.imgs.set(key, fetch(`/assets/${dir}/${img}.img.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    if (!this.imgs.has(key)) this.imgs.set(key, fetch(`/assets/${dir}/${img}.img.json${version(`${dir}/${img}.img`)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
     const root = await this.imgs.get(key);
     let stack = [], node = root;
     for (let i = 0; i < parts.length && node; i++) {
@@ -194,7 +201,7 @@ class Sfx {
         stack = at; node = at.reduce((n, k) => n?.[k], root);
       }
     }
-    return node?._sound ? `/assets/${dir}/${node._sound}` : null;
+    return node?._sound ? `/assets/${dir}/${node._sound}${version(`${dir}/${img}.img`)}` : null;
   }
 
   async buffer(path) {
@@ -239,6 +246,12 @@ class Sfx {
 }
 
 export const sfx = new Sfx();
+/** A skill made in the editor names its sounds by their path (another skill's, or one brought in). */
+onMadeSkill((id, own) => {
+  const path = (which) => `Skill/${String(id).padStart(7, '0')}/${which}`;
+  if (own.sound?.use) sfx.alias.set(path('Use'), own.sound.use);
+  if (own.sound?.hit) sfx.alias.set(path('Hit'), own.sound.hit);
+});
 
 /** A track's length in ms (0 when it can't be loaded), e.g. "Jukebox/Congratulation". */
 export function songLength(bgm) {

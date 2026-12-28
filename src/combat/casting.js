@@ -14,6 +14,7 @@ import { UI_W, snapPx } from '../render/view.js';
 import { TELEPORTS, TELEPORT_DELAY, DRAGON_ROAR, MONSTER_MAGNETS, CHARGE_HOLD, AMPLIFIERS, EXPLOSION, CORKSCREWS, CHARGE_BLOWS, HEAL, RESURRECTION, AIR_SPELLS, FULL_ENERGY, HURRICANE_GAP, TICK, PIERCING_ARROW, PIERCE_HOLD, RAPID_FIRE, HELD_SHOTS, AMMO_OUT, SHADOW_MESO, FINISHERS, ORB_RADIUS, ORB_TURN_MS, SHADOW_STARS, WINGS, BERSERK, ENERGY_CHARGE, THUNDER_ENERGY_CHARGE, BARRIER_MASK, GRENADES, GRENADE_REUSES, GAUGE1, GAUGED, CHARGE_LOOKS, HOLD_ART, MONSTER_RIDERS, FLASH_JUMPS_NW, REVERSE } from '../game/shared.js';
 import { Game } from '../game/game.js';
 import { PUPPETS } from '../companions/summons.js';
+import { beginnerOf } from '../data/jobs.js';
 
 /** fieldLimit bit: no movement skills (Teleport, Monster Magnet...) on this map. */
 const FIELD_NO_MOVEMENT_SKILLS = 0x2;
@@ -192,8 +193,9 @@ export class GameCasting {
     const acts = Object.entries(node.action || {}).filter(([k]) => /^\d+$/.test(k)).map(([, v]) => v);
     const act = ld?.action || acts[Math.floor(Math.random() * acts.length)];
     if (!act || !ACTIONS.includes(act)) return;
-    if (ent === this.player) { if (ent.attack || this.dead || !this.look.has(act)) return; ent.attack = act; ent.action = act; ent.frame = 0; ent.frameT = 0; return; }
-    ent.attack = act; ent.action = act; ent.frame = 0; ent.frameT = 0;
+    if (ent === this.player) { if (ent.attack || this.dead || !this.look.has(act)) return; ent.attack = act; ent.action = act; ent.frame = 0; ent.frameT = 0; ent.attackScale = this.poseScale(id, act, ent.attackScale); this.freeMove = this.moveFrom(id, act, ent.attackScale || 1); return; }
+    ent.attack = act; ent.action = act; ent.frame = 0; ent.frameT = 0; ent.attackScale = this.poseScale(id, act, ent.attackScale, ent.look);
+    ent.freeMove = this.moveFrom(id, act, ent.attackScale || 1, ent.look); ent.freeFrom = ent.state;
   }
   /** Another player's full Energy Charge: its effect/1 on them, looping, until it's spent. */
   /**
@@ -449,7 +451,7 @@ export class GameCasting {
     if (own && p.attack) return false;
     if (BUFF_SPOT.has(id) && !this.spotAllows('buff', 20)) return false;
     const action = own && (p.ladder ? (p.ladder.l ? 'ladder2' : 'rope2') : own);
-    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = 1; }
+    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = this.poseScale(id, action, 1); this.freeMove = this.moveFrom(id, action, p.attackScale); }
     if (id === RESURRECTION) {
       // the members it brings back; in a party with nobody to bring back you cast, but nothing goes out (no MP, no
       // cooldown)
@@ -673,7 +675,7 @@ export class GameCasting {
     this.moveBuf.push({ cmd: 3, x: Math.round(p.x), y: Math.round(p.y), fh: 0, stance, duration: 0 });
     this.moveTotal += 30;
     this.movePos = { x: p.x, y: p.y };
-    this.playTeleportEffect(p.x, p.y);
+    if (this.skills.node(id)?.effect) this.playSkillEffect(id, p, true); else this.playTeleportEffect(p.x, p.y);   // (a made one with art of its own)
     sfx.play(`Skill/${pad(id, 7)}/Use`);
     this.net?.specialMove(id, lv, null);
     if (this.net) this.lockExclusive();   // until the server's answer
@@ -697,7 +699,7 @@ export class GameCasting {
     this.moveEvent = { kind: 'flash', before, vx: p.vx, vy: p.vy };
     this.fjUsed = true;
     this.playSkillEffect(id, p);
-    this.playBasicEff(id === FLASH_JUMPS_NW ? 'Flying1' : 'Flying', p.x, p.y, p.facingRight);
+    if (!this.skills.node(id)?.effect) this.playBasicEff(id === FLASH_JUMPS_NW ? 'Flying1' : 'Flying', p.x, p.y, p.facingRight);
     this.net?.specialMove(id, lv, null);
     if (this.net) this.lockExclusive();   // until the server's answer
     return true;
@@ -746,7 +748,7 @@ export class GameCasting {
     p.fh = null; p.y = Math.floor(p.y - 1); p.vy = 0;
     p.vx = k > 0 ? (v < k ? Math.min(v + k, k) : v) : (v > k ? Math.max(v + k, k) : v);
     const action = this.skills.action(id);
-    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = 1; }
+    if (action && this.look.has(action)) { p.attack = action; p.frame = 0; p.frameT = 0; p.action = action; p.attackScale = this.poseScale(id, action, 1); this.freeMove = this.moveFrom(id, action, p.attackScale); }
     this.playSkillEffect(id, p);
     this.reuseAt = { ...this.reuseAt, [id]: performance.now() + COMBAT_STEP_REUSE };
     return true;
@@ -762,7 +764,7 @@ export class GameCasting {
     if (this.net && !this.skillCostOk(id, ld)) return false;
     if (!this.canExclusive(300)) return false;   // the wind-up waits its turn, as a charge's start does
     const action = this.skills.node(id)?.prepare?.action, pose = action && this.look.has(action) ? action : 'alert';
-    p.attack = pose; p.action = pose; p.frame = 0; p.frameT = 0; p.attackScale = this.attackScale();
+    p.attack = pose; p.action = pose; p.frame = 0; p.frameT = 0; p.attackScale = this.attackScale(); this.freeMove = null;
     this.chakra = { x: ld?.x || 100 };
     this.catchBreath();
     this.net?.skillEffect(id, lv, this.actionId(pose), !p.facingRight, this.attackSpeed());
@@ -772,7 +774,7 @@ export class GameCasting {
       this.chakra = null;
       if (this.dead || !this.canExclusive(300)) return;
       const own = this.skills.action(id);
-      if (own && this.look.has(own)) { p.attack = own; p.frame = 0; p.frameT = 0; p.action = own; p.attackScale = 1; }
+      if (own && this.look.has(own)) { p.attack = own; p.frame = 0; p.frameT = 0; p.action = own; p.attackScale = this.poseScale(id, own, 1); this.freeMove = this.moveFrom(id, own, p.attackScale); }
       this.playSkillEffect(id, p);
       this.net?.specialMove(id, lv, null);
       if (this.net) this.lockExclusive();   // until the server's answer
@@ -915,8 +917,7 @@ export class GameCasting {
   }
   /** The job a beginner skill is numbered from: 0, 1000 (Noblesse), 2000 (Legend) or 2001 (Evan). */
   jobSkillBase() {
-    const job = this.stats?.job || 0;
-    return Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
+    return beginnerOf(this.stats?.job || 0);
   }
   /**
    * SHOW_COMBO: the Aran combo count, drawn at the top right from Effect/BasicEff.img/Combo/<tier> (tier 0 under 30,

@@ -14,6 +14,7 @@ import { UI_W, UI_H } from '../../../render/view.js';
 import { config } from '../../../app/config.js';
 import { WISH, ERRORS, INV_SHORT, isMesoSN } from './shared.js';
 import { CsWishGiftDialog, CsPartnerDialog, CouponDialog, CsRulesNotice, CsNameDialog, CsWorldDialog, CsGiftDialog } from './dialogs.js';
+import { beginnerOf } from '../../../data/jobs.js';
 
 /** Wallets: 1 NX Credit, 2 Maple Points, 4 NX Prepaid. */
 const WALLET_KEY = { 1: 'credit', 2: 'maplePoint', 4: 'prepaid' };
@@ -168,7 +169,7 @@ export class CsBuying {
         }
       }
       if (cat === 190 || cat === 191) {
-        const job = s.job || 0, base = Math.floor(job / 100) === 22 || job === 2001 ? job : Math.floor(job / 1000) * 1000;
+        const job = s.job || 0, base = Math.floor(job / 100) === 22 || job === 2001 ? job : beginnerOf(job);
         if (!(this.g.skills?.level(base * 10000 + 1004) > 0)) return 'This is an item that cannot be used\nif you do not have the Monster\nRiding skill. Would you\nstill like to purchase it?';
       }
       if (cat === 519 || cat === 524) {

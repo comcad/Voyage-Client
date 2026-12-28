@@ -886,7 +886,7 @@ export class GameHandlers {
         }
         this.buffs.push({ source: b.source, until: Date.now() + b.duration, dur: b.duration, m1: b.m1, m2: b.m2, iconFlags, hbHp: b.hbHp, hbMp: b.hbMp, sharpEyes: b.sharpEyes, speed: b.speed, jump: b.jump,
           watk: b.watk, matk: b.matk, hands: b.hands, acc: b.acc, booster: b.booster, infusion: b.infusion, mapleWarrior: b.mapleWarrior, combo: b.combo, stance: b.stance, wdef: b.wdef, mdef: b.mdef, avoid: b.avoid,
-          infinity: b.infinity, concentrate: b.concentrate });
+          invincible: b.invincible, infinity: b.infinity, concentrate: b.concentrate });
       },
       cancelBuff: (m1, m2) => {
         if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) { if (this.riding?.item) this.mountArt(this.player, this.riding.item); this.riding = null; }
@@ -914,10 +914,13 @@ export class GameHandlers {
         if (skillId !== BERSERK && skillId !== 22160000) this.playSkillEffect(skillId, rp);
         // a teleport flashes where the jump in their next path lands them; one that failed (nowhere to go) has no jump
         // in it, and flashes where they stand, as it does when no path comes at all
-        if (TELEPORTS.has(skillId)) {
+        const flash = () => {
           rp.teleported = performance.now(); rp.teleportJump = null;
           this.after(1000, () => { if (rp.teleported && rp.teleportJump === null) { rp.teleported = 0; this.playTeleportEffect(rp.x, rp.y); } });
-        }
+        };
+        const made = skillId % 10000 >= 8000;   // (one of your own may have art of its own instead)
+        if (TELEPORTS.has(skillId) && !made) flash();
+        else if (made) this.skills?.ensure(skillId).then((n) => { if (n?.own?.type === 'jump') rp.jumpArt = !!n.effect; if (n?.own?.type === 'teleport' && !n.effect) flash(); });
         this.skillPose(rp, skillId, skillLevel);
       }),
       // the server's word that a skill went off on you (MP Eater draining): its pose and its cast art, as another's

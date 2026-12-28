@@ -11,6 +11,7 @@ import { RemoteGachaponWin, KarmaWin, HammerWin, VegaWin } from '../ui/cash/item
 import { MapleLifeWin } from '../ui/cash/maplelife.js';
 import { OwlResultWin } from '../ui/cash/owl.js';
 import { MinigameRoomWin } from '../ui/events/minigame.js';
+import { onMadeSkill } from '../combat/made-skills.js';
 
 export const PET_WEAR_PARTS = [30, 31, 32, 38, 39, 40];
 export const MAGIC_GUARDS = [2001002, 12001001, 22111001], POWER_GUARDS = [1101007, 1201007];
@@ -244,3 +245,22 @@ export function wrap(ctx, text, width) {
 /** What pets wear (look slots 14 and 21-48): never drawn on the character. */
 export const isPetPart = (n) => n === 14 || (n >= 21 && n <= 48);
 export const WEDDING_RINGS = [1112803, 1112806, 1112807, 1112809];
+
+/** The tables above, for the skills made in the editor (see made-skills.js). */
+onMadeSkill((id, own, node) => {
+  const gives = (k) => Object.values(node.level || {}).some((ld) => Number(ld?.[k]) > 0);
+  if (own.type === 'teleport') TELEPORTS.add(id);
+  if (own.type === 'jump') FLASH_JUMPS.add(id);
+  if (own.type === 'magic') {
+    if (own.air) AIR_SPELLS.add(id);
+    if (own.shape === 'area' || own.shape === 'sweep') AREA_SPELLS.add(id);
+    if (own.shape === 'sweep') { SWEEPS.add(id); SWEEP_STRIKES.add(id); }
+  }
+  if (own.type === 'attack' && own.shape === 'rush') { RUSH_DASH.add(id); DASH_LOCKED.add(id); }
+  if (own.noAmmo) NO_AMMO.add(id);
+  if (own.type === 'buff') {
+    if (gives('soulArrow')) SOUL_ARROWS.push(id);
+    if (gives('magicGuard')) MAGIC_GUARDS.push(id);
+    if (gives('powerGuard')) POWER_GUARDS.push(id);
+  }
+});

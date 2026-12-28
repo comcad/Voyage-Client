@@ -5,6 +5,7 @@ import { sfx } from '../../data/audio.js';
 import { TextField, uiText } from '../kit/wzui.js';
 import { UI_W } from '../../render/view.js';
 import { drawTabStrip, tabAt, Win, cutText, lineTip, allCanvases } from '../kit/win.js';
+import { isMadeJob } from '../../data/jobs.js';
 
 // ==================================================================== Skill inventory
 /**
@@ -229,7 +230,8 @@ export class SkillWin extends Win {
     const g = this.g, sb = g.skills;
     if (!id || !this.canRaise(id)) return;
     const book = Math.floor(id / 10000), step = book % 10, L = g.stats.level;
-    if (book % 100 !== 0 && book !== 2001 && step <= 2) {
+    // (a made class's jobs come at levels of their own: the server alone counts their points)
+    if (book % 100 !== 0 && book !== 2001 && step <= 2 && !isMadeJob(g.stats.job)) {
       let spent = 0;
       for (const [k, s] of Object.entries(sb.levels)) {
         const kb = Math.floor(k / 10000);

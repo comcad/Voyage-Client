@@ -203,7 +203,8 @@ well. [Voyage-Editor](https://github.com/comcad/Voyage-Editor) writes them when 
 [Voyage-Server](https://github.com/comcad/Voyage-Server) reads the same files, so players and the game server see the
 same game. The client looks at `customs` again whenever a page asks for its settings (a couple of seconds apart at
 most), and players get a changed file the next time they change maps; restarting the client does no harm either.
-The assets folder itself is only ever read. Delete a file from `customs` and the game is as the assets have it again.
+Classes and skills made in the editor come the same way (`customs/Etc/CustomJobs.img.json` and `customs/Skill/`); restart
+the client after publishing those. The assets folder itself is only ever read. Delete a file from `customs` and the game is as the assets have it again.
 
 ## 📁 Project Layout
 

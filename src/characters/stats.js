@@ -13,6 +13,7 @@ import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { PET_WEAR_PARTS, DARK_SIGHTS, WIND_WALK, MONSTER_RIDERS, BATTLESHIP, isSkillVehicle, DASHES, masterySkills, SLOW } from '../game/shared.js';
 import { Game } from '../game/game.js';
+import { beginnerOf, isMadeJob, isThief } from '../data/jobs.js';
 
 /** The cash item the death notice offers to revive you on the spot. */
 const WHEEL_OF_DESTINY = 5510000;
@@ -209,6 +210,7 @@ export class GameStats {
     const now = Date.now();
     const pct = Math.max(0, ...this.buffs.filter((b) => b.until > now && b[buffKey]).map((b) => b[buffKey]));
     if (pct) max += Math.floor((pct / 100) * max);
+    for (const p of this.skills?.madePassives(this.weaponId()) || []) max += Math.floor((max * (Number(p[stat]) || 0)) / 100);   // (a made passive's maxHp / maxMp %)
     return Math.min(30000, max);
   }
 
@@ -216,13 +218,13 @@ export class GameStats {
     if (this.forced('watk')) return this.forced('watk');
     let w = 0;
     for (const it of Object.values(this.inventory?.equipped || {})) w += it.watk || 0;
-    return w;
+    return w + this.madePassive('pad');
   }
 
   /** Character.calculateMaxBaseDamage, so damage stays inside the server's sanity checks. */
   maxDamage(pose = null) {
     const s = this.stats, weapon = this.inventory?.equipped[-11];
-    const cat = Math.floor((weapon?.id || 0) / 10000) % 100, thiefDagger = cat === 33 && Math.floor(s.job / 100) === 4;
+    const cat = Math.floor((weapon?.id || 0) / 10000) % 100, thiefDagger = cat === 33 && isThief(s.job);
     const mult = thiefDagger ? 3.6 : weaponMultiplier(weapon?.id, pose);   // a thief's dagger counts for less
     if (!mult) return 1;
     const str = this.totalStat('str'), dex = this.totalStat('dex'), luk = this.totalStat('luk');   // equipment counts
@@ -233,8 +235,7 @@ export class GameStats {
   }
   /** Monster Rider for your job's branch: 1004, 10001004, 20001004 or 20011004. */
   riderSkill() {
-    const job = this.stats?.job || 0, group = Math.floor(job / 100) === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000;
-    return group * 10000 + 1004;
+    return beginnerOf(this.stats?.job || 0) * 10000 + 1004;
   }
   /** Riding a tamed monster, a mount or saddle (190xxxx / 191xxxx) taken off or dropped calls the ride off instead: true. */
   rideFirst(id) {
@@ -466,21 +467,23 @@ export class GameStats {
     this.windows.notice(`You cannot change your ${what} on this map.`);
     return true;
   }
+  /** What your made passives give of `key`, added up; the best weapon mastery among them. */
+  madePassive(key) { return (this.skills?.madePassives(this.weaponId()) || []).reduce((a, ld) => a + (Number(ld[key]) || 0), 0); }
+  madeMastery() { return Math.max(0, ...(this.skills?.madePassives(this.weaponId()) || []).map((ld) => Number(ld.mastery) || 0)); }
   /** A learned passive skill's x / y / z, else 0. */
   passive(id, key) { return this.skills?.level(id) ? this.skills.levelData(id)?.[key] || 0 : 0; }
   /** Blessing of the Fairy for your job's branch (Explorer, Cygnus, Aran, Evan). */
   blessingId() {
-    const job = this.stats?.job || 0;
-    return Math.floor(job / 100) === 22 || job === 2001 ? 20010012 : Math.floor(job / 1000) * 10000000 + 12;
+    return beginnerOf(this.stats?.job || 0) * 10000 + 12;
   }
   /**
    * Accuracy without buffs: DEX x 0.8 + LUK x 0.5 (bowmen, thieves, pirates DEX x 0.6 + LUK x 0.3; Brawlers DEX x 0.9 +
    * LUK x 0.3), plus the equipment's, Blessing of the Fairy's z, the weapon mastery's x and the beginner passives' x.
    */
   accuracy() {
-    const job = this.stats?.job || 0, cls = Math.floor((job % 1000) / 100), dex = this.totalStat('dex'), luk = this.totalStat('luk');
-    const base = Math.floor(cls === 5 && Math.floor(job / 10) === 51 ? dex * 0.9 + luk * 0.3 : cls >= 3 && cls <= 5 ? dex * 0.6 + luk * 0.3 : dex * 0.8 + luk * 0.5);
-    const ranged = cls === 3 || Math.floor(job / 10) === 41 || Math.floor(job / 10) === 52;
+    const job = this.stats?.job || 0, cls = Math.floor((job % 1000) / 100), branch = Math.floor((isMadeJob(job) ? job % 1000 : job) / 10), dex = this.totalStat('dex'), luk = this.totalStat('luk');
+    const base = Math.floor(cls === 5 && branch === 51 ? dex * 0.9 + luk * 0.3 : cls >= 3 && cls <= 5 ? dex * 0.6 + luk * 0.3 : dex * 0.8 + luk * 0.5);
+    const ranged = cls === 3 || branch === 41 || branch === 52;
     const ms = masterySkills(Math.floor(this.weaponId() / 10000) % 100, ranged, 0, job);
     const mastery = (ms?.first || []).map((id) => this.passive(id, 'x')).find((v) => v) || 0;
     const passives = [3000000, ...Game.BEGINNER_PASSIVES].reduce((a, id) => a + this.passive(id, 'x'), 0);
@@ -488,7 +491,7 @@ export class GameStats {
   }
   /** Avoid without buffs: LUK / 2 + DEX / 4 (Brawlers DEX x 1.5, Gunslingers DEX / 8), the equipment's, Blessing's z, the beginner passives' y. */
   avoidability() {
-    const job = this.stats?.job || 0, dex = this.totalStat('dex'), luk = this.totalStat('luk'), branch = Math.floor(job / 10);
+    const job = this.stats?.job || 0, dex = this.totalStat('dex'), luk = this.totalStat('luk'), branch = Math.floor((isMadeJob(job) ? job % 1000 : job) / 10);
     const base = Math.trunc(luk / 2) + (branch === 51 ? Math.floor(dex * 1.5) : Math.trunc(dex / (branch === 52 ? 8 : 4)));
     return this.forced('avoid') || base + this.equipStat('avoid') + this.passive(this.blessingId(), 'z') + Game.BEGINNER_PASSIVES.reduce((a, id) => a + this.passive(id, 'y'), 0);
   }
@@ -547,8 +550,8 @@ export class GameStats {
     const riding = !!this.riding, job = this.stats?.job || 0;
     const equip = (k) => Object.entries(worn).reduce((t, [slot, it]) => t + ([-18, -19, -20].includes(Number(slot)) && !riding ? 0 : PET_WEAR_PARTS.includes(-slot % 100) ? 0 : it[k] || 0), 0);
     const thrust = [311, 312].includes(job) ? 3110000 : [321, 322].includes(job) ? 3210000 : job >= 1310 && job <= 1312 ? 13100004 : 0;
-    const baseSpeed = Math.min(Math.max(this.forced('speed') || 100 + equip('speed') + (thrust ? this.passive(thrust, 'speed') : 0), 100), top);
-    const baseJump = Math.max(100, Math.min(123, this.forced('jump') || 100 + equip('jump')));
+    const baseSpeed = Math.min(Math.max(this.forced('speed') || 100 + equip('speed') + (thrust ? this.passive(thrust, 'speed') : 0) + this.madePassive('speed'), 100), top);
+    const baseJump = Math.max(100, Math.min(123, this.forced('jump') || 100 + equip('jump') + this.madePassive('jump')));
     const sb0 = live.findLast((b) => b.speed)?.speed || 0, sb = sb0 < 0 ? sb0 : Math.max(dash.speed, sb0);
     const jb = Math.max(dash.jump, ...live.filter((b) => b.jump).map((b) => b.jump), 0);
     const slow = (this.diseases || []).find((d) => d.skill === SLOW);
@@ -569,7 +572,7 @@ export class GameStats {
     const over = (ms.over || []).find((id) => this.skills?.level(id));
     let mastery = over ? lv(over, 'mastery') : (ms.first || []).map((id) => lv(id, 'mastery')).find((v) => v) || 0;
     if (!over) for (const id of ms.plus || []) mastery += lv(id, 'mastery');
-    const m = (mastery * 5 + 10) * 0.009;
+    const m = (Math.max(mastery, this.madeMastery()) * 5 + 10) * 0.009;
     let pad = this.watk() + this.passive(this.blessingId(), 'x') + (over ? lv(over, 'x') : 0) + this.buffValue('watk');
     const ammo = this.ammoItem();
     if (ammo) pad += this.windows?.info(ammo)?.incPAD || 0;
