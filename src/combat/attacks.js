@@ -651,7 +651,8 @@ export class GameAttacks {
       const way = this.spellFlight(p, clip || { x: Math.round(p.x) + (p.facingRight ? 300 : -300), y: Math.round(p.y) - 28 });
       this.after(hitDelay, () => this.shoot(skillId, p, null, 0, null, way));
     }
-    else if (projectile && !out.length && !SHOTLESS.has(skillId)) this.after(hitDelay, () => this.shoot(skillId, p, clip && { ...clip, point: true }, kind === 'ranged' ? ammo : 0, null));
+    // a shot with nothing to strike (one whose plan flies its own arrows has them in the air already: see shotFx)
+    else if (projectile && !out.length && !plan?.arrows && !SHOTLESS.has(skillId)) this.after(hitDelay, () => this.shoot(skillId, p, clip && { ...clip, point: true }, kind === 'ranged' ? ammo : 0, null));
     // Fire Demon, Ice Demon, Fire Strike: their one ball sweeps the box, monsters or none
     if (SWEEPS.has(skillId)) {
       const reachX = Math.abs(Number(ld?.lt?.[0] ?? ld?.lt?.x) || 0), x = Math.round(p.x), y = Math.round(p.y) - 28, dir = p.facingRight ? 1 : -1;

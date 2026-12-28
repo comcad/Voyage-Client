@@ -15,6 +15,7 @@ import { snapPx } from '../render/view.js';
 import { MONSTER_MAGNETS, BIG_BANGS, EXPLOSION, ULTIMATE_SPELLS, SOUL_ARROWS, FINISHERS, DASH_TICK, SHOUT, GRENADE, BLAST, CHARGE_LOOKS, HOLD_ART, BATTLESHIP, isSkillVehicle, flightMs, NO_AMMO, BALL_ALONE, SHOTLESS } from '../game/shared.js';
 import { drawnRight, Game } from '../game/game.js';
 import { beginnerOf } from '../data/jobs.js';
+import { onMadeSkill } from './made-skills.js';
 
 const BLAST_USE = { 1211003: 'Use2', 1211004: 'Use2', 1211005: 'Use3', 1211006: 'Use3', 21111005: 'Use3', 1211007: 'Use4', 1211008: 'Use4',
   15101006: 'Use4', 1221003: 'Use5', 1221004: 'Use5', 11111007: 'Use5' };
@@ -57,6 +58,9 @@ const RIDE_SKILLS = new Set([1004, 10001004, 20001004, 20011004, 1013, 10001014,
 const REMOTE_OWN_WAY = new Set([5121002, 15111006, 5221008]);
 /** Others' shots whose one ball flies to the farthest monster: Soul Blade, Shark Wave, Wind Piercing, Combo Smash, Combo Fenrir. */
 const REMOTE_FAR = new Set([11101004, 15111007, 13111006, 21100004, 21110004]);
+/** Made shots that fly one ball of their own however many hits they have (own.each: one for each): id -> its shape. */
+const ONE_BALL = new Map();
+onMadeSkill((id, own, node) => { if (own.type === 'shot' && own.shape !== 'rain' && !own.each && node.ball) ONE_BALL.set(id, own.shape || ''); });
 /** Others' shots that fly their ball, never the item: Hurricane (both), Battleship Cannon, Wind Shot, the homing shots. */
 const REMOTE_BALL_ONLY = new Set([3121004, 13111002, 5221007, 13111007, 5211006, 5220011, 22151002]);
 /** Which weapons a cash bullet suits: 5020xxx bows and crossbows, 5021xxx claws, 5022xxx guns. */
@@ -271,7 +275,7 @@ export class GameSkillArt {
     const x0 = Math.round(rp.x), y0 = Math.round(rp.y) - 28, dir = rp.facingRight ? 1 : -1;
     const ball = !!(id && Game.fxNode(this.skills?.node(id)?.ball)), far = REMOTE_FAR.has(id), combo = id === 21100004 || id === 21110004;
     const itemOk = !(rp.soulArrow && !ball) && !REMOTE_BALL_ONLY.has(id), boxed = !id || !!(ld?.lt && ld?.rb);
-    const targets = [];
+    const one = ONE_BALL.has(id), targets = [];
     for (const [i, m] of mobs.entries()) {
       const left = m.x < rp.x, r = typeof m.hitBox === 'function' ? m.hitBox(true) : null;
       if (!r || r.right <= r.left || r.bottom <= r.top) break;
@@ -288,13 +292,19 @@ export class GameSkillArt {
         else if (id === 3111003 || id === 3211003) delay = targets[0].delay + (i + 4) * 30;
         else if (id === 3111004 || id === 13111000 || id === 3211004) delay = D + 400;
       }
-      targets.push({ mob: m, delay });
-      if (far || SHOTLESS.has(id) || (!boxed && (left ? sx <= r.right : sx >= r.left))) continue;
+      targets.push({ mob: m, delay, px, py });
+      if (far || one || SHOTLESS.has(id) || (!boxed && (left ? sx <= r.right : sx >= r.left))) continue;
       const startX = i < Math.floor(bc / pf) ? sx : sx - dir * 30, item = itemOk && (i === 0 || id === 5221004) ? a.projectile || 0 : 0;
       for (let k = 0; k < n; k++) {
         const ty = py + 14 * k - 7 * bc + 7, quiet = i > 0 || k > 0;
         this.after(D + k * G, () => this.fly(id, item, startX, y0, px, ty, rp, F, quiet, m));
       }
+    }
+    if (one) {
+      // a made shot's one ball: through them all to the end of its range, or to the first it strikes
+      const sx = x0 + dir * 50, t = ONE_BALL.get(id) === 'pierce' ? null : targets[0], ex = t ? t.px : x0 + dir * (Number(ld?.range) || 400), ey = t ? t.py : y0;
+      this.after(D, () => this.fly(id, 0, sx, y0, ex, ey, rp, Math.trunc(Math.hypot(ex - sx, ey - y0) * 1.5)));
+      return { targets };
     }
     if (far && targets.length) {
       const sx = x0 + dir * (id === 11101004 ? 70 : id === 15111007 ? 150 : 50);
@@ -356,11 +366,11 @@ export class GameSkillArt {
     const art = plan.art ?? ammoId;   // (yours: a cash star or bullet when you have one; the USE item sets the gap)
     for (const [i, h] of (plan.orb || []).entries()) this.after(leave + h.at, () => this.fly(skillId, art, h.sx, h.sy, h.tx, h.ty, ent, h.dur, i > 0));
     if (plan.arrows) {
-      const n = Math.max(1, ld?.bulletCount || 1), gap = arrowGap(skillId, ammoId), dir = ent.facingRight ? 1 : -1;
+      const one = ONE_BALL.has(skillId), n = one ? 1 : Math.max(1, ld?.bulletCount || 1), gap = arrowGap(skillId, ammoId), dir = ent.facingRight ? 1 : -1;
       // every arrow takes the same time, 1.5ms a px of the way to where the first strikes
       const ms = Math.trunc(Math.hypot(plan.ex - plan.sx, plan.ey - plan.sy) * 1.5);
       // Shadow Partner's follow on, from 30px behind, carrying on the 14px steps
-      for (let i = 0; i < (plan.partner ? n * 2 : n); i++) {
+      for (let i = 0; i < (plan.partner && !one ? n * 2 : n); i++) {
         const sx = plan.sx - (i >= n ? dir * 30 : 0);
         this.after(leave + i * gap, () => this.fly(skillId, art, sx, plan.sy, plan.ex, plan.ey + 7 - 7 * n + 14 * i, ent, ms));
       }
