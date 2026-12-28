@@ -307,7 +307,7 @@ export class GamePlayers {
       }
       const artScale = this.attackScale(Math.max(2, Math.min(10, a.speed ?? 6)));
       rp.attackScale = this.poseScale(a.skill, rp.attack, artScale, rp.look);
-      rp.freeMove = this.moveFrom(a.skill, rp.attack, rp.attackScale, rp.look); rp.freeFrom = rp.state;
+      rp.freeMove = this.moveFrom(a.skill, rp.attack, rp.attackScale, rp.look, artScale); rp.freeFrom = rp.state;
       if (a.skill === BOOMERANG_STEP) {   // unseen for the pose
         let len = 0; for (let i = 0; i < rp.look.frameCount(rp.attack); i++) len += rp.look.delay(rp.attack, i);
         rp.boomerangUntil = performance.now() + len * rp.attackScale;
@@ -321,7 +321,7 @@ export class GamePlayers {
       // their ultimate's rain over its box, their Explosion's or Big Bang's bursts, at their skill's level and charge
       if (a.kind === 'magic' && a.skill) this.spellArt(a.skill, a.skillLevel, rp, a.charge || 0);
       this.remoteAfterimage(rp, a.skill, a.kind);
-      delay = (a.kind === 'ranged' && SHOT_LAUNCH[a.skill]) || rp.look.attackDelay(act) * rp.attackScale;
+      delay = (a.kind === 'ranged' && SHOT_LAUNCH[a.skill]) || rp.look.attackDelay(act) * artScale;
       if (SHAKERS.has(a.skill)) this.startShake(a.skill, 400 - Math.min(400, Math.hypot(rp.x - this.player.x, rp.y - this.player.y)), delay);
     }
     // only a spell with a ball is shot; one without lands where it is

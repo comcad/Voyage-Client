@@ -430,13 +430,13 @@ export class GameAttacks {
       p.attack = this.look.has(action) ? action : this.look.attackAction();
       p.frame = 0; p.frameT = 0; p.action = p.attack;
       p.attackScale = this.poseScale(skillId, p.attack, this.attackScale(this.attackSpeed(skillId)));
-      this.freeMove = this.moveFrom(skillId, p.attack, p.attackScale);
+      this.freeMove = this.moveFrom(skillId, p.attack, p.attackScale, this.look, this.attackScale(this.attackSpeed(skillId)));
     }
     const pose = (opts.held ? opts.pose : p.attack) || this.defaultAttackAction(kind), scale = opts.held ? this.attackScale() : p.attackScale;
-    const artScale = opts.held ? scale : this.attackScale(this.attackSpeed(skillId));   // (its art keeps the weapon's speed whatever its pose's)
+    const artScale = opts.held ? scale : this.attackScale(this.attackSpeed(skillId));   // (its art, and what it hits with it, keep the weapon's speed whatever its pose's)
     // a few shots leave at a set time whatever the attack speed
     // Demolition's lines run from the start of its pose
-    const hitDelay = opts.launch ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * scale), trailAt = this.hitFrame(pose, POLE_SHOTS.has(skillId) ? 'melee' : kind, skillId);
+    const hitDelay = opts.launch ?? (skillId === DEMOLITION ? 0 : (kind === 'ranged' && SHOT_LAUNCH[skillId]) || this.look.attackDelay(pose) * artScale), trailAt = this.hitFrame(pose, POLE_SHOTS.has(skillId) ? 'melee' : kind, skillId);
     // the weapon swings with its trail, as well as any cast sound
     const swingSound = kind !== 'magic' && !NO_SWING.has(skillId);
     if (!opts.held) {
@@ -927,7 +927,7 @@ export class GameAttacks {
   attackScale(speed = this.attackSpeed()) { return (speed + 10) / 16; }
   /**
    * The speed a skill's pose goes at: `usual`, unless the editor gave the skill a time you stand still for (poseTime,
-   * in ms), which the whole pose is then fitted to. What it hits is hit in step with it.
+   * in ms), which the whole pose is then fitted to. What it hits is still hit when its art gets there.
    */
   poseScale(id, pose, usual, look = this.look) {
     const ms = id ? Number(this.skills?.node(id)?.poseTime) : 0;
@@ -939,12 +939,12 @@ export class GameAttacks {
    * When one can walk out of a skill's pose, for a skill the editor made so (moveAfter: 'cast', at once, or 'hit', once
    * its blow lands): { pose, at, end } on the clock; null for every other, whose pose holds you to its end.
    */
-  moveFrom(id, pose, scale, look = this.look) {
+  moveFrom(id, pose, scale, look = this.look, artScale = scale) {
     const after = id ? this.skills?.node(id)?.moveAfter : null;
     if (!after || !look?.has(pose)) return null;
     let len = 0; for (let i = 0; i < look.frameCount(pose); i++) len += look.delay(pose, i);
     const now = performance.now();
-    return { pose, at: now + (after === 'hit' ? look.attackDelay(pose) * scale : 0), end: now + len * scale };
+    return { pose, at: now + (after === 'hit' ? look.attackDelay(pose) * artScale : 0), end: now + len * scale };
   }
   /** Walks out of the pose, if it can be: true once out. Nothing else can be cast until the pose would have been over. */
   leavePose() {
