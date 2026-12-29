@@ -91,13 +91,13 @@ export class MorphView {
   node() { return this.dropped || !this.act ? null : framesOf(this.tpl.img[this.act])[this.frame] || null; }
   /** Drawn by its origin at the character's feet; mirrored when facing right, except on a ladder or rope. */
   draw(ctx, assets, sx, sy, right, alpha = 1) {
-    const n = this.node(), img = n && assets.image(n);
-    if (!img) return false;
+    const n = this.node();
+    if (!n || !assets.ready(n)) return false;
     const o = n.origin || [0, 0], flip = right && this.act !== 'ladder' && this.act !== 'rope';
     ctx.save(); ctx.globalAlpha *= alpha;
     ctx.translate(Math.round(sx), Math.round(sy));
     if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(img, -o[0], -o[1]);
+    assets.draw(ctx, n, -o[0], -o[1]);
     ctx.restore();
     return true;
   }

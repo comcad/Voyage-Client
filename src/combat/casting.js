@@ -847,25 +847,25 @@ export class GameCasting {
       for (let k = 0; k < 12; k++) {
         const a = 1 - age / (200 + (k % 6) * 60);
         if (a <= 0) continue;
-        const i = k - 1, node = k < 2 ? this.orbArt[k]?.[0] : this.orbArt[i < 6 ? 0 : 1]?.[Math.floor((i + 1) / 2)], img = node && this.assets.image(node);
+        const i = k - 1, node = k < 2 ? this.orbArt[k]?.[0] : this.orbArt[i < 6 ? 0 : 1]?.[Math.floor((i + 1) / 2)], img = node && this.assets.ready(node);
         if (!img) continue;
         const o = node.origin || [0, 0], ang = (i * 2 * Math.PI) / 5 + turn;
         ctx.save();
         ctx.globalAlpha = a;
         if (k < 2) { ctx.translate(Math.round(cx), Math.round(cy)); ctx.rotate((2 * Math.PI * (now % 1000)) / 1000); }
         else ctx.translate(Math.round(cx + Math.cos(ang) * ORB_RADIUS), Math.round(cy + Math.sin(ang) * ORB_RADIUS));
-        ctx.drawImage(img, -o[0], -o[1]);
+        this.assets.draw(ctx, node, -o[0], -o[1]);
         ctx.restore();
       }
     }
     if (!orbs) return;
-    const ring = this.orbArt[orbs <= 5 ? 0 : 1]?.[0], rimg = ring && this.assets.image(ring);
+    const ring = this.orbArt[orbs <= 5 ? 0 : 1]?.[0], rimg = ring && this.assets.ready(ring);
     if (rimg) {
       const o = ring.origin || [0, 0];
-      ctx.save(); ctx.translate(Math.round(cx), Math.round(cy)); ctx.rotate((2 * Math.PI * (now % 1000)) / 1000); ctx.drawImage(rimg, -o[0], -o[1]); ctx.restore();
+      ctx.save(); ctx.translate(Math.round(cx), Math.round(cy)); ctx.rotate((2 * Math.PI * (now % 1000)) / 1000); this.assets.draw(ctx, ring, -o[0], -o[1]); ctx.restore();
     }
     for (let i = Math.max(1, orbs - 4); i <= orbs; i++) {
-      const node = this.orbArt[i < 6 ? 0 : 1]?.[Math.floor((i + 1) / 2)], img = node && this.assets.image(node);
+      const node = this.orbArt[i < 6 ? 0 : 1]?.[Math.floor((i + 1) / 2)], img = node && this.assets.ready(node);
       if (!img) continue;
       const k = Math.min(1, (now - (seen.born[i] || 0)) / (node.delay || 300));
       const a = ((node.a0 ?? 255) + ((node.a1 ?? 255) - (node.a0 ?? 255)) * k) / 255;
@@ -875,7 +875,7 @@ export class GameCasting {
       ctx.globalAlpha = a;
       ctx.translate(Math.round(cx + Math.cos(ang) * ORB_RADIUS), Math.round(cy + Math.sin(ang) * ORB_RADIUS));
       ctx.scale(z, z);
-      ctx.drawImage(img, -o[0], -o[1]);
+      this.assets.draw(ctx, node, -o[0], -o[1]);
       ctx.restore();
     }
   }

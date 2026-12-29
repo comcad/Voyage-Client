@@ -540,12 +540,11 @@ export class EquipEffect {
   draw(ctx, assets, at, right, front, camX = 0, camY = 0) {
     if ((this.z >= 0) !== front) return;
     const one = (node, x, y, flip, alpha) => {
-      const img = node && assets.image(node);
-      if (!img || alpha <= 0) return;
+      if (!node || alpha <= 0 || !assets.ready(node)) return;
       const o = node.origin || [0, 0];
       ctx.save(); ctx.globalAlpha = alpha; ctx.translate(Math.round(x), Math.round(y));
       if (flip) ctx.scale(-1, 1);
-      ctx.drawImage(img, -o[0], -o[1]); ctx.restore();
+      assets.draw(ctx, node, -o[0], -o[1]); ctx.restore();
     };
     if (this.anim) { one(this.anim.node, at.x, at.y, right && !this.fixed, this.anim.alpha); return; }
     for (const p of this.parts) {

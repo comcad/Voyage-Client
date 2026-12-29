@@ -298,14 +298,14 @@ export class GameLooks {
         l.t = now; l.x += (x - l.x) * k; l.y += (y - l.y) * k;
         x = l.x; y = l.y;
       }
-      const node = l.anim.node, img = node && this.assets.image(node);
-      if (!img) continue;
+      const node = l.anim.node;
+      if (!node || !this.assets.ready(node)) continue;
       const o = node.origin || [0, 0];
       ctx.save();
       ctx.globalAlpha = l.anim.alpha;
       ctx.translate(snapPx(x - cam.x), snapPx(y - cam.y));
       if (right && !l.fixed) ctx.scale(-1, 1);
-      ctx.drawImage(img, -o[0], -o[1]);
+      this.assets.draw(ctx, node, -o[0], -o[1]);
       ctx.restore();
     }
   }
@@ -393,14 +393,14 @@ export class GameLooks {
   /** One character's ring effects (/0, at its feet, in front of it), or with no character the ones between two. */
   drawRingFx(ctx, cam, ent = null) {
     const draw = (a, x, y, flip) => {
-      const node = a?.node, img = node && this.assets.image(node);
-      if (!img) return;
+      const node = a?.node;
+      if (!node || !this.assets.ready(node)) return;
       const o = node.origin || [0, 0];
       ctx.save();
       ctx.globalAlpha = a.alpha;
       ctx.translate(snapPx(x - cam.x), snapPx(y - cam.y));
       if (flip) ctx.scale(-1, 1);
-      ctx.drawImage(img, -o[0], -o[1]);
+      this.assets.draw(ctx, node, -o[0], -o[1]);
       ctx.restore();
     };
     for (const p of this.ringFx?.values() || []) {

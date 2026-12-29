@@ -388,11 +388,11 @@ export class Pet {
   /** Whether a map point is on the pet's current frame. */
   hits(wx, wy) {
     if (this.hidden) return false;
-    const fr = frames(this.node()), node = fr[this.frame] || fr[0], img = node && this.g.assets.image(node);
+    const fr = frames(this.node()), node = fr[this.frame] || fr[0], img = node && this.g.assets.slice(node);
     if (!img) return false;
-    const o = node.origin || [img.width / 2, img.height], flip = !this.facingLeft && this.act !== 'hang';
-    const left = flip ? this.x + o[0] - img.width : this.x - o[0], top = this.y - o[1];
-    return wx >= left && wx < left + img.width && wy >= top && wy < top + img.height;
+    const o = node.origin || [img.w / 2, img.h], flip = !this.facingLeft && this.act !== 'hang';
+    const left = flip ? this.x + o[0] - img.w : this.x - o[0], top = this.y - o[1];
+    return wx >= left && wx < left + img.w && wy >= top && wy < top + img.h;
   }
   /** Where it is drawn: your pet between its last two 30ms steps, so it glides every frame (not across a jump to the owner). */
   drawPos() {
@@ -403,14 +403,14 @@ export class Pet {
   }
   draw(ctx, cam) {
     if (this.hidden) return;
-    const fr = frames(this.node()), node = fr[this.frame] || fr[0], img = node && this.g.assets.image(node), at = this.drawPos();
+    const fr = frames(this.node()), node = fr[this.frame] || fr[0], img = node && this.g.assets.slice(node), at = this.drawPos();
     const x = snapPx(at.x - cam.x), y = snapPx(at.y - cam.y);
     if (img) {
-      const o = node.origin || [img.width / 2, img.height];
+      const o = node.origin || [img.w / 2, img.h];
       ctx.save();
       // the art faces left; hanging it is never flipped
-      if (!this.facingLeft && this.act !== 'hang') { ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); }
-      else ctx.drawImage(img, x - o[0], y - o[1]);
+      if (!this.facingLeft && this.act !== 'hang') { ctx.translate(x, y); ctx.scale(-1, 1); this.g.assets.draw(ctx, node, -o[0], -o[1]); }
+      else this.g.assets.draw(ctx, node, x - o[0], y - o[1]);
       ctx.restore();
       this.g.drawPetEquip?.(ctx, this, x, y, o, node);
     }

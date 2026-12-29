@@ -4,8 +4,8 @@
  * json('Character/00002000.img') -> property tree where
  *   - canvas nodes carry `_canvas` (path under /assets), `_w`, `_h`, origin, delay, z, map...
  *   - UOL links are already resolved to the node they point at
- *   - a character's, an NPC's, a monster's or a tile set's canvas nodes may carry `_at` ([sheet, x, y, w, h]): the
- *     server has packed the file's images into sheets, and the node's is at that place in that one (Assets.slice)
+ *   - a canvas node may carry `_at` ([sheet, x, y, w, h]): the server has packed the file's images into sheets, and
+ *     the node's is at that place in that one (Assets.slice)
  */
 import { config } from '../app/config.js';
 import { spent } from '../debug/between.js';
@@ -50,7 +50,9 @@ export async function nodeAt(assets, path) {
  */
 const IMAGE_SLOTS = 12;
 /** The files the server packs into sheets, when it does (sheets.mjs): asked for with their images' places. */
-const PACKED = /^(?:Character|Npc|Mob)\/|^Map\/Tile\//;
+const PACKED = /^(?:Character|Npc|Mob|Skill|Effect|Reactor|Morph)\/|^Map\/(?:Tile|Obj|Back)\/|^Item\/Pet\//;
+/** What a request is worth in bytes, and about how many bytes a pixel of map art is (see Assets.choose). */
+const REQUEST = 30000, PX_BYTES = 0.48;
 /** A load that hasn't finished in this long gives its slot up (it still counts once it comes in). */
 const SLOT_TIMEOUT_MS = 20000;
 
@@ -72,6 +74,7 @@ export class Assets {
     this.firstDraws = 0; this.firstPx = 0;   // images asked for to draw for the first time, and their pixels (the /fps meter)
     this.useSheets = true;   // /fps sheets: packed images drawn from the server's sheets, or each from its own file
     this.cuts = new WeakMap();   // canvas node -> its image cut out of its sheet, for whoever asks for it whole (image)
+    this.alone = new WeakSet();  // canvas nodes drawn from their own image though they are packed (choose)
     this.sheets = 0;         // sheets loaded so far (the /fps report)
     this._slice = { img: null, x: 0, y: 0, w: 0, h: 0 };
   }
@@ -99,8 +102,8 @@ export class Assets {
       const own = () => get(`${this.base}/${path}.json${ver ? `?v=${ver}` : ''}`);
       // a file the server packs into sheets is asked for with its images' places in them (one it has no sheets for
       // comes back as it is); if that can't be had, the file as it is
-      const p = (config.sheets && PACKED.test(path) ? get(`${this.base}/_sheets/${path}.json${ver ? `?v=${ver}` : ''}`).then((tree) => tree || own(), own) : own())
-        .then((tree) => { if (!tree) return null; const t0 = performance.now(); try { return prepare(tree, wz); } finally { spent('files', t0, 0); } })
+      const p = (config.sheets && PACKED.test(path) ? get(`${this.base}/_sheets/${path}.json?v=${ver || ''}.${config.sheets}`).then((tree) => tree || own(), own) : own())
+        .then((tree) => { if (!tree) return null; const t0 = performance.now(); try { return prepare(tree, wz, path); } finally { spent('files', t0, 0); } })
         .catch(() => { this.jsonCache.delete(path); return null; });   // a dropped connection: asked again next time
       this.jsonCache.set(path, p);
     }
@@ -195,7 +198,23 @@ export class Assets {
   /** The sheet a canvas node's image is packed in; none with sheets off, or when that sheet couldn't be loaded. */
   sheetOf(node) {
     const sheet = node._sheet;
-    return sheet && this.useSheets && !sheet.failed ? sheet : null;
+    return sheet && this.useSheets && !sheet.failed && !this.alone.has(node) ? sheet : null;
+  }
+
+  /**
+   * For what is put together from pieces of many files (a map): which of these canvases come from their sheets and
+   * which from their own images. A sheet holds what the game's maps use together, but a map can use a piece or two
+   * of one (a custom map does with many): where the rest of a sheet would cost more than the requests it saves, and
+   * it isn't here already, its pieces come by themselves.
+   */
+  choose(nodes) {
+    const used = new Map();
+    for (const n of new Set(nodes)) { const s = isCanvas(n) && n._sheet; if (s) { if (!used.has(s)) used.set(s, []); used.get(s).push(n); } }
+    for (const [sheet, list] of used) {
+      const px = list.reduce((t, n) => t + n._at[3] * n._at[4], 0);
+      const alone = !this.imgCache.has(sheet._canvas) && (list.length - 1) * REQUEST < (sheet.px - px) * PX_BYTES;
+      for (const n of list) if (alone) this.alone.add(n); else this.alone.delete(n);
+    }
   }
 
   /**
@@ -214,6 +233,14 @@ export class Assets {
     if (sheet) { const at = node._at; s.x = at[1]; s.y = at[2]; s.w = at[3]; s.h = at[4]; }
     else { s.x = 0; s.y = 0; s.w = img.width; s.h = img.height; }
     return s;
+  }
+
+  /** Draws a canvas node's picture with its top left corner at x, y (see slice); false while it isn't there yet. */
+  draw(ctx, node, x, y) {
+    const s = this.slice(node);
+    if (!s) return false;
+    ctx.drawImage(s.img, s.x, s.y, s.w, s.h, x, y, s.w, s.h);
+    return true;
   }
 
   /** Whether a canvas node can be drawn now (slice); it is asked for, first in line, when it can't. */
@@ -242,7 +269,7 @@ export class Assets {
  * a link, four times at most). Every map, character, monster and window is read through here, so it is kept light:
  * nothing is copied or remembered for a node that has no link in it.
  */
-export function prepare(tree, wz) {
+export function prepare(tree, wz, file) {
   if (!tree || typeof tree !== 'object') return tree;
   const sheets = new Map(), links = [], above = [];
   (function walk(node) {
@@ -252,11 +279,12 @@ export function prepare(tree, wz) {
       node._canvas = `${wz}/${node._canvas}`;
       // packed in one of its file's sheets (`_at`): the node gets that sheet as `_sheet`, a canvas node of its own
       // (one for everything in the sheet) kept out of every key listing
-      const at = node._at, cut = Array.isArray(at) && typeof at[0] === 'string' ? node._canvas.indexOf('.img/') : -1;
-      if (cut > 0) {
-        const src = `_sheets/${node._canvas.slice(0, cut + 4)}/${at[0]}.png`;
+      const at = node._at, packed = !!file && Array.isArray(at) && typeof at[0] === 'string';
+      if (packed) {
+        const src = `_sheets/${file}/${at[0]}.png`;
         let sheet = sheets.get(src);
-        if (!sheet) sheets.set(src, (sheet = { _canvas: src }));
+        if (!sheet) sheets.set(src, (sheet = { _canvas: src, px: 0 }));
+        sheet.px += at[3] * at[4];
         Object.defineProperty(node, '_sheet', { value: sheet, enumerable: false, configurable: true, writable: true });
       }
     }

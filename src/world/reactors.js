@@ -155,8 +155,8 @@ export class Reactor {
     return { left, right: left + n._w, top: this.y - o[1], bottom: this.y - o[1] + (n._h || 0) };
   }
   draw(ctx, cam, assets) {
-    const n = this.node, img = n && assets.image(n);
-    if (!img) return;
+    const n = this.node;
+    if (!n || !assets.ready(n)) return;
     const o = n.origin || [0, 0];
     // a new one fades in over 800ms
     const fade = Math.min(1, (performance.now() - this.bornAt) / FADE_IN), alpha = (this.anim?.alpha ?? 1) * fade;
@@ -164,7 +164,7 @@ export class Reactor {
     if (alpha < 1) ctx.globalAlpha *= alpha;
     ctx.translate(Math.round(this.x - cam.x), Math.round(this.y - cam.y));
     if (this.flip) ctx.scale(-1, 1);
-    ctx.drawImage(img, -o[0], -o[1]);
+    assets.draw(ctx, n, -o[0], -o[1]);
     ctx.restore();
   }
 }

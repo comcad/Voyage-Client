@@ -10,7 +10,7 @@ import { WebSocketServer } from 'ws';
 import { build as buildClient } from './server/build.mjs';
 import { ConfigMgr, ConfigException, confDir } from './server/configmgr.mjs';
 import { ServerConfigs } from './server/serverconfigs.mjs';
-import { SheetStore } from './server/sheets.mjs';
+import { SheetStore, LAYOUT } from './server/sheets.mjs';
 import { clientConfigs } from './src/app/config.js';
 import { Customs, assetsId } from './server/customs.mjs';
 
@@ -82,11 +82,11 @@ const CORE_ASSET_DIRS = ['Base', 'UI', 'Map', 'String'];
 }
 // The assets' customs folder (customs.mjs): its files are served in place of the assets' own.
 const customs = new Customs(ASSETS_DIR);
-// Characters, NPCs, monsters and tile sets as sheets (sheets.mjs): a file's tree with each image's place in its
-// sheets, and the sheets it names. They are made from the assets as the server starts and kept in the cache folder;
-// one asked for before they are all there is made first.
-const sheets = ServerConfigs.SHEETS ? SheetStore.open(ASSETS_DIR, path.join(ServerConfigs.CACHE_DIR, 'sheets')) : null;
-CLIENT_CONFIG.sheets = !!sheets;   // (what the client asks by: on only when the sheets can be kept)
+// Characters, NPCs, monsters, map art, skills and effects as sheets (sheets.mjs): a file's tree with each image's place
+// in its sheets, and the sheets it names. They are made from the assets (and the customs folder) as the server starts
+// and kept in the cache folder; one asked for before they are all there is made first.
+const sheets = ServerConfigs.SHEETS ? SheetStore.open(ASSETS_DIR, path.join(ServerConfigs.CACHE_DIR, 'sheets'), customs) : null;
+CLIENT_CONFIG.sheets = sheets ? LAYOUT : false;   // (what the client asks by: on only when the sheets can be kept)
 // Which assets these are: the page asks for asset files by it, so when the assets are extracted again a copy a
 // browser kept of the old files isn't used.
 CLIENT_CONFIG.assets = assetsId(ASSETS_DIR);
@@ -94,13 +94,12 @@ const serveSheets = (web, guard = (req, res, next) => next()) => {
   if (!sheets) return;
   web.get(/^\/assets\/_sheets\/(.+\.img)\.json$/, guard, (req, res, next) => {
     if (/(^|\/)\.\.?(\/|$)/.test(req.params[0])) { res.status(404).end(); return; }
-    // (one the customs folder changes: as it is, from the files)
-    if (customs.has(req.params[0])) { req.url = `/assets/${req.params[0]}.json${req.query.v ? `?v=${encodeURIComponent(req.query.v)}` : ''}`; next(); return; }
     sheets.tree(req.params[0]).then((file) => {
+      const own = customs.has(req.params[0]);   // (one the customs folder changes: a picture of it can change by itself, so it is asked about each time)
       if (file) {   // (kept gzipped, and sent so to every browser: all of them take it)
         res.set({ 'Content-Type': 'application/json; charset=utf-8', Vary: 'Accept-Encoding' });
-        if (req.acceptsEncodings('gzip')) { res.set('Content-Encoding', 'gzip'); res.sendFile(file, { maxAge: '1d', dotfiles: 'allow' }); }
-        else { res.set('Cache-Control', 'public, max-age=86400'); fs.createReadStream(file).on('error', next).pipe(zlib.createGunzip()).on('error', next).pipe(res); }
+        if (req.acceptsEncodings('gzip')) { res.set('Content-Encoding', 'gzip'); res.sendFile(file, { maxAge: own ? 0 : '1d', dotfiles: 'allow' }); }
+        else { res.set('Cache-Control', `public, max-age=${own ? 0 : 86400}`); fs.createReadStream(file).on('error', next).pipe(zlib.createGunzip()).on('error', next).pipe(res); }
         return;
       }
       req.url = `/assets/${req.params[0]}.json`;   // no sheets for this one (a ring, a boss, a file that isn't packed): as it is
@@ -108,7 +107,7 @@ const serveSheets = (web, guard = (req, res, next) => next()) => {
     }, next);
   });
   // (a sheet's address has its file's version in it, so it never changes: the browser may keep it)
-  web.get(/^\/assets\/_sheets\/(.+\.img)\/((?:\d+\.)?[12])\.([0-9a-f]{10})\.png$/, guard, (req, res, next) => {
+  web.get(/^\/assets\/_sheets\/(.+\.img)\/((?:\d+\.)?\d+)\.([0-9a-f]{10})\.png$/, guard, (req, res, next) => {
     sheets.sheet(req.params[0], req.params[1], req.params[2]).then((file) => {
       if (file) res.sendFile(file, { maxAge: '1y', immutable: true, dotfiles: 'allow' }); else res.status(404).end();
     }, next);

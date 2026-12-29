@@ -924,8 +924,7 @@ export class GameSkillArt {
   }
 
   drawFxNode(ctx, cam, node, x, y, flip, alpha = 1, zoom = 1, angle = 0) {
-    const img = this.assets.image(node);
-    if (!img || alpha <= 0) return;
+    if (alpha <= 0 || !this.assets.ready(node)) return;
     const o = node.origin || [0, 0];
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -933,7 +932,7 @@ export class GameSkillArt {
     if (angle) ctx.rotate(angle);
     if (flip) ctx.scale(-1, 1);
     if (zoom !== 1) ctx.scale(zoom, zoom);
-    ctx.drawImage(img, -o[0], -o[1]);
+    this.assets.draw(ctx, node, -o[0], -o[1]);
     ctx.restore();
   }
   /** One effect: on whom it follows (or the end of their gun), else where it was left; each frame's own fade and zoom. */

@@ -26,6 +26,7 @@ export class GameMap {
   constructor(assets, id) {
     this.assets = assets; this.id = id;
     this.backs = []; this.layers = []; this.life = []; this.portals = []; this.objTags = new Map(); this.namedObjs = new Map();
+    this.pics = new WeakMap();   // canvas node -> its picture as it is drawn (picOf)
     this.scroll = 0;
   }
 
@@ -164,7 +165,17 @@ export class GameMap {
     }
 
     onStatus?.('Loading images...');
+    a.choose([...this.backs.flatMap((b) => b.anim.frames), ...this.layers.flatMap((l) => l.objs.flatMap((o) => o.anim.frames))]);
     await a.preload(this.canvases(), (d, n) => onStatus?.(`Loading images... ${d}/${n}`));
+  }
+
+  /** A back's or an object's picture to draw: { img, x, y, width, height }, its place in its file's sheet or its own image whole; null while it loads. */
+  picOf(node) {
+    const s = this.assets.slice(node);
+    if (!s) return null;
+    let p = this.pics.get(node);
+    if (p?.img !== s.img) this.pics.set(node, (p = { img: s.img, x: s.x, y: s.y, width: s.w, height: s.h }));
+    return p;
   }
 
   canvases() {
@@ -385,7 +396,7 @@ export class GameMap {
    */
   backPlace(cam, b, m) {
     const node = b.anim.node;
-    const img = this.assets.image(node);
+    const img = this.picOf(node);
     if (!img) return null;
     const o = node.origin || [0, 0];
     const W = cam.w, H = cam.h;
@@ -511,7 +522,7 @@ export class GameMap {
     for (const o of layer.objs) {
       if (!o.visible || !o.active) continue;
       const node = o.anim.node;
-      const img = this.assets.image(node);
+      const img = this.picOf(node);
       if (!img) continue;
       const ox = node.origin?.[0] ?? 0, oy = node.origin?.[1] ?? 0;
       const x = (o.f ? o.x + ox - img.width : o.x - ox) - cam.x, y = o.y - oy - cam.y;
@@ -567,13 +578,14 @@ export class GameMap {
 // game pixels (tiles, objects, portals), or on a finer grid while backgrounds are drawn (see drawBacks)
 let GRID = 1;
 const snap = (v) => Math.round(v * GRID + 1e-6) / GRID;
+/** Draws a picture (GameMap.picOf). */
 function drawImg(ctx, img, x, y, flip) {
   x = snap(x); y = snap(y);
-  if (!flip) { ctx.drawImage(img, x, y); return; }
+  if (!flip) { ctx.drawImage(img.img, img.x, img.y, img.width, img.height, x, y, img.width, img.height); return; }
   ctx.save();
   ctx.translate(x + img.width, y);
   ctx.scale(-1, 1);
-  ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img.img, img.x, img.y, img.width, img.height, 0, 0, img.width, img.height);
   ctx.restore();
 }
 
@@ -600,7 +612,7 @@ function drawRows(ctx, img, s0, s1, x0, x1, y0, y1, flip) {
   const asIs = s0 === 0 && s1 === img.height && Math.abs(w - img.width) < 1e-6 && Math.abs(h - img.height) < 1e-6;
   if (flip) { ctx.save(); ctx.translate(x1, y0); ctx.scale(-1, 1); }
   const x = flip ? 0 : x0, y = flip ? 0 : y0;
-  if (asIs) ctx.drawImage(img, x, y); else ctx.drawImage(img, 0, s0, img.width, s1 - s0, x, y, w, h);
+  if (asIs) ctx.drawImage(img.img, img.x, img.y, img.width, img.height, x, y, img.width, img.height); else ctx.drawImage(img.img, img.x, img.y + s0, img.width, s1 - s0, x, y, w, h);
   if (flip) ctx.restore();
 }
 
@@ -617,8 +629,8 @@ function cutEdges(img) {
     const h = img.height, c = document.createElement('canvas');
     c.width = 2; c.height = h;
     const o = c.getContext('2d', { willReadFrequently: true });
-    o.drawImage(img, 0, 0, 1, h, 0, 0, 1, h);
-    o.drawImage(img, img.width - 1, 0, 1, h, 1, 0, 1, h);
+    o.drawImage(img.img, img.x, img.y, 1, h, 0, 0, 1, h);
+    o.drawImage(img.img, img.x + img.width - 1, img.y, 1, h, 1, 0, 1, h);
     const d = o.getImageData(0, 0, 2, h).data;
     let l = 0, r = 0;
     for (let y = 0; y < h; y++) { if (d[y * 8 + 3] > 128) l++; if (d[y * 8 + 7] > 128) r++; }

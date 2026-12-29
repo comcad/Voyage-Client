@@ -739,7 +739,7 @@ export class GameField {
   }
   /** The Mystic Doors in a page (doorPage). */
   drawDoors(ctx, cam, page) {
-    const at = (n, d) => { const img = n && this.assets.image(n), o = n?.origin || [0, 0]; if (img) ctx.drawImage(img, snapPx(d.x - o[0] - cam.x), snapPx(d.y - o[1] - cam.y)); };
+    const at = (n, d) => { const o = n?.origin || [0, 0]; if (n) this.assets.draw(ctx, n, snapPx(d.x - o[0] - cam.x), snapPx(d.y - o[1] - cam.y)); };
     for (const d of this.doors?.values() || []) {
       if (!d.anim?.node || this.doorPage(d) !== page) continue;
       ctx.save();
@@ -839,10 +839,8 @@ export class GameField {
     const delay = (f) => Number(f.delay) || 100, total = fr.reduce((t, f) => t + delay(f), 0);
     let t = (performance.now() - ent.mapEffT0) % total, n = fr[0];
     for (const f of fr) { if (t < delay(f)) { n = f; break; } t -= delay(f); }
-    const img = this.assets.image(n);
-    if (!img) return;
     const o = n.origin || [0, 0];
-    ctx.drawImage(img, Math.round(sx - o[0]), Math.round(sy - o[1]));
+    this.assets.draw(ctx, n, Math.round(sx - o[0]), Math.round(sy - o[1]));
   }
   /**
    * Item/Install/0301.img/<id>: the chair's pictures (loaded once per chair) - its effect and, on twelve chairs,

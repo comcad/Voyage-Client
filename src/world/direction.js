@@ -61,12 +61,12 @@ export class DirectionScene {
       const x = cx + v.x + v.dx * k, y = cy + v.y + v.dy * k;
       for (const a of v.anims) {
         if (a.done) continue;
-        const f = a.node, img = f && assets.image(f);
-        if (!img) continue;
+        const f = a.node;
+        if (!f || !assets.ready(f)) continue;
         const o = f.origin || [0, 0];
         ctx.save();
         ctx.globalAlpha = a.alpha;
-        ctx.drawImage(img, Math.round(x - o[0]), Math.round(y - o[1]));
+        assets.draw(ctx, f, Math.round(x - o[0]), Math.round(y - o[1]));
         ctx.restore();
       }
     }

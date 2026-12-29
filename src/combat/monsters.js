@@ -569,12 +569,12 @@ export class GameMonsters {
   }
   drawDiseases(ctx, cam, p = this.player, list = this.diseases) {
     for (const d of list || []) {
-      const n = d.anim?.node, img = n && this.assets.image(n);
-      if (!img) continue;
+      const n = d.anim?.node;
+      if (!n) continue;
       // on a ghost, it goes round with the ghost over its tombstone
       const g = this.ghostAt(p), px = g ? g.x : p.x, py = g ? g.y : p.y;
       const o = n.origin || [0, 0], y = d.head ? py - 65 : py;
-      ctx.drawImage(img, snapPx(px - o[0] - cam.x), snapPx(y - o[1] - cam.y));
+      this.assets.draw(ctx, n, snapPx(px - o[0] - cam.x), snapPx(y - o[1] - cam.y));
     }
   }
 

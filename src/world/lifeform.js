@@ -1141,30 +1141,30 @@ export class Life {
       if (pos === 3) return [(box.left + box.right) / 2 - cam.x, (box.top + box.bottom) / 2 - cam.y];
       return [Math.min(Math.max(this.x, box.left), box.right) - cam.x, Math.min(Math.max(this.y, box.top), box.bottom) - cam.y];
     };
-    const put = (n, img, x, y, turn) => {
+    const put = (n, x, y, turn) => {
       const no = n.origin || [0, 0];
-      if (!turn) { ctx.drawImage(img, Math.round(x - no[0]), Math.round(y - no[1])); return; }
-      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(img, -no[0], -no[1]); ctx.restore();
+      if (!turn) { assets.draw(ctx, n, Math.round(x - no[0]), Math.round(y - no[1])); return; }
+      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(-1, 1); assets.draw(ctx, n, -no[0], -no[1]); ctx.restore();
     };
     for (const e of this.statusArt.values()) {
       if (e.own && !e.doom) {
-        const n = e.anim?.done || (e.turn && e !== shown) ? null : e.anim?.node, img = n && assets.image(n);
-        if (img) put(n, img, ...at(e.pos), right);
-        for (const l of e.layers || []) { const ln = l.anim.done ? null : l.anim.node, li = ln && assets.image(ln); if (li) put(ln, li, ...at(l.pos), right); }
+        const n = e.anim?.done || (e.turn && e !== shown) ? null : e.anim?.node;
+        if (n) put(n, ...at(e.pos), right);
+        for (const l of e.layers || []) { const ln = l.anim.done ? null : l.anim.node; if (ln) put(ln, ...at(l.pos), right); }
         const icon = e.icon && assets.image(e.icon);
         if (icon) icons.push([e.icon, icon]);
         continue;
       }
       // a one-shot animation (Doom's puff) is gone once played; Doom's puff is at the feet, everything else over the
       // head; of the turning ones only the one whose turn it is
-      const n = e.anim?.done || (e.turn && e !== shown) ? null : e.anim?.node, img = n && assets.image(n);
+      const n = e.anim?.done || (e.turn && e !== shown) ? null : e.anim?.node;
       const [ax, ay] = e.doom ? [this.x - cam.x, this.y - cam.y] : [hx, hy];
-      if (img) { const no = n.origin || [0, 0]; ctx.drawImage(img, Math.round(ax - no[0]), Math.round(ay - no[1])); }
-      const m = this.doomArt === e.doom && e.doom?.mark?.node, mark = m && assets.image(m);
+      if (n) { const no = n.origin || [0, 0]; assets.draw(ctx, n, Math.round(ax - no[0]), Math.round(ay - no[1])); }
+      const m = this.doomArt === e.doom && e.doom?.mark?.node, mark = m && assets.ready(m);
       if (mark) {
         const mo = m.origin || [0, 0];
         ctx.save(); ctx.globalAlpha *= e.doom.mark.alpha;
-        ctx.drawImage(mark, Math.round(hx - mo[0]), Math.round(hy - mo[1]));
+        assets.draw(ctx, m, Math.round(hx - mo[0]), Math.round(hy - mo[1]));
         ctx.restore();
       }
       const icon = e.icon && assets.image(e.icon);

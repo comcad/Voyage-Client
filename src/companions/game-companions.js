@@ -255,12 +255,11 @@ export class GameCompanions {
     const m = (this.petEquipArt ??= new Map()), k = `${id}`;
     if (!m.has(k)) { m.set(k, null); this.assets.json(`Character/PetEquip/${pad(id, 8)}.img`).then(async (n) => { if (n) await this.assets.preload(allCanvases(n)); m.set(k, n); }); }
     const fr = frames(m.get(k)?.[pet.id]?.[pet.drawAct()]), f = fr[pet.frame];
-    const img = f && this.assets.image(f);
-    if (!img) return;
+    if (!f || !this.assets.ready(f)) return;
     const eo = f.origin || [0, 0];
     ctx.save();
-    if (!pet.facingLeft && pet.act !== 'hang') { ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(img, -eo[0], -eo[1]); }
-    else ctx.drawImage(img, x - eo[0], y - eo[1]);
+    if (!pet.facingLeft && pet.act !== 'hang') { ctx.translate(x, y); ctx.scale(-1, 1); this.assets.draw(ctx, f, -eo[0], -eo[1]); }
+    else this.assets.draw(ctx, f, x - eo[0], y - eo[1]);
     ctx.restore();
   }
 

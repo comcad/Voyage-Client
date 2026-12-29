@@ -372,9 +372,9 @@ export class Summon {
   }
 
   draw(ctx, cam) {
-    const fr = this.anim(this.state), node = fr[this.frame], img = node && this.g.assets.image(node);
+    const fr = this.anim(this.state), node = fr[this.frame], img = node && this.g.assets.slice(node);
     if (!img) return;
-    const o = node.origin || [img.width / 2, img.height];
+    const o = node.origin || [img.w / 2, img.h];
     // yours moves a 30ms tick at a time: it is drawn between the last two ticks' places, so it glides whatever the
     // frame rate (drawn only on its ticks it would stand still every other frame at 60 a second and then jump); a jump
     // of 60px or more (catching up with you) is not smoothed
@@ -387,8 +387,8 @@ export class Summon {
     const x = snapPx(px - cam.x), y = snapPx(py - cam.y);
     ctx.save();
     if (node.a0 !== undefined && node.a0 < 255) ctx.globalAlpha = node.a0 / 255;
-    if (this.facingRight) { ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); }
-    else ctx.drawImage(img, x - o[0], y - o[1]);
+    if (this.facingRight) { ctx.translate(x, y); ctx.scale(-1, 1); this.g.assets.draw(ctx, node, -o[0], -o[1]); }
+    else this.g.assets.draw(ctx, node, x - o[0], y - o[1]);
     ctx.restore();
   }
 }
