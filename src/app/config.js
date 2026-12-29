@@ -55,5 +55,6 @@ export async function loadConfig() {
   try {
     const got = await fetch('/config.json').then((r) => r.json());
     for (const k of Object.keys(config)) if (typeof got[k] === typeof config[k]) config[k] = got[k];
+    if (typeof got.sheets === 'string') config.sheets = got.sheets;   // (how they are packed, which files are asked for by)
   } catch { /* the defaults */ }
 }

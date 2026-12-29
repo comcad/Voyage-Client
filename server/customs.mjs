@@ -20,7 +20,7 @@ export class Customs {
   /**
    * What the customs folder holds now: `versions`, a version for each .img it changes (its JSON or any of its
    * pictures: "Npc/9010000.img") and for each other file it has ("Npc/_custom/npcs/x.png"); `imgs`, the .imgs it
-   * changes, which are served as they are rather than from the sheets.
+   * changes.
    */
   now() {
     if (Date.now() - this.read < 2000) return this.list;
@@ -47,7 +47,7 @@ export class Customs {
     return this.list;
   }
 
-  /** Whether the customs folder changes this .img ("Npc/9010000.img"): then the sheets leave it to the files. */
+  /** Whether the customs folder changes this .img ("Npc/9010000.img"). */
   has(img) { return this.now().imgs.has(img); }
 }
 

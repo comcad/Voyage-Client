@@ -50,7 +50,7 @@ export async function nodeAt(assets, path) {
  */
 const IMAGE_SLOTS = 12;
 /** The files the server packs into sheets, when it does (sheets.mjs): asked for with their images' places. */
-const PACKED = /^(?:Character|Npc|Mob|Skill|Effect|Reactor|Morph)\/|^Map\/(?:Tile|Obj|Back)\/|^Item\/Pet\//;
+const PACKED = /^(?:Character|Npc|Mob|Skill|Effect|Reactor|Morph|UI)\/|^Map\/(?:(?:Tile|Obj|Back)\/|MapHelper\.img$)|^Item\/(?:Pet\/|Consume\/0238\.img$)/;
 /** What a request is worth in bytes, and about how many bytes a pixel of map art is (see Assets.choose). */
 const REQUEST = 30000, PX_BYTES = 0.48;
 /** A load that hasn't finished in this long gives its slot up (it still counts once it comes in). */
@@ -186,6 +186,7 @@ export class Assets {
       cut = document.createElement('canvas');
       cut.width = at[3]; cut.height = at[4];
       cut.getContext('2d').drawImage(img, at[1], at[2], at[3], at[4], 0, 0, at[3], at[4]);
+      cut.lookKey = node._canvas;   // (as _load has it)
       this.cuts.set(node, cut);
       return cut;
     }

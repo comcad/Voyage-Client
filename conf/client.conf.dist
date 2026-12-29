@@ -92,11 +92,12 @@ Server.AssetsDir = "../voyage-assets"
 #
 #     Server.Sheets
 #        Description: Packs the many small images of characters, NPCs, monsters, maps (objects,
-#                     backgrounds and tiles), skills, effects, reactors, morphs and pets into
-#                     sheets, so a crowd of players loads in hundreds of requests instead of many
-#                     thousands and a map in a few dozen instead of a few hundred. What is in the
-#                     customs folder is packed too. Very large images, item icons and the game's
-#                     windows are left as they are. The sheets are made from your assets
+#                     backgrounds and tiles), skills, effects, reactors, morphs, pets and the
+#                     game's windows into sheets, so a crowd of players loads in hundreds of
+#                     requests instead of many thousands, a map in a few dozen instead of a few
+#                     hundred and the windows in dozens instead of two thousand. What is in the
+#                     customs folder is packed too. Very large images and the icons of items and
+#                     skills are left as they are. The sheets are made from your assets
 #                     when the server starts (the first start takes a little longer; after that
 #                     only files that changed are made again) and kept in Server.CacheDir. The
 #                     assets folder is never written to.

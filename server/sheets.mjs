@@ -27,8 +27,11 @@ import { planMapArt } from './mapart.mjs';
  *   A skill file, an effect file, a weapon's swings: one for each skill, effect or swing.
  *   Map objects and backgrounds: a file has the pieces of many maps, and a map uses some of many files. Pieces that
  *   the same maps use go together (mapart.mjs), so a map gets few files and next to nothing it has no use for.
+ *   The windows (UI/), and the portals and map marks of Map/MapHelper.img: one for each window, several for a large
+ *   one's parts, one for a few small ones or for a small file (byWindow).
+ *   The monsters' cards (Item/Consume/0238.img): one for each category of the Monster Book.
  *
- * Left as they are: icons and whatever else is under info; the windows (UI/) and the items' icons; an image of BIG_PX
+ * Left as they are: icons and whatever else is under info; the items' icons; an image of BIG_PX
  * or more, or longer than SIDE on a side (a sheet saves nothing on it).
  *
  * What the customs folder has goes before the assets' own, for the files and for the pictures in them, as it does
@@ -44,7 +47,7 @@ import { planMapArt } from './mapart.mjs';
 
 const BIG_PX = 512 * 512, SIDE = 1024;
 /** The most pixels in one sheet: of a file that is used whole, and of a part of one. */
-const SHEET_PX = 4e6, PART_PX = 2e6;
+const SHEET_PX = 4e6, PART_PX = 2e6, WINDOW_PX = 3e5;   // (WINDOW_PX: of the windows' art, where it can be split)
 /** Poses (and a face's or hair's own entries) that go in a file's first sheet. */
 const FIRST = new Set(['stand1', 'stand2', 'walk1', 'walk2', 'jump', 'ladder', 'rope', 'sit', 'dead',
   'default', 'backDefault', 'blink', 'front', 'back']);
@@ -72,8 +75,11 @@ const KINDS = [
   { root: 'Reactor', packing: 1, group: whole },
   { root: 'Morph', packing: 1, group: whole },
   { root: 'Item/Pet', packing: 1, group: whole },
+  { root: 'Item/Consume/0238', packing: 2, group: cardGroup, file: /^Item\/Consume\/0238\.img$/ },
+  { root: 'UI', packing: 1, windows: true },
+  { root: 'Map/MapHelper', packing: 1, windows: true, file: /^Map\/MapHelper\.img$/ },
 ];
-for (const k of KINDS) k.file = new RegExp(`^${k.root}/${k.deep ? `(?:${NAME}/)*` : ''}${NAME}\\.img$`);
+for (const k of KINDS) k.file ??= new RegExp(`^${k.root}/${k.deep ? `(?:${NAME}/)*` : ''}${NAME}\\.img$`);
 
 /** How everything is packed now, in short: a page asks for files by it, so none a browser kept from before is used. */
 export const LAYOUT = KINDS.map((k) => k.packing).join('');
@@ -95,6 +101,8 @@ function characterSheet(keys) {
 }
 /** All of a file together, but what is under info. */
 function whole(keys) { return keys[0] === 'info' ? null : 'all'; }
+/** The monsters' cards by the Monster Book's categories (the fifth digit of 0238xxxx), the pictures the book shows. */
+function cardGroup(keys) { return keys[1] === 'info' && keys[2] === 'iconRaw' ? keys[0].slice(0, 5) : null; }
 /** A skill's own art together (skill/<number>/...), its icons left as they are; what isn't a player's skill by its first name. */
 function skillGroup(keys) {
   if (keys[0] === 'info' || keys.some((k) => k.startsWith('icon'))) return null;
@@ -112,11 +120,38 @@ export function eachImage(tree, fn) {
   })(tree, []);
 }
 
+/**
+ * The windows' art (and the like of it: portals, map marks), as lists of { node, keys } for a sheet each: a file goes
+ * by its windows, a large window by its parts and a large part by its own, down to what WINDOW_PX holds. What is
+ * small beside that is put together with its neighbours: it costs less to have along than to ask for.
+ */
+function byWindow(list, depth) {
+  const area = (l) => l.reduce((px, { node }) => px + node._w * node._h, 0);
+  if (!list.length) return [];
+  if (area(list) <= WINDOW_PX || !list.some(({ keys }) => keys.length > depth + 1)) return [list];
+  const parts = new Map(), out = [];
+  for (const i of list) { const k = i.keys[depth] ?? ''; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(i); }
+  let rest = [];
+  for (const part of parts.values()) {
+    if (area(part) > WINDOW_PX / 8) { out.push(...byWindow(part, depth + 1)); continue; }
+    if (area(rest) + area(part) > WINDOW_PX) { out.push(rest); rest = []; }
+    rest = [...rest, ...part];
+  }
+  if (rest.length) out.push(rest);
+  return out;
+}
+
 /** Which images go in which sheet: the sheet's name -> its nodes. `plan`: the group of each map picture, by its path. */
 function sheetsOf(kind, tree, plan) {
   const sheets = new Map(), put = (name, node) => { if (!sheets.has(name)) sheets.set(name, []); sheets.get(name).push(node); };
   if (kind.sheet) {
     eachImage(tree, (node, keys) => { const name = kind.sheet(keys); if (name && fits(node)) put(name, node); });
+    return sheets;
+  }
+  if (kind.windows) {
+    const all = [];
+    eachImage(tree, (node, keys) => { if (keys[0] !== 'info' && fits(node)) all.push({ node, keys }); });
+    byWindow(all, 0).forEach((list, i) => { for (const { node } of list) put(String(i + 1), node); });
     return sheets;
   }
   const groups = new Map();   // what goes together -> its parts, each kept in one sheet where it can be

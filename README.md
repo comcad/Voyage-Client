@@ -149,7 +149,7 @@ node server.js
 
 The server bundles the client (`src/main.js` → `public/Voyage.js`) on boot via `server/build.mjs`. Point it at the game server with `Relay.Servers` in `conf/client.conf` (see [Settings](#%EF%B8%8F-settings)). Run `node build.mjs` to rebuild the bundle on its own.
 
-On start the server also packs the game's many small images (characters, NPCs, monsters, map objects, backgrounds and tiles, skills, effects, reactors, morphs and pets, your own in the `customs` folder too) into sheets, so crowds, towns and skills load in far fewer requests. The first start takes a little longer; the sheets are kept in `cache/` (you can delete it at any time; it is made again) and your assets folder is never written to. Turn it off with `Server.Sheets = false`.
+On start the server also packs the game's many small images (characters, NPCs, monsters, map objects, backgrounds and tiles, skills, effects, reactors, morphs, pets and the windows, your own in the `customs` folder too) into sheets, so the game, crowds, towns and skills load in far fewer requests. The first start takes a little longer; the sheets are kept in `cache/` (you can delete it at any time; it is made again) and your assets folder is never written to. Turn it off with `Server.Sheets = false`.
 
 </details>
 
@@ -170,7 +170,7 @@ Other `conf/*.conf` files are read too (each key in only one file), and `node se
 | `Server.Host` | `"0.0.0.0"` | Address the client listens on |
 | `Server.Port` | `3000` | Port the client listens on |
 | `Server.AssetsDir` | `"../voyage-assets"` | The assets folder the extractor made, shared with Voyage-Server and Voyage-Editor, relative to `server.js`; its `customs` folder is served in front of it |
-| `Server.Sheets` | `true` | Pack the images of characters, NPCs, monsters, maps, skills, effects, reactors, morphs and pets into sheets (made from your assets on start) |
+| `Server.Sheets` | `true` | Pack the images of characters, NPCs, monsters, maps, skills, effects, reactors, morphs, pets and windows into sheets (made from your assets on start) |
 | `Server.CacheDir` | `"cache"` | Where the server keeps the sheets it makes, relative to `server.js` |
 | `Relay.Servers` | `"gameserver=127.0.0.1"` | `name=host` pairs, comma-separated; the first is the default |
 | `Build.Obfuscate` | `false` | Minify and obfuscate the bundle |

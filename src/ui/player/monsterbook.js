@@ -46,14 +46,14 @@ export class MonsterBookWin extends Win {
       const id = Number(k), mob = v.info.mob, cat = Math.floor((id - 2380000) / 1000);
       if (cat < 0 || cat > 8) continue;
       const s = info?.[mob] || {};
-      this.cards[id] = { id, mob, cat, icon: v.info.icon, name: mobs?.[mob]?.name || `Monster ${mob}`,
+      this.cards[id] = { id, mob, cat, icon: v.info.iconRaw || v.info.icon, name: mobs?.[mob]?.name || `Monster ${mob}`,
         rewards: Object.values(s.reward || {}).filter((x) => typeof x === 'number'),
         maps: Object.values(s.map || {}).filter((x) => typeof x === 'number'), episode: typeof s.episode === 'string' ? s.episode : '' };
       this.cats[cat].push(id);
     }
     for (const c of this.cats) c.sort((x, y) => x - y);
     this.strMap = maps;
-    await a.preload(Object.values(this.cards).map((c) => c.icon).filter(Boolean));
+    // (the cards' pictures come as a page of them is shown: there are hundreds, and most never open the book)
     if (this.book.cover && this.cards[this.book.cover]) this.choose(this.book.cover);
   }
   get book() { return this.g.monsterBook || { cover: 0, cards: {} }; }
@@ -192,13 +192,28 @@ export class MonsterBookWin extends Win {
     if (col < 0 || col > 4 || row < 0 || row > 4 || (lx - 48) % 33 > 27 || (ly - 56) % 45 > 38) return 0;
     return this.cats[this.cat][this.page * 25 + row * 5 + col] || 0;
   }
+  /** A card you don't have: in greys, as the client makes them (on its 16 steps a colour), made once. */
+  grey(node) {
+    let c = (this.greys ??= new Map()).get(node);
+    if (c) return c;
+    const img = this.mgr.image(node);
+    if (!img) return null;
+    c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.lookKey = img.lookKey;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const p = g.getImageData(0, 0, c.width, c.height), d = p.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.floor(((d[i] >> 4) * 37 + (d[i + 1] >> 4) * 53 + (d[i + 2] >> 4) * 10) / 100) * 17;
+    g.putImageData(p, 0, 0);
+    this.greys.set(node, c);
+    return c;
+  }
   drawGrid(ctx) {
     const m = this.mgr, im = (n) => m.image(n), B = this.B;
     const slot = im(B.cardSlot); if (slot) ctx.drawImage(slot, 40, 25);
     const ids = this.cats[this.cat].slice(this.page * 25, this.page * 25 + 25);
     ids.forEach((id, i) => {
-      const x = 48 + (i % 5) * 33, y = 56 + Math.floor(i / 5) * 45, n = this.count(id), c = this.cards[id], icon = im(c.icon);
-      if (icon) { ctx.globalAlpha = n ? 1 : 85 / 255; ctx.drawImage(icon, x - (c.icon.origin?.[0] || 0) + 0, y + 32 - (c.icon.origin?.[1] || 32)); ctx.globalAlpha = 1; }
+      const x = 48 + (i % 5) * 33, y = 56 + Math.floor(i / 5) * 45, n = this.count(id), c = this.cards[id], icon = n ? im(c.icon) : this.grey(c.icon);
+      if (icon) { ctx.globalAlpha = n ? 1 : 85 / 255; ctx.drawImage(icon, x, y); ctx.globalAlpha = 1; }
       const mark = n === 5 ? im(B.fullMark) : n ? im(m.B.ItemNo?.[n]) : null;
       if (mark) ctx.drawImage(mark, x + 1, y + 26);
       if (this.book.cover === id) { const f = im(B.cover); if (f) ctx.drawImage(f, x - 2, y - 2); }

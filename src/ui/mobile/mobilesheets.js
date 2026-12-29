@@ -113,6 +113,7 @@ const CSS = `
 .mhud .mh-cell { position: relative; aspect-ratio: 1; border-radius: 8px; background: rgba(0, 0, 0, 0.32); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   display: grid; place-items: center; cursor: pointer; overflow: hidden; }
 .mhud .mh-cell img { width: 32px; height: 32px; object-fit: none; image-rendering: pixelated; pointer-events: none; }
+.mhud .mh-cell img.mh-card { width: 28px; height: 39px; }
 .mhud .mh-cell b { position: absolute; right: 3px; bottom: 1px; font-size: 9.5px; font-weight: 800; text-shadow: 0 0 2px #000, 0 0 2px #000; }
 .mhud .mh-cell i { font-style: normal; font-size: 8.5px; color: rgba(225, 232, 248, 0.35); text-align: center; line-height: 1.1; padding: 2px; }
 .mhud .mh-cell.mh-sel { box-shadow: inset 0 0 0 2px #ffd25e, 0 0 8px rgba(255, 210, 94, 0.45); }
@@ -1356,7 +1357,8 @@ export class MobileSheets {
     for (const id of list) {
       const c = w.cards[id], n = w.count(id), cell = el('div', `mh-cell${this.sel === id ? ' mh-sel' : ''}${n ? '' : ' mh-faint'}`);
       cell.title = c.name;
-      cell.append(this.img(c.icon));
+      const card = this.img(c.icon); card.className = 'mh-card';
+      cell.append(card);
       if (n) cell.append(el('b', null, String(n)));
       this.hud.tap(cell, () => { this.sel = this.sel === id ? null : id; if (this.sel) { w.choose(id); this.mtab = 0; } this.render(); });
       grid.append(cell);

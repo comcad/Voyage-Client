@@ -82,7 +82,7 @@ const CORE_ASSET_DIRS = ['Base', 'UI', 'Map', 'String'];
 }
 // The assets' customs folder (customs.mjs): its files are served in place of the assets' own.
 const customs = new Customs(ASSETS_DIR);
-// Characters, NPCs, monsters, map art, skills and effects as sheets (sheets.mjs): a file's tree with each image's place
+// Characters, NPCs, monsters, map art, skills, effects and windows as sheets (sheets.mjs): a file's tree with each image's place
 // in its sheets, and the sheets it names. They are made from the assets (and the customs folder) as the server starts
 // and kept in the cache folder; one asked for before they are all there is made first.
 const sheets = ServerConfigs.SHEETS ? SheetStore.open(ASSETS_DIR, path.join(ServerConfigs.CACHE_DIR, 'sheets'), customs) : null;
