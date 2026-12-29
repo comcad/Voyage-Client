@@ -852,7 +852,8 @@ export class GameField {
     if (!this.chairs.has(id)) {
       this.chairs.set(id, null);
       this.assets.json('Item/Install/0301.img').then(async (img) => {
-        const c = img?.[pad(id, 8)], layers = [];
+        const c = img?.[pad(id, 8)], layers = [], n = (k) => Number(c?.info?.[k]) || 0;
+        if (Math.floor(id / 1000) === 3012) (this.chairRules ??= new Map()).set(id, { x: n('distanceX'), y: n('distanceY'), maxDiff: n('maxDiff'), direction: n('direction') });   // (looks.js chairPairs)
         for (const k of ['effect', 'effect2']) {
           const node = c?.[k];
           if (!node) continue;

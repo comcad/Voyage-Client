@@ -357,7 +357,7 @@ export class GameLooks {
   /**
    * Ring effects: two characters on the map wearing the halves of a couple, friendship or wedding ring each show
    * Effect/ItemEff.img/<ring>/0 while within 700 x 500px of each other, and /1 plays between them (20px over the
-   * middle of their feet) while within 100 x 100.
+   * middle of their feet) while within 100 x 100. Two on a chair for two (chairPairs) show the chair's the same way.
    */
   updateRingFx(dt) {
     const fx = (this.ringFx ??= new Map()), seen = new Set();
@@ -388,7 +388,39 @@ export class GameLooks {
         }
       }
     }
+    for (const { a, b, item } of this.chairPairs(ents)) {
+      const key = `chair:${a.id}:${b.id}:${item}`, node = this.itemEff?.[item];
+      if (!node) continue;
+      seen.add(key);
+      let p = fx.get(key);
+      if (!p) fx.set(key, (p = { a, b, on: [anim(node[0]), anim(node[0])], mid: anim(node[1]) }));
+      for (const x of [...p.on, p.mid]) x?.update(dt * 1000);
+    }
     for (const k of fx.keys()) if (!seen.has(k)) fx.delete(k);
+  }
+  /**
+   * Two people on the same chair for two (3012xxx: the Amorian Loveseat and the like): as far apart as the chair says
+   * (its distanceX and distanceY, give or take maxDiff) and turned as it says (`direction`: 21 is the left one facing
+   * right and the right one facing left), neither morphed nor a ghost. Nobody is in two pairs: [{ a, b, item }].
+   */
+  chairPairs(ents) {
+    const out = [], on = [], taken = new Set();
+    for (const e of ents) {
+      const item = e === this.player ? e.seat?.item : e.action === 'sit' && e.chair;
+      if (item && Math.floor(item / 1000) === 3012 && !e.ghost && !(e === this.player ? this.morphed() : e.morph)) on.push({ e, item });
+    }
+    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+      const { e: a, item } = on[i], b = on[j].e, rule = on[j].item === item && this.chairRules?.get(item);
+      if (!rule || taken.has(a) || taken.has(b)) continue;
+      const off = (d, want) => Math.abs(Math.abs(d) - want) > rule.maxDiff;
+      if (off(a.x - b.x, rule.x) || off(a.y - b.y, rule.y)) continue;
+      const [l, r] = a.x < b.x ? [a, b] : [b, a], lr = !!l.facingRight, rr = !!r.facingRight;
+      const turned = { 0: true, 3: lr === rr, 11: !lr && !rr, 12: !lr && rr, 21: lr && !rr, 22: lr && rr }[rule.direction];
+      if (!turned) continue;
+      taken.add(a); taken.add(b);
+      out.push({ a, b, item });
+    }
+    return out;
   }
   /** One character's ring effects (/0, at its feet, in front of it), or with no character the ones between two. */
   drawRingFx(ctx, cam, ent = null) {
