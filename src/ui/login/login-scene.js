@@ -689,8 +689,11 @@ export class LoginScene {
     return '';
   }
 
-  /** Pincode-style prompt with one input line. Resolves with the text or null. */
-  async prompt(label, { password = true, pattern = null, max = 16 } = {}) {
+  /**
+   * Pincode-style prompt with one input line. Resolves with the text or null. OK takes only what fits pattern, or is
+   * the text `is` (capitals or not, as names are unique either way).
+   */
+  async prompt(label, { password = true, pattern = null, is = null, max = 16 } = {}) {
     const P = this.L.Pincode;
     const x = (W - 362) / 2, y = (H - 219) / 2;
     let onOk = () => {}, onCancel = () => {};
@@ -713,7 +716,8 @@ export class LoginScene {
         ctx.strokeStyle = '#a8763c'; ctx.strokeRect(x + 112.5, y + 110.5, 203, 23);
       };
       const close = (v) => { this.dialogs.splice(this.dialogs.indexOf(d), 1); this.clearFields(keep); this.hover(); resolve(v); };
-      const ok = () => { if (pattern && !pattern.test(f.value)) { bad = true; f.focus(); return; } close(f.value); };
+      const fits = (v) => (!pattern || pattern.test(v)) && (is === null || v.trim().toLowerCase() === is.toLowerCase());
+      const ok = () => { if (!fits(f.value)) { bad = true; f.focus(); return; } close(f.value); };
       onOk = ok; onCancel = () => close(null);
       d.onEnter = ok; d.onEscape = onCancel;
       this.dialogs.push(d); this.hover();
@@ -1481,14 +1485,16 @@ export class LoginScene {
       const remove = async () => {
         if (sel < 0) return;
         const c = list.chars[sel];
-        if (list.picFlag !== 1) { await this.notice(NOTICE.NO_PIC, 'info'); return; }
-        // the PIC first, then the question (Cygnus and Aran warn about their Cash items, a family member that the
-        // family is left)
-        const pic = await this.softKey();
+        // a server that uses PICs asks for it first (an account without one yet has to make one: it does on entering
+        // the game); then the question (Cygnus and Aran warn about their Cash items, a family member that the family
+        // is left), and the character's name typed out
+        if (list.picFlag === 0) { await this.notice(NOTICE.NO_PIC, 'info'); return; }
+        const pic = list.picFlag === 1 ? await this.softKey() : '';
         if (pic === null) return;
         const race = Math.floor(c.stats.job / 1000), cash = race === 1 || race === 2;
         const ask = c.family ? (cash ? NOTICE.DELETE_CONFIRM_FAMILY_CASH : NOTICE.DELETE_CONFIRM_FAMILY) : cash ? NOTICE.DELETE_CONFIRM_CASH : NOTICE.DELETE_CONFIRM;
         if (!(await this.notice(ask, 'yesno'))) return;
+        if ((await this.prompt(`Delete ${c.stats.name}?\nType the character's name to confirm.`, { password: false, is: c.stats.name })) === null) return;
         // the selection is cleared as the request goes out
         sel = -1; rollPanel(); refresh();
         const state = await this.s.deleteChar(c.stats.id, pic);

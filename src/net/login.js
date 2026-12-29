@@ -181,7 +181,7 @@ export class LoginSession {
     return readCharEntry(r);
   }
 
-  /** DELETE_CHAR (needs the PIC). Resolves with the server state: 0 deleted, 0x14 wrong PIC, 0x16 guild master, 0x1D family, 0x1A world transfer, 0x09 failed. */
+  /** DELETE_CHAR, with the PIC where the server uses them ('' where not). Resolves with the server state: 0 deleted, 0x14 wrong PIC, 0x16 guild master, 0x1D family, 0x1A world transfer, 0x09 failed. */
   async deleteChar(charId, pic) {
     const p = this.conn.expect(S.DELETE_CHAR_RESPONSE);
     this.conn.send(new PacketWriter(C.DELETE_CHAR).string(pic).int(charId));
