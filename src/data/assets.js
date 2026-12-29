@@ -231,7 +231,8 @@ export class Assets {
     if (!img) return null;
     const s = this._slice;
     s.img = img;
-    if (sheet) { const at = node._at; s.x = at[1]; s.y = at[2]; s.w = at[3]; s.h = at[4]; }
+    // (drawn right after this: a look's rules then find it by its own name, not its sheet's)
+    if (sheet) { const at = node._at; img.lookKey = node._canvas; s.x = at[1]; s.y = at[2]; s.w = at[3]; s.h = at[4]; }
     else { s.x = 0; s.y = 0; s.w = img.width; s.h = img.height; }
     return s;
   }
