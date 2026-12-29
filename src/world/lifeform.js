@@ -1605,10 +1605,13 @@ export class Life {
     const o = node.origin || [0, 0];
     const sx = snapPx(this.x - cam.x), sy = snapPx(this.y - cam.y);
     ctx.save();
+    // your own Monster Carnival team's are half see-through (the last 500ms of their fade in already): they can't be hit
+    const ally = !!this.isAlly?.();
     if (this.fadeInAt !== undefined) {
       const k = (performance.now() - this.fadeInAt) / 800;
-      if (k >= 1) delete this.fadeInAt; else ctx.globalAlpha *= Math.max(0, k);
-    }
+      if (k >= 1) delete this.fadeInAt;
+      if (k < (ally ? 0.375 : 1)) ctx.globalAlpha *= Math.max(0, k); else if (ally) ctx.globalAlpha *= 0.5;
+    } else if (ally) ctx.globalAlpha *= 0.5;
     ctx.translate(sx, sy);
     // info/noFlip art (e.g. a tutorial monster carrying a key sign) is never mirrored
     if (this.facesRight) ctx.scale(-1, 1);

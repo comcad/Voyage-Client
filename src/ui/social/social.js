@@ -25,6 +25,14 @@ export function drawGuildTag(ctx, game, name, emblem, x, y) {
   return h;
 }
 
+/** The Monster Carnival team tag, in the guild line's place: a guild tag with the team's 17x17 badge in the strip. */
+export function drawTeamTag(ctx, game, team, x, y) {
+  const { left, h } = nameTag(ctx, team ? 'Maple Blue' : 'Maple Red', x, y, '#fff', { icon: 18 });
+  const badge = game.assets.image(game.windows.W?.MonsterCarnival?.[`icon${team}`]);
+  if (badge) ctx.drawImage(badge, left, y - 1);
+  return h;
+}
+
 /**
  * The HP bar over the other party members on this map: 52x10 at (-26, -89) from their feet, black / white / black
  * frames round a red fill 46px wide at full HP with a #A00300 line at y 6; empty until their first HP update.

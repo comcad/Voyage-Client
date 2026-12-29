@@ -139,13 +139,13 @@ export class GameEvents {
    * checks itself, as in the original.
    */
   setCarnivalTeam(team) { this.carnivalTeam = team; }
-  /** "Maple Red" / "Maple Blue" on a Monster Carnival field (types 10, 11, 15) for someone on team 0 / 1. */
+  /** The Monster Carnival team (0 red, 1 blue) someone wears the tag of, on its fields (types 10, 11, 15); or null. */
   carnivalTag(ent, local) {
     if (![10, 11, 15].includes(Number(this.map?.info?.fieldType))) return null;
     const team = local ? this.carnivalTeam : ent.team;
-    return team === 0 ? 'Maple Red' : team === 1 ? 'Maple Blue' : null;
+    return team === 0 || team === 1 ? team : null;
   }
-  /** A monster on your Monster Carnival team: your attacks pass it by. */
+  /** A monster on your Monster Carnival team: your attacks pass it by, and it is drawn half see-through. */
   carnivalAlly(m) {
     const type = Number(this.map?.info?.fieldType);
     return (type === 10 || type === 15) && this.carnivalTeam !== undefined && m.team === this.carnivalTeam;

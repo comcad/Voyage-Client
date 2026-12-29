@@ -524,15 +524,19 @@ export class CarnivalField extends CarnivalWaitField {
       return this.win;
     })());
   }
-  async carnivalStart(d) {
+  carnivalStart(d) {
     super.carnivalStart(d);
-    const w = await this.openWindow();
-    w.setMyTeam(d.team);
-    if (d.cp) { w.setMine(d.cp[0], d.cp[1]); w.setTeam(d.team, d.cp[2], d.cp[3]); w.setTeam(d.team === 0 ? 1 : 0, d.cp[4], d.cp[5]); }
-    (d.counts || []).slice(0, this.lists[0].length).forEach((n, k) => { if (n && this.lists[0][k].name) w.summoned(this.lists[0][k].name, n); });
+    this.openWindow();
+    this.withWindow((w) => {
+      w.setMyTeam(d.team);
+      if (d.cp) { w.setMine(d.cp[0], d.cp[1]); w.setTeam(d.team, d.cp[2], d.cp[3]); w.setTeam(d.team === 0 ? 1 : 0, d.cp[4], d.cp[5]); }
+      (d.counts || []).slice(0, this.lists[0].length).forEach((n, k) => { if (n && this.lists[0][k].name) w.summoned(this.lists[0][k].name, n); });
+    });
   }
-  carnivalCP(avail, total) { this.win?.setMine(avail, total); }
-  carnivalPartyCP(team, avail, total) { this.win?.setTeam(team, avail, total); }
+  /** Now, or once the window that is opening is there (its CP mustn't miss what comes meanwhile). */
+  withWindow(fn) { if (this.win) fn(this.win); else this.winOpening?.then((w) => { if (this.win === w) fn(w); }); }
+  carnivalCP(avail, total) { this.withWindow((w) => w.setMine(avail, total)); }
+  carnivalPartyCP(team, avail, total) { this.withWindow((w) => w.setTeam(team, avail, total)); }
   carnivalSummon(tab, index, name) {
     const g = this.game, row = this.win?.rows[tab]?.[index];   // the row at that place in the tab's list
     if (row?.name) {

@@ -13,7 +13,7 @@ import { pad, frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { allCanvases } from '../ui/kit/win.js';
-import { drawGuildTag } from '../ui/social/social.js';
+import { drawGuildTag, drawTeamTag } from '../ui/social/social.js';
 import { uiText } from '../ui/kit/wzui.js';
 import { morphTemplate, morphTemplateNow, MorphView } from './morph.js';
 import { snapPx } from '../render/view.js';
@@ -455,7 +455,7 @@ export class GameLooks {
   drawCharTags(ctx, ent, look, local, x, y) {
     y += (this.drawLabelTag(ctx, look, ent.name, x, y) || nameTag(ctx, ent.name, x, y).h) + 1;
     const guild = local ? this.guild?.name : ent.guild, team = this.carnivalTag(ent, local);
-    if (team) y += drawGuildTag(ctx, this, team, null, x, y) + 1;   // a Monster Carnival team takes the guild line's place
+    if (team !== null) y += drawTeamTag(ctx, this, team, x, y) + 1;   // a Monster Carnival team takes the guild line's place
     else if (guild) y += drawGuildTag(ctx, this, guild, local ? this.guild.emblem : ent.emblem, x, y) + 1;
     const name = look?.medal ? (this.windows.itemName(look.medal) || '').replace("'s Medal", '') : '', art = name && this.nameTagArt();
     if (art && artTag(ctx, this.assets, art.medal?.[look.medalTag], name, x, y) < 0) nameTag(ctx, name, x, y);

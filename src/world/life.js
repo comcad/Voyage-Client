@@ -129,6 +129,7 @@ export class GameLife {
     if (entry.newSpawn) { e.appear(); if (kind === 'Mob') sfx.play(`Mob/${pad(Number(d.id), 7)}/Regen`, { volume: this.volumeAt(e.x, e.y) }); }
     if (kind === 'Mob') {
       e.team = d.team || 0;
+      e.isAlly = () => this.carnivalAlly(e);
       if (d.appear === -4 && Number(d.id) === 8800000) this.shakeScreen(30, false);   // Zakum's body coming in
       const ap = entry.appearAs;
       if (ap?.type >= 0) this.summonAppear(e, ap.type, ap.option);
