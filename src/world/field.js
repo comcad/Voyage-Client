@@ -252,6 +252,8 @@ export class GameField {
   blocked(kind, type) {
     const say = (t) => this.hud.message(t, CHAT_COLOR.error), ground = 'Unable to approach due to the force of the ground.';
     if (kind === 'map') {
+      // a door that stays shut: the picture comes back at once from as dark as it got
+      if (this.fade?.dir === 'out' && !this.loading) this.fade = { dir: 'in', t0: performance.now() - (1 - this.darkness) * FADE_MS };
       const chat = { 1: 'The portal is closed for now.', 2: 'You cannot go to that place.', 3: ground, 5: ground, 6: 'This map can only be entered by party members.' }[type];
       const notice = { 4: 'You cannot teleport to or on this map.', 7: 'The cash shop is currently\r\nnot available.\r\nStay tuned...' }[type];
       if (chat) say(chat); else if (notice) this.windows.notice(notice);
