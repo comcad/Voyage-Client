@@ -134,7 +134,7 @@ export class GameMap {
         }
       }
       objs.sort((p, q) => p.z - q.z || (p.zM ?? 0) - (q.zM ?? 0));
-      tiles.sort((p, q) => (p.node.z ?? 0) - (q.node.z ?? 0));
+      tiles.sort((p, q) => (p.z ?? p.node.z ?? 0) - (q.z ?? q.node.z ?? 0));   // (a tile of the game's own maps has no z: its picture's)
       this.layers.push({ objs, tiles });
     }
 
