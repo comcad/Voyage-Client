@@ -1,6 +1,8 @@
 import { TextField } from '../kit/wzui.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { refreshPublished } from '../../app/config.js';
+import { commodities } from '../../data/commodity.js';
 import { PER_PAGE, PV_MAP } from './cashshop/shared.js';
 import { CsAnswers } from './cashshop/answers.js';
 import { CsCatalog } from './cashshop/catalog.js';
@@ -35,10 +37,11 @@ export class CashShopWin extends Win {
 
   async init() {
     const a = this.mgr.assets;
-    const [C, com, pkg, cats, special, slotItems] = await Promise.all([a.json('UI/CashShop.img'), a.json('Etc/Commodity.img'), a.json('Etc/CashPackage.img'),
+    await refreshPublished((path) => a.forget(path));   // (the shop may have been changed since the page loaded)
+    const [C, com, pkg, cats, special, slotItems] = await Promise.all([a.json('UI/CashShop.img'), commodities(a), a.json('Etc/CashPackage.img'),
       a.json('Etc/Category.img'), a.json('Item/Special/0910.img'), a.json('Item/Special/0911.img')]);
     this.C = C; this.pkg = pkg || {}; this.special = special || {}; this.slotItems = slotItems || {};
-    this.buildCatalog(com || {}, cats || {});
+    this.buildCatalog(com, cats || {});
     // every class gets the regular background (the client gives Cygnus backgrnd1 and Aran backgrnd2, each with its
     // own Cash Inventory panel; Voyage keeps the one look)
     this.bg = C.Base.backgrnd;

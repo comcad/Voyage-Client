@@ -5,6 +5,7 @@
  * CashShopWin, so `this` in them is the Cash Shop window.
  */
 import { invType, itemIcon } from '../../../data/data.js';
+import { inShopOrder, tabOf } from '../../../data/commodity.js';
 import { sfx } from '../../../data/audio.js';
 import { MAIN, WISH, SEARCH, PER_PAGE, LIST_X, LIST_Y, isMesoSN } from './shared.js';
 import { SearchPopup } from './dialogs.js';
@@ -28,13 +29,13 @@ export class CsCatalog {
 
   /**
    * The catalogue: Commodity entries (with the server's changes and discounts), grouped by (tab, sub-category)
-   * from the SN and each group sorted on-sale first, then Priority (high first), then ItemId; on-sale meso items
+   * from the SN (or its own word for it) and each group sorted on-sale first, then Priority (high first), then ItemId; on-sale meso items
    * go at a random place in a random group.
    */
   buildCatalog(com, cats) {
     const d = this.serverData, removed = new Set(d.removed || []);
     const bySN = new Map();
-    for (const c of Object.values(com)) if (c?.SN && !removed.has(c.SN)) bySN.set(c.SN, { ...c });
+    for (const [sn, c] of com) if (!removed.has(sn)) bySN.set(sn, c);
     for (const m of d.mods || []) bySN.set(m.SN, { ...(bySN.get(m.SN) || {}), ...m, priceSet: m.Price !== undefined });
     this.bySN = bySN;
     setTimeout(() => this.maybeWishGift(), 0);
@@ -56,13 +57,13 @@ export class CsCatalog {
       if (c.OnSale !== 1 || !c.ItemId) continue;
       if (isMesoSN(c.SN)) { meso.push(c); continue; }
       if (c.SN < 10000000 || c.SN >= 80000000) continue;
-      const cat = Math.floor(c.SN / 10000000) % 10, sub = Math.floor(c.SN / 100000) % 100;
+      const [cat, sub] = tabOf(c);
       if (!this.subNames.get(cat)?.[sub]) continue;
       const k = `${cat}:${sub}`;
       if (!this.groups.has(k)) this.groups.set(k, []);
       this.groups.get(k).push(c);
     }
-    for (const list of this.groups.values()) list.sort((x, y) => (y.Priority || 0) - (x.Priority || 0) || x.ItemId - y.ItemId);
+    for (const list of this.groups.values()) list.sort(inShopOrder);
     const keys = [...this.groups.keys()];
     for (const c of meso) if (keys.length) { const list = this.groups.get(keys[Math.floor(Math.random() * keys.length)]); list.splice(Math.floor(Math.random() * (list.length + 1)), 0, c); }
   }
@@ -82,6 +83,7 @@ export class CsCatalog {
   isPackage(c) { return Math.floor(c.ItemId / 10000) === 910; }
   nameOf(c) {
     if (this.isPackage(c)) {
+      if (c.Name) return c.Name;
       const own = this.special[c.ItemId]?.name;
       if (own && /^[\x20-\x7e]+$/.test(own)) return own;
       const items = this.contents(c), first = items[0] && this.mgr.itemName(items[0].ItemId);
