@@ -230,7 +230,7 @@ export class GamePlayers {
    */
   async spriteMade(parts) {
     for (let i = 0; i < 120; i++) {
-      if (makeSprite(parts, this.assets, this.loading ? 'force' : 'arrival') !== 'wait') return;
+      if (makeSprite(parts, this.assets, this.loading || document.hidden ? 'force' : 'arrival') !== 'wait') return;
       await new Promise((res) => requestAnimationFrame(res));
     }
   }

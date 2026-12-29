@@ -216,6 +216,7 @@ class Sfx {
 
   /** Resolves true when the sound exists (even if muted or not yet unlocked), false when it doesn't. */
   async play(path, { volume = 1 } = {}) {
+    if (this.quiet) return true;
     const now = performance.now();
     if (now - (this.last.get(path) || 0) < 40) return true;
     this.last.set(path, now);
@@ -230,6 +231,7 @@ class Sfx {
 
   /** Loop path until the returned stop function is called (null when it doesn't exist or can't play now). */
   async loop(path, { volume = 1 } = {}) {
+    if (this.quiet) return null;
     const buf = await this.buffer(path);
     return buf ? this.start(buf, volume, true) : null;
   }

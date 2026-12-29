@@ -42,6 +42,7 @@ import { GameChat } from '../social/chat.js';
 import { GameTrade } from '../social/trade.js';
 import { GameQuests } from '../quests/game-quests.js';
 import { GameDraw } from '../render/draw.js';   // the original camera filter (see updateCamera)
+import { sfx } from '../data/audio.js';
 /**
  * Pet equipment, by pet: accessory, Label Ring, Quote Ring and the ability items (Item Pouch, Meso Magnet, Wing Boots,
  * Binocular, Magic Scales, Item Ignore Pendant); the Auto HP / MP Potion Pouches are shared by all three.
@@ -54,6 +55,23 @@ export const PET_SLOTS = [
 for (const s of PET_SLOTS) s.ability = [s.pouch, s.magnet, s.boots, s.binocular, s.scales, s.ignore];
 export const SHARED_PET_SLOTS = [-124, -125];
 export const MESO_ID = 2147483647;
+
+/**
+ * Calls fn every ms while the page is hidden, on a worker's beat: a hidden page gets no frames, and browsers slow its
+ * own timers to one a second or less.
+ */
+function whileHidden(ms, fn) {
+  let beat = null;
+  const set = () => {
+    if (document.hidden && !beat) {
+      const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: 'text/javascript' }));
+      try { beat = new Worker(url); beat.onmessage = () => { if (document.hidden) fn(); }; } catch { /* no workers: it waits, as before */ }
+      URL.revokeObjectURL(url);
+    } else if (!document.hidden && beat) { beat.terminate(); beat = null; }
+  };
+  document.addEventListener('visibilitychange', set);
+  set();
+}
 
 /**
  * Keyboard state by physical key. Arrows are fixed; everything else is resolved through the
@@ -262,6 +280,17 @@ export class Game {
 
   // ------------------------------------------------------------------ loop
   /**
+   * The game goes on while its tab or window is hidden, as the v83 client does in the background: the monsters it
+   * moves would stand still for everyone on the map otherwise. Nothing is drawn, and what happens is silent.
+   */
+  stepHidden(sec) {
+    if (sec > 1) { this.catchUpPaths(sec - 1); sec = 1; }   // (the computer slept: only the last second is played)
+    sfx.quiet = true;
+    try {
+      for (; sec > 0 && this.map && !this.loading; sec -= 0.05) { this.update(Math.min(sec, 0.05)); this.input.endFrame(); }
+    } finally { sfx.quiet = false; }
+  }
+  /**
    * A hidden browser tab gets no frames, but MOVE_PLAYER / MOVE_PET / MOVE_SUMMON / MOVE_MONSTER keep arriving and
    * queue. The v83 client keeps running in the background and times a path against the current time,
    * so what came in meanwhile has already played when you look. Play the missed time through
@@ -309,7 +338,7 @@ export class Game {
         if (t < next - cap * 0.4) return;
         next += cap;
       }
-      const gap = (t - last) / 1000, dt = Math.min(pace.step(t - last) / 1000, 0.05);
+      const gap = Math.max(0, t - last) / 1000, dt = Math.min(pace.step(t - last) / 1000, 0.05);
       last = t;
       if (this.map && !this.loading) {
         try {
@@ -327,6 +356,14 @@ export class Game {
       if (this._fpsT >= 1) { this.fps = this._frames; this._frames = 0; this._fpsT = 0; }
     };
     requestAnimationFrame(loop);
+    whileHidden(50, () => {
+      const now = performance.now(), sec = (now - last) / 1000;
+      last = now;
+      try { this.stepHidden(sec); } catch (e) {
+        const key = String(e?.message);
+        if (this._lastLoopError !== key) { this._lastLoopError = key; console.error('step failed', e); }
+      }
+    });
   }
 
   update(dt) {
@@ -335,7 +372,7 @@ export class Game {
     const P = (this.updateParts = settings.fpsMeter && this.perf ? { map: 0, ui: 0, quests: 0, mobs: 0, you: 0, others: 0, fx: 0, timers: 0, rest: 0 } : null);
     let tm = P ? performance.now() : 0;
     const lap = (k) => { if (!P) return; const n = performance.now(); P[k] += n - tm; tm = n; };
-    this.padInput?.poll();
+    if (!document.hidden) this.padInput?.poll();
     if (this.inCashShop) { this.windows?.update(dt); return; }   // the shop screen is all there is
     if (this.uiLocked || this.uiDisabled) { const i = this.input; i.down.clear(); i.pressed.clear(); i.repeats.clear(); i.clicks.length = 0; }
     if (this.direction) { this.direction.update(dt); if (this.direction.done) this.direction = null; }
