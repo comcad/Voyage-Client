@@ -28,7 +28,7 @@ export class CsNoticeDialog extends Win {
   }
   ok() {
     if (!this.wallets) { this.finish(true); return; }
-    if (this.picked.size !== 1) { this.alert('You should choose only one\nof the three options.'); return; }
+    if (this.picked.size !== 1) { this.shop.alert('You should choose only one\nof the three options.'); return; }
     this.finish([...this.picked][0]);
   }
   finish(v) { if (this.answered) return; this.answered = true; this.mgr.close(this); this.done(v); }
