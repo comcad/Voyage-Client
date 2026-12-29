@@ -287,8 +287,15 @@ export class GameField {
   /** User effect 0x12: a scene over the screen (the job previews, the boat to Lith Harbor...). */
   async playDirection(path) {
     const seq = this.loadSeq;
-    const scene = await DirectionScene.load(this, path);
-    if (scene && seq === this.loadSeq) { this.direction = scene; this.player.facingRight = false; }   // played facing left
+    // several asked for together start together, when all are loaded
+    if (this.directionLoads?.seq !== seq) this.directionLoads = { seq, list: [] };
+    const loads = this.directionLoads;
+    const n = loads.list.push(DirectionScene.load(this, path));
+    const scenes = (await Promise.all(loads.list)).filter(Boolean);
+    if (seq !== this.loadSeq || n !== loads.list.length) return;   // (the last one asked for starts them)
+    this.directionLoads = null;
+    for (const scene of scenes) { if (this.direction) this.direction.join(scene); else this.direction = scene; }
+    if (scenes.length) this.player.facingRight = false;   // played facing left
   }
   directionField(id) { this.net?.directionField(id); }
   /** A scene's costume: only these items (slot: id), until the next map. */

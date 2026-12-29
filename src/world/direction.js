@@ -30,6 +30,14 @@ export class DirectionScene {
     return new DirectionScene(game, events);
   }
 
+  /** Scenes play side by side: another's events join these, counted from now. */
+  join(other) {
+    const n = Math.max(-1, ...this.events.map((e) => e.i), ...this.visuals.map((v) => v.i)) + 1;
+    const added = other.events.map((e) => ({ ...e, i: e.i + n, start: e.start + this.t }));
+    this.events = [...this.events.slice(this.next), ...added].sort((a, b) => a.start - b.start || a.i - b.i);
+    this.next = 0;
+  }
+
   get done() { return this.next >= this.events.length && !this.visuals.length; }
 
   update(dt) {
