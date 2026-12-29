@@ -151,8 +151,8 @@ export class GameInput {
     }
     for (const e of this.map.life) {
       if (e.kind !== 'Npc' || e.oid === null) continue;
-      const b = e.box();
-      if (wx >= b.left && wx <= b.right && wy >= b.top && wy <= b.bottom) return 1;
+      const b = e.pickBox();
+      if (b && wx >= b.left && wx < b.right && wy >= b.top && wy < b.bottom) return 1;
     }
     return 0;
   }
@@ -359,8 +359,8 @@ export class GameInput {
       if (this.gameSignAt(wx, wy) || this.shopSignAt(wx, wy) || this.boards?.at(wx, wy)?.merchant) continue;
       for (const e of this.map.life) {
         if (e.kind !== 'Npc' || e.oid === null) continue;
-        const b = e.box();
-        if (wx >= b.left && wx <= b.right && wy >= b.top && wy <= b.bottom) { this.interactNpc(e); return; }
+        const b = e.pickBox();
+        if (b && wx >= b.left && wx < b.right && wy >= b.top && wy < b.bottom) { this.interactNpc(e); return; }
       }
     }
   }

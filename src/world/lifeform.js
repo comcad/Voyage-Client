@@ -1588,11 +1588,15 @@ export class Life {
 
   draw(ctx, cam, assets) {
     if (this.respawnTimer > 0) return;
-    // an NPC imitating a character: that character instead of its own art, with its name tag
+    // an NPC imitating a character: that character instead of its own art, with its name tag (its info/hideName only
+    // holds until it has the character's look)
     if (this.drawAvatar) {
       const sx = snapPx(this.x - cam.x), sy = snapPx(this.y - cam.y);
       this.drawAvatar(ctx, sx, sy);
-      if (this.name && !this.hideName) nameTag(ctx, this.name, sx, sy + 4, '#ff0');
+      if (this.name) {
+        const { h } = nameTag(ctx, this.name, sx, sy + 4, '#ff0');
+        if (this.func) nameTag(ctx, this.func, sx, sy + 4 + h + 1, '#ff0');
+      }
       return;
     }
     if (this.appearing || this.unseen) return;
@@ -1638,6 +1642,20 @@ export class Life {
     const w = n?._w || 40, h = n?._h || 40;
     const left = this.facesRight ? this.x + o[0] - w : this.x - o[0];
     return { left, right: left + w, top: this.y - o[1], bottom: this.y - o[1] + h };
+  }
+  /**
+   * Where the mouse finds an NPC: its info/dcLeft, dcTop, dcRight and dcBottom from its feet (22 to each side and 65
+   * up without them), whichever way it faces, not its picture. One that is to imitate a character is found only once
+   * it has the look. An NPC made in the editor has none of these in its data: its picture counts too.
+   */
+  pickBox() {
+    const i = this.src?.info || {}, v = (k, d) => (i[k] === undefined ? d : Number(i[k]) || 0);
+    if (Number(i.imitate) && !this.drawAvatar) return null;
+    const x = Math.round(this.x), y = Math.round(this.y);
+    const b = { left: x + v('dcLeft', -22), top: y + v('dcTop', -65), right: x + v('dcRight', 22), bottom: y + v('dcBottom', 0) };
+    if (!String(this.node?._canvas || '').startsWith('_custom/')) return b;
+    const p = this.box();
+    return { left: Math.min(b.left, p.left), top: Math.min(b.top, p.top), right: Math.max(b.right, p.right), bottom: Math.max(b.bottom, p.bottom) };
   }
   /**
    * The body attacks and touches test against (the client's mob receiver): the frame's own lt/rb, which can be
