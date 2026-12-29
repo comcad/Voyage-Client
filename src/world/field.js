@@ -10,7 +10,7 @@ import { Anim } from './anim.js';
 import { Footholds } from './physics.js';
 import { CharacterLook, lookCanvases } from '../characters/character.js';
 import { itemInfo } from '../data/data.js';
-import { localTalk } from '../ui/npc/dialogs.js';
+import { dismissTalks, localTalk, openTalks } from '../ui/npc/dialogs.js';
 import { loadFieldMode, GuildBossField } from '../fields/fieldmodes.js';
 import { Guide } from '../companions/guide.js';
 import { pad } from '../data/assets.js';
@@ -111,6 +111,8 @@ export class GameField {
     this.petMpArmed = false;
     this.releaseExclusive();   // (a request still waiting on its answer is let go, and the next one spaced from here)
     this.loading = true; this.loadingId = id; this.objVisQueue = null;
+    // an NPC's box left open doesn't come along to the next map (it holds back every key); one that opens on the way does
+    const talks = openTalks(this.windows);
     // a scene ends with its map; the next map's scene comes while that one loads
     this.direction = null;
     if (this.directionDressed) { this.directionDressed = false; this.rebuildLook(); }
@@ -134,6 +136,8 @@ export class GameField {
       if (!current()) return;
       this.fieldMode?.leave?.();
       this.map = map; this.fieldMode = fieldMode;
+      this.carnivalTeam = undefined;   // a Monster Carnival says it again on each of its maps
+      dismissTalks(this.windows, talks);
       // the clothes this map puts on you, or your own again after the last map's; on before it lights up
       const dressing = (map.data?.user || this.mapDress) && this.stats && this.inventory?.equipped ? this.rebuildLook().catch((e) => console.error(e)) : null;
       this.questLayerTags();

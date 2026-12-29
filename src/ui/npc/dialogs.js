@@ -309,6 +309,22 @@ export class NpcDialog extends Win {
   }
 }
 
+const isTalk = (w) => w instanceof NpcDialog || w instanceof SlideMenu || w instanceof AvatarStyleDialog;
+/** The NPC boxes that are open. */
+export function openTalks(mgr) { return mgr?.order.filter(isTalk) ?? []; }
+/**
+ * Closes those of these NPC boxes that are still open, as their End Chat does. With a newer box open the server is on to
+ * that talk already: it hears nothing about the old one, or it would end the new.
+ */
+export function dismissTalks(mgr, talks) {
+  const newer = openTalks(mgr).some((w) => !talks.includes(w));
+  for (const w of talks) {
+    if (!mgr.order.includes(w)) continue;
+    if (newer && !w.d?.local) { w.field?.remove(); mgr.close(w); }
+    else if (w instanceof NpcDialog) w.reply(-1);
+    else w.finish(0);
+  }
+}
 /** Shows a server NPC_TALK and resolves with { action, sel } once the player answers. */
 export function npcTalk(mgr, d) {
   if (d.type === 0x0E) return new Promise((resolve) => mgr.show(new SlideMenu(mgr, d, resolve), null));
