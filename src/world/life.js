@@ -88,7 +88,7 @@ export class GameLife {
     if (kind === 'Mob' && entry.appearAs?.type === -3) this.partsLoading(entry.appearAs.option).add(entry);
     const spawn = kind === 'Npc'
       ? { id: d.id, oid: d.oid, x: d.x, cy: d.y, f: d.facingRight ? 1 : 0, fh: d.fh, rx0: d.rx0, rx1: d.rx1 }
-      : { id: d.id, oid: d.oid, x: d.x, cy: d.y, f: d.stance & 1 ? 0 : 1, fh: d.fh, rx0: -Infinity, rx1: Infinity };
+      : { id: d.id, oid: d.oid, x: d.x, cy: d.y, f: d.stance & 1 ? 0 : 1, fh: d.fh, homeFh: d.homeFh, rx0: -Infinity, rx1: Infinity };
     let e = null;
     try { e = await map.createLife(kind, spawn); } finally { if (entry.appearAs?.type === -3) this.partsLoading(entry.appearAs.option).delete(entry); }
     // a boss that comes in as several monsters on one spot (Zakum and his arms) rises as one: each waits for the art of

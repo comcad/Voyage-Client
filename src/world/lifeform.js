@@ -177,8 +177,9 @@ export class Life {
     // it is pushed now, which its edges can turn round without its AI changing its mind
     this.aiDir = 0; this.aiT = 0;
     this.jumpKey = false; this.jumpAsked = false; this.jumpY = 0;
-    // the group of the floor it was placed on: a monster that jumps keeps to it and the group it is on
-    this.homeZ = fh?.zMass ?? 0;
+    // the group of the floor it was placed on: a monster that jumps keeps to it and the group it is on. The server names
+    // that floor, since one met later can be mid-jump or on another (without a name: the floor it is met on)
+    this.homeZ = (footholds.get(spawn.homeFh) ?? fh)?.zMass ?? 0;
     this.aggro = null;        // the character it chases once hit (or told to by the server); see chase()
     this.chaseT = 0;
     this.vx = 0; this.vy = 0;
@@ -200,7 +201,7 @@ export class Life {
    * blow's slide starts where its controller was struck, even when what was still queued here ended elsewhere.
    */
   applyMovement(start, moves, act = -1) {
-    if (act >= 0) this.cutPath();
+    if (act >= 0) this.cutToLanding();
     const q = this.path?.q, last = q?.[q.length - 1];
     this.queueKeys(pathKeys(moves, start || last || this.pb?.cur || { x: this.x, y: this.y }));
   }
@@ -223,6 +224,19 @@ export class Life {
     this.path = null;
     const b = this.pb;
     if (b) { b.x0 = b.cur.x; b.y0 = b.cur.y; b.vx0 = b.cur.vx; b.vy0 = b.cur.vy; }
+  }
+  /**
+   * An act begins (a blow, an attack), and what's still to play goes. But one that walks or jumps, caught in the air
+   * on its way down to a floor, plays on to its path's first point on one, and the act's own path starts there. Returns
+   * that point, or null for one stopped where it is shown now: on the ground, `again` (a blow that restarts its hit
+   * pose), or with no floor ahead in its path.
+   */
+  cutToLanding(again = false) {
+    const p = this.path, q = p?.q;
+    const i = again || this.flying || this.kind !== 'Mob' || !q?.length || q[0].fh ? -1 : q.findIndex((k) => k.fh > 0);
+    if (i < 0) { this.cutPath(); return null; }
+    for (const k of q.splice(i + 1)) p.total -= k.dur;
+    return q[i];
   }
   /** Moved by something else (a pull, a blow): playback picks up from there, standing still. */
   rebasePath() {
@@ -249,7 +263,7 @@ export class Life {
       b.x0 = e.x; b.y0 = e.y; b.vx0 = e.vx; b.vy0 = e.vy;
       b.cur = { x: e.x, y: e.y, vx: e.vx, vy: e.vy };
       if (e.type === 3) jumped = true;
-      if (!this.keepPose) this.takePose(e);
+      if (!this.keepPose) this.takePose(e); else this.takeFloor(e);
       p.q.shift();
     }
     p.total -= p.rate;
@@ -260,7 +274,7 @@ export class Life {
         const n = hermite(b, e, p.t);
         b.cur = { x: n.x, y: n.y, vx: (n.x - b.cur.x) * (1000 / 30), vy: (n.y - b.cur.y) * (1000 / 30) };
       }
-      if (!this.keepPose) this.takePose(e);
+      if (!this.keepPose) this.takePose(e); else this.takeFloor(e);
     } else this.path = null;
     if (jumped) b.prev = { x: b.cur.x, y: b.cur.y };   // no gliding across a jump
     return true;
@@ -291,6 +305,8 @@ export class Life {
     this.x = this.shownX = roundTo(b.cur.x + (b.prev.x - b.cur.x) * k, PIXEL_SCALE);
     this.y = this.shownY = roundTo(b.cur.y + (b.prev.y - b.cur.y) * k, PIXEL_SCALE);
   }
+  /** A path point's floor (none in the air), for one that keeps its pose meanwhile. */
+  takeFloor(s) { if (this.kind === 'Mob' && !this.flying) this.fh = s.fh ? this.footholds.get(s.fh) || this.fh : null; }
   /** A path point's pose (its stance: 1 walk, 2 stand, 3 jump, 6 fly, 16 chase; bit 0 faces left) and floor. */
   takePose(s) {
     this.facingRight = !(s.stance & 1);
@@ -495,17 +511,18 @@ export class Life {
       this.facingRight = fromRight;
       if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
     }
-    // fromRight: the blow came from the right, so it slides away to the left
-    this.cutPath();
+    // fromRight: the blow came from the right, so it slides away to the left. Struck mid-jump it lands first, and what
+    // is left of its hit pose by then is what the blow moves it for
+    const lead = this.cutToLanding(opts.again), poseMs = this.hitPoseMs() - (lead ? this.path.total : 0), at = lead || this;
     if (this.online && !this.controlled) this.ctlState = 1;   // playing our own move for it now
     // carried to a spot (Final Charge and Rush: type 5; Rolling Spin: 6) or tossed up (Final Toss): see planHit
     if (carry || toss) {
       let pull;
-      if (toss) { pull = { toss: true }; if (this.hitPoseMs() >= 90) this.tossed = true; }
+      if (toss) { pull = { toss: true }; if (poseMs >= 90) this.tossed = true; }
       else {
         // type 5 sets off at 700px/s the way the blow went (300 within 99px of the spot), 6 at 300px/s out to its side
         // (not at all once it is past the spot)
-        const x = Math.trunc(this.x);
+        const x = Math.trunc(at.x);
         const v = carry.type === 6 ? (carry.side < 0 ? (x < carry.x ? 0 : -300) : (carry.x < x ? 0 : 300)) : (fromRight ? -1 : 1) * (Math.abs(x - carry.x) > 99 ? 700 : 300);
         pull = { x: carry.x, carry: true, v, near: carry.type === 6 ? 40 : 100 };
       }
@@ -514,7 +531,7 @@ export class Life {
         else if (!this.flying) this.pull = { x: pull.x, stop: 0 };
         return;
       }
-      this.planHit(this.hitPoseMs(), stanceBefore, by, pull);
+      this.planHit(poseMs, stanceBefore, by, pull, lead);
       return;
     }
     // a flyer we control is pushed straight back (see planFlyHit)
@@ -522,11 +539,12 @@ export class Life {
     // one that can't move (no move, jump or fly: Horntail's and Zakum's parts) isn't pushed
     if (!this.flying && this.canMove) {
       const push = (fromRight ? -1 : 1) * (strong ? 300 : 130);
-      // on the ground it slides back; in the air the blow sets its sideways speed, stops its rise and it falls on
+      // on the ground it slides back; in the air the blow sets its sideways speed and stops its rise: it hangs there
+      // through its hit pose, then falls on
       this.hitBrake = strong ? 200 : 400; this.hitLanded = false;
-      if (this.fh) { this.recoil = push; this.recoilBrake = this.hitBrake; } else { this.vx = push; this.vy = 0; }
+      if (at.fh) { this.recoil = push; this.recoilBrake = this.hitBrake; } else { this.vx = push; this.vy = 0; }
     }
-    if (this.online) this.planHit(this.hitPoseMs(), stanceBefore, by);
+    if (this.online) this.planHit(poseMs, stanceBefore, by, null, lead);
   }
   /**
    * Whether a blow of ours moves it, as the client decides: one we control (or any, offline); one another player
@@ -543,18 +561,24 @@ export class Life {
   /**
    * One we control was struck: what the client sends then, element for element - the blow's push (type 2: no time,
    * the speed it sets off at), then the slide back for as long as its hit pose plays, in 30ms steps braking to a stop
-   * (in the air: falling through it, pushed sideways by the blow) - none at all when the pose is under 90ms - in the
+   * (in the air: hanging where it is, to fall on afterwards at the blow's speed across) - none at all when under
+   * 90ms of the pose is left - in the
    * stance it had before the blow. Then its movement starts afresh (restartAI: in that pose, pushed no way, its
    * AI deciding again on its next step - so it walks the way it then faces), after whom it went after before or else
    * the one who struck it, and its own movement follows in its 90ms steps until at least a second is planned with
    * some of it on the ground (55 of those steps at most). It then plays that same plan itself, so everyone sees one
-   * thing.
+   * thing. `lead`: the point of its path where it lands first (cutToLanding), from which all this starts.
    */
-  planHit(poseMs, stance, by = null, pull = null) {
+  planHit(poseMs, stance, by = null, pull = null, lead = null) {
     if (this.flying) { this.planFlyHit(stance, poseMs, by, pull); return; }
-    const sim = Object.create(this), start = { x: Math.trunc(this.x), y: Math.trunc(this.y) };
+    const sim = Object.create(this);
+    if (lead) {
+      stance = lead.stance; sim.x = lead.x; sim.y = lead.y; sim.vx = lead.vx; sim.vy = 0;
+      sim.fh = this.footholds.get(lead.fh) || this.fh; sim.zMass = sim.fh?.zMass;
+    }
+    const start = { x: Math.trunc(sim.x), y: Math.trunc(sim.y) };
     sim.setState = function (st) { if (this.anims[st]) this.state = st; };
-    if (sim.fh && this.pb?.cur) sim.vx = this.pb.cur.vx || 0;   // (no slide: it goes on at the speed it is shown with)
+    if (!lead && sim.fh && this.pb?.cur) sim.vx = this.pb.cur.vx || 0;   // (no slide: it goes on at the speed it is shown with)
     const moves = [], fh0 = sim.fh?.id || 0;
     const add = (px, py, st, ms, along = sim.recoil || 0) => {
       const fh = sim.fh?.id || 0, x = Math.trunc(sim.x), y = Math.trunc(sim.y);
@@ -582,7 +606,7 @@ export class Life {
     } else if (poseMs >= 90 && pull?.carry) {
       // carried (Final Charge, Rush, Rolling Spin): set off at pull.v. Each 30ms on a floor, until within 9px of pull.x
       // or past it: on at that speed, or within 100px of it a third as fast and set right onto it. A floor's edge or a
-      // wall holds it where it was, a third as fast. In the air it falls as from a blow, carried at that speed.
+      // wall holds it where it was, a third as fast. In the air it hangs where it is, as from a blow.
       const side = Math.sign(sim.x - pull.x);
       let v = pull.v;
       sim.recoil = 0;
@@ -597,7 +621,7 @@ export class Life {
             if (d < 100) { v /= 3; dx = v ? Math.sign(v) * d : 0; } else dx = (v * ms) / 1000;
           } else v = 0;
           if (dx && sim.footholds.walk(sim, dx) !== 'ok') { sim.fh = fh; sim.x = x; sim.y = y; v /= 3; }
-        } else sim.hitFall(ms / 1000);
+        }
         add(px, py, stance, ms, sim.fh ? v : 0);
         t += ms;
       }
@@ -605,7 +629,7 @@ export class Life {
     } else if (poseMs >= 90 && pull) {
       // drawn in (Monster Magnet): set off at 1000px/s toward pull.x (none when already within pull.stop of it), on
       // at that speed; each 30ms within pull.stop + 40 of it, it is set pull.stop from it and goes a third as fast.
-      // A floor's edge or a wall holds it where it was, a third as fast too. In the air it falls as from a blow.
+      // A floor's edge or a wall holds it where it was, a third as fast too. In the air it hangs, as from a blow.
       const left = pull.x - sim.x;
       let v = Math.abs(left) >= pull.stop ? Math.sign(left) * 1000 : 0;
       sim.recoil = 0;
@@ -617,16 +641,17 @@ export class Life {
           let dx = (v * ms) / 1000;
           if (d < pull.stop + 40) { v /= 3; dx = v ? Math.sign(v) * (d - pull.stop) : 0; }
           if (dx && sim.footholds.walk(sim, dx) !== 'ok') { sim.fh = fh; sim.x = x; sim.y = y; v /= 3; }
-        } else sim.hitFall(ms / 1000);
+        }
         add(px, py, stance, ms, sim.fh ? v : 0);
         t += ms;
       }
       sim.vx = 0;
     } else if (poseMs >= 90) {
-      if (sim.recoil) moves.push({ cmd: 2, rx: Math.round(sim.recoil), ry: 0, stance, duration: 0 });
+      const push = sim.recoil || (sim.fh ? 0 : sim.vx);   // (in the air it stops its fall as well)
+      if (push) moves.push({ cmd: 2, rx: Math.round(push), ry: 0, stance, duration: 0 });
       for (; t < poseMs; ) {
         const ms = Math.min(30, poseMs - t), px = sim.x, py = sim.y;
-        if (sim.recoil && sim.fh) sim.recoilStep(ms / 1000); else sim.hitFall(ms / 1000);
+        if (sim.recoil && sim.fh) sim.recoilStep(ms / 1000);   // (in the air it hangs where it was struck)
         add(px, py, stance, ms);
         t += ms;
       }
@@ -644,7 +669,7 @@ export class Life {
     delete sim.onJump;
     for (const k of Object.keys(sim)) if (!PLAYED.has(k) && k !== 'recoil') this[k] = sim[k];
     this.recoil = 0;   // the plan carries the slide
-    this.queueOwn(moves);
+    if (lead) this.queueKeys(pathKeys(moves, lead)); else this.queueOwn(moves);
     this.onPath?.(this, start, moves, (6 << 1) | (this.facingRight ? 0 : 1));   // the act: hit1, facing
   }
   /**
@@ -706,10 +731,10 @@ export class Life {
       this.facingRight = fromRight;
       if (this.anims.hit1) { this.setState('hit1'); this.hitTimer = this.hitPoseMs() / 1000; }
     }
-    this.cutPath();
+    const lead = this.cutToLanding();
     if (this.online && !this.controlled) this.ctlState = 1;
     if (!this.online) { if (!this.flying) this.pull = { x: pull.x, stop: pull.stop }; return; }
-    this.planHit(this.hitPoseMs(), stanceBefore, by, pull);
+    this.planHit(this.hitPoseMs() - (lead ? this.path.total : 0), stanceBefore, by, pull, lead);
   }
   /**
    * A flyer we control drawn in by Monster Magnet: set off at 1000px/s toward pull.x (none within pull.stop of it),
@@ -745,9 +770,8 @@ export class Life {
     if (this.footholds.walk(this, Math.sign(left) * Math.min(Math.abs(left) - p.stop, 1000 * dt)) !== 'ok') { this.fh = fh; this.x = x; this.y = y; this.pull = null; }
   }
   /**
-   * Struck in the air (not flying): through its hit pose it falls as it would otherwise, carried sideways by the
-   * blow. Landing, it keeps that speed along the floor and slides on for the rest of the pose, slowing at the blow's
-   * rate (400px/s², a strong blow 200).
+   * Tossed up (not flying): through its hit pose it falls as it would otherwise. Landing, it keeps its speed along the
+   * floor and slides on for the rest of the pose, slowing at the blow's rate (400px/s², a strong blow 200).
    */
   hitFall(dt) {
     if (this.fh || this.flying) return;
@@ -830,7 +854,7 @@ export class Life {
       return;
     }
     if (this.state === 'die1') { if (anim?.done) this.respawnTimer = 6; return; }
-    if (this.state === 'hit1') { if (this.recoil && this.fh) this.recoilStep(dt); else this.hitFall(dt); this.hitTimer -= dt; if (this.hitTimer <= 0) this.setState(this.flying ? 'fly' : 'stand'); return; }
+    if (this.state === 'hit1') { if (this.recoil && this.fh) this.recoilStep(dt); else if (this.tossed) this.hitFall(dt); this.hitTimer -= dt; if (this.hitTimer <= 0) this.setState(this.flying ? 'fly' : 'stand'); return; }
     // a chase lasts 3-4 minutes from the last time it was set on someone
     if (this.aggro !== this.chased) { this.chased = this.aggro; this.chaseT = 180 + Math.random() * 60; }
     if (this.aggro && (this.chaseT -= dt) <= 0) this.aggro = this.chased = null;
