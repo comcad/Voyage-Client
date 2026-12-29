@@ -22,11 +22,26 @@ function objAnim(node) {
   return a;
 }
 
-/** How a map object's state swings or spins (GameMap.placeObject): the move* of its first frame, or null. */
+/** How a map object's state or a background swings and spins (swing): the move* of its first frame, or null. */
 function moveOf(state) {
   const f = isCanvas(state) ? state : frames(state)[0], n = (k, d) => Number(f?.[k] ?? d) || 0, type = n('moveType', 0), spin = n('moveR', 0);
   if (!(type >= 1 && type <= 3) && !spin) return null;
   return { type, spin, w: n('moveW', 100), h: n('moveH', 100), ms: n('moveP', 5000), centre: !!n('centerStart', 0) };
+}
+/**
+ * Where a swing m (moveOf) has got to after t ms: from its place (dx, dy), and how far it has turned (angle).
+ * - moveType 1 swings moveW to either side and 2 moveH up and down, once every moveP ms; 3 goes round, moveW by
+ *   moveH (the other way round with a negative moveP). It starts at the far end (moveW right, moveH below), or with
+ *   centerStart in the middle, going right or up.
+ * - moveR spins the picture about its origin, a turn in that many ms, clockwise (negative: the other way).
+ */
+function swing(m, t) {
+  const a = m.ms ? (2 * Math.PI * t) / m.ms : 0;
+  return {
+    dx: m.type === 1 ? m.w * (m.centre ? Math.sin(a) : Math.cos(a)) : m.type === 3 ? m.w * Math.cos(a) : 0,
+    dy: m.type === 2 ? m.h * (m.centre ? -Math.sin(a) : Math.cos(a)) : m.type === 3 ? m.h * Math.sin(a) : 0,
+    angle: m.spin ? (2 * Math.PI * t) / m.spin : 0,
+  };
 }
 
 export class GameMap {
@@ -110,7 +125,7 @@ export class GameMap {
       const set = await a.json(`Map/Back/${b.bS}.img`);
       const node = set?.[b.ani === 1 ? 'ani' : 'back']?.[b.no];
       if (!node || b.ani === 2) continue;
-      this.backs.push({ ...b, idx: Number(k), node, anim: new Anim(node) });
+      this.backs.push({ ...b, idx: Number(k), node, anim: new Anim(node), move: moveOf(node), movedAt: 0 });
     }
 
     onStatus?.('Loading tiles and objects...');
@@ -358,6 +373,16 @@ export class GameMap {
     // the next as the view moves, and copies of one back step at different moments, so the picture wobbles as it
     // scrolls and as the view settles. Apart, a copy keeps one size and all that moves at one rate steps together.
     const gx = snap(p.sx), gy = snap(p.sy);
+    if (p.angle) {
+      for (const y of p.ys) for (const x of p.xs) {
+        ctx.save();
+        ctx.translate(gx + snap(x + p.ox), gy + snap(y + p.oy)); ctx.rotate(p.angle);
+        drawRows(ctx, p.img, 0, p.img.height, -p.ox, p.w - p.ox, -p.oy, p.h - p.oy, !!b.f);
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
     for (const y of p.ys) for (const [i, x] of p.xs.entries()) {
       const flip = !!b.f !== !!p.mirror?.[i], x0 = gx + snap(x), x1 = gx + snap(x + p.w);
       for (let k = 0; k + 1 < bands.length; k++) drawRows(ctx, p.img, bands[k], bands[k + 1], x0, x1, gy + snap(y + bands[k] * z), gy + snap(y + bands[k + 1] * z), flip);
@@ -413,8 +438,10 @@ export class GameMap {
     if (!img) return null;
     const o = node.origin || [0, 0];
     const W = cam.w, H = cam.h;
-    const sx = HSCROLL.has(b.type) ? this.scroll * b.rx * 5 - cam.x : (cam.x + W / 2) * (100 + b.rx) / 100 - cam.x;
-    const sy = VSCROLL.has(b.type) ? this.scroll * b.ry * 5 - cam.y : (cam.y + H / 2) * (100 + b.ry) / 100 - cam.y;
+    const at = b.move && swing(b.move, (this.scroll - b.movedAt) * 1000);
+    let sx = HSCROLL.has(b.type) ? this.scroll * b.rx * 5 - cam.x : (cam.x + W / 2) * (100 + b.rx) / 100 - cam.x;
+    let sy = VSCROLL.has(b.type) ? this.scroll * b.ry * 5 - cam.y : (cam.y + H / 2) * (100 + b.ry) / 100 - cam.y;
+    if (at) { sx += Math.round(at.dx) * m; sy += Math.round(at.dy) * m; }   // (all its copies move together)
     let x = m * b.x, y = m * b.y;
     const w = img.width * m, h = img.height * m;
     x -= o[0] * m; y -= o[1] * m;
@@ -441,7 +468,7 @@ export class GameMap {
       if (end.left && cutL && ax > 0 && ax < W && atLeft > 0 && atLeft < W) for (let k = 1; (ax - (k - 1) * w > 0 || gx + snap(x - (k - 1) * w) > 0) && k < 9; k++) { xs.push(x - k * w); mirror.push(k % 2 === 1); }
       if (end.right && cutR && ax + w < W && ax + w > 0 && atRight + w < W && atRight + w > 0) for (let k = 1; (ax + k * w < W || gx + snap(x + k * w) < W) && k < 9; k++) { xs.push(x + k * w); mirror.push(k % 2 === 1); }
     }
-    return { img, sx, sy, xs, ys, w, h, mirror };
+    return { img, sx, sy, xs, ys, w, h, mirror, angle: at?.angle || 0, ox: (b.f ? img.width - o[0] : o[0]) * m, oy: o[1] * m };
   }
 
   /**
@@ -486,7 +513,7 @@ export class GameMap {
     }
   }
   /** CLEAR_BACK_EFFECT: the backgrounds are made again from the map, as they were when it loaded. */
-  resetBacks() { for (const b of this.backs) { b.alpha = undefined; b.fade = null; b.anim = new Anim(b.node); } }
+  resetBacks() { for (const b of this.backs) { b.alpha = undefined; b.fade = null; b.anim = new Anim(b.node); b.movedAt = this.scroll; } }
 
   /** Shows or hides every object with this tag. */
   setObjectVisible(tag, on) { for (const o of this.objTags.get(tag) || []) o.visible = on; }
@@ -510,10 +537,7 @@ export class GameMap {
    * Where a moving object is now, from its place in the map (dx, dy), and how far it has turned (angle).
    * - flow 1 goes across at rx * 5 px a second, 2 up or down at ry * 5, 3 both at rx * 5. It starts 100px short of its
    *   place and never stops.
-   * - moveType 1 swings moveW to either side and 2 moveH up and down, once every moveP ms; 3 goes round, moveW by
-   *   moveH (the other way round with a negative moveP). It starts at the far end (moveW right, moveH below), or with
-   *   centerStart in the middle, going right or up.
-   * - moveR spins the picture about its origin, a turn in that many ms, clockwise (negative: the other way).
+   * - its state's own swing (see swing), from when the state began.
    */
   placeObject(o) {
     const m = o.moves[o.state], r = Number(o.flow === 2 ? o.ry : o.rx) || 0;
@@ -525,11 +549,8 @@ export class GameMap {
       if (o.flow & 2) dy = d;
     }
     if (m) {
-      const t = (this.scroll - o.movedAt) * 1000, a = m.ms ? (2 * Math.PI * t) / m.ms : 0;
-      if (m.type === 1) dx += m.w * (m.centre ? Math.sin(a) : Math.cos(a));
-      else if (m.type === 2) dy += m.h * (m.centre ? -Math.sin(a) : Math.cos(a));
-      else if (m.type === 3) { dx += m.w * Math.cos(a); dy += m.h * Math.sin(a); }
-      else o.angle = (2 * Math.PI * t) / m.spin;
+      const at = swing(m, (this.scroll - o.movedAt) * 1000);
+      dx += at.dx; dy += at.dy; o.angle = at.angle;
     }
     o.dx = dx; o.dy = dy;
   }
