@@ -18,6 +18,7 @@
 #  QUALITY OF LIFE SETTINGS
 #    ACCOUNT
 #    BUFFS
+#    CHAT
 #    COMBAT
 #    LADDERS
 #    LOGIN
@@ -188,6 +189,23 @@ Account.BirthdayCode = 20050511
 #        Default:     false - the icons only shade over as they run out.
 
 Buffs.ShowTimeLeft = false
+
+#
+###################################################################################################
+
+###################################################################################################
+# CHAT
+#
+#     Chat.Emojis
+#        Description: Players can put emojis in what they say, picked from the smiley button at the
+#                     end of the chat line, from their own keyboard, or typed as a code like :joy:.
+#                     They show in the chat log, the bubbles over players and the other chats
+#                     (whispers, messenger, trades, megaphones). Voyage-Server needs no change: an
+#                     emoji goes to it as its code, which is also what a program that doesn't know
+#                     emojis shows. A line's codes count towards the server's limit of 127 letters.
+#        Default:     true - false takes the button away, and emojis are dropped from what is sent.
+
+Chat.Emojis = true
 
 #
 ###################################################################################################

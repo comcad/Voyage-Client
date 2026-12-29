@@ -9,6 +9,8 @@ import { helpTip } from '../kit/win.js';
 import { settings } from '../../app/settings.js';
 import { DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2 } from '../../input/keymap.js';
 import { config } from '../../app/config.js';
+import { EMOJI_FONTS, chatLine, fontFor, glyphs } from '../../social/emoji.js';
+import { EmojiPicker } from '../kit/emojipicker.js';
 
 /**
  * The v83 status bar (UI/StatusBar.img), drawn on the game canvas across the bottom 71px,
@@ -34,6 +36,7 @@ const GAUGE = { x: 216, y: 37 };
 const FILLS = { hp: { x: 2, w: 105 }, mp: { x: 110, w: 105 }, exp: { x: 223, w: 115 } };
 const FILL_Y = 15, FILL_H = 14;
 const CHAT = { x: 84, y: 9, w: 430, h: 18 };          // text field in the white strip, after the target box
+const EMOJI = { w: 22, size: 14 };   // the emoji button (Chat.Emojis): in the room between the field and the +/- button
 // the chat log: 580 wide, 13px lines, 64 kept, long lines wrapped at 535px (497 for a megaphone's first line),
 // on a see-through black band; VScr5 at x 551
 const CHAT_W = 580, LINE_H = 13, CHAT_MAX = 64, WRAP_W = 535, WRAP_MEGA = 497, SCROLL_X = 551, BAND = 'rgba(0,0,0,0.54)';
@@ -113,9 +116,10 @@ export class StatusBar {
     // size (20x19, its own frame drawn over the cell's); the pencil keeps the right one
     this.claimBtn = this.btn(S.BtClaim, NOTICE_BOX.x, () => y() + NOTICE_BOX.y, () => g.openReport());
 
-    this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: colourIn('StatusBar', '#000') });
+    this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: colourIn('StatusBar', '#000'), font: `12px Arial, ${EMOJI_FONTS}` });
     this.chat.el.classList.add('chatinput');
-    this.chat.show(false);
+    if (config.chatEmojis) this.emoji = new EmojiPicker({ field: this.chat.el, btnHost: this.layer, listHost: this.layer });
+    this.showInput();
     this.chat.el.addEventListener('keydown', (e) => this.chatKey(e));
     a.preload([...stateFrames(this.B.VScr5), ...[1, 2, 7].flatMap((s) => Object.values(this.B.Cursor?.[s] || {}).filter((f) => f?._canvas))].filter(Boolean));
 
@@ -174,7 +178,19 @@ export class StatusBar {
   }
 
   /** Lay the chat field over the canvas: box = the canvas' on-screen rect relative to the UI layer. */
-  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); }
+  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); this.placeEmoji(); }
+  /** The emoji button right after the chat field, wherever that is, and its list over it. */
+  placeEmoji() {
+    const e = this.emoji, s = this.chat.el.style;
+    if (!e) return;
+    const [x, y, w, h] = [s.left, s.top, s.width, s.height].map(parseFloat), k = w / this.chat.rect.w, ky = h / this.chat.rect.h;
+    const key = `${x},${y},${w},${h},${s.visibility},${this.game.canvas.style.cursor}`;
+    if (key === this.emojiAt) return;
+    this.emojiAt = key;
+    const size = EMOJI.size * Math.min(k, ky), cx = x + w + (EMOJI.w * k) / 2;
+    Object.assign(e.btn.style, { left: `${cx - size / 2}px`, top: `${y + (h - size) / 2}px`, width: `${size}px`, height: `${size}px`, visibility: s.visibility, cursor: this.game.canvas.style.cursor });
+    Object.assign(e.list.style, { fontSize: `${Math.max(10, 12 * Math.min(k, ky))}px`, bottom: `calc(100% - ${y - 4 * ky}px)`, right: `calc(100% - ${x + w + EMOJI.w * k}px)`, cursor: this.game.canvas.style.cursor });
+  }
 
   /** Opens the input: minimized, the log's line moves up a row for it (state 2). */
   focusChat(prefix = '') {
@@ -193,12 +209,17 @@ export class StatusBar {
     this.chat.focus();
   }
   closeChat() {
+    this.emoji?.close();
     this.chat.el.blur();
     if (this.chatState === 2) this.setChatState(1);
   }
   /** Gone while a scene locks the UI. */
   setHidden(on) { this.hidden = on; this.showInput(); if (on) this.chat.el.blur(); }
-  showInput() { this.chat?.show(!this.hidden && !settings.mobileUi && this.chatState !== 1); }
+  showInput() {
+    const on = !this.hidden && !settings.mobileUi && this.chatState !== 1;
+    this.chat?.show(on);
+    if (this.emoji) { this.emoji.btn.style.display = on ? '' : 'none'; if (!on) this.emoji.close(); }
+  }
   get typing() { return document.activeElement === this.chat?.el; }
 
   // ------------------------------------------------------------------ chat log
@@ -258,7 +279,7 @@ export class StatusBar {
   }
   wrap(text, first, rest) {
     const ctx = (this.measure ??= document.createElement('canvas').getContext('2d'));
-    ctx.font = '12px Arial, "Segoe UI", sans-serif';
+    ctx.font = fontFor(text, '12px Arial, "Segoe UI", sans-serif');
     const out = [];
     let line = '', max = first;
     const push = () => { out.push(line.trim()); line = ''; max = rest; };
@@ -266,7 +287,7 @@ export class StatusBar {
       const t = line ? `${line} ${word}` : word;
       if (ctx.measureText(t).width <= max) { line = t; continue; }
       if (line) push();
-      for (const ch of word) {
+      for (const ch of glyphs(word)) {
         if (line && ctx.measureText(line + ch).width > max) push();
         line += ch;
       }
@@ -282,11 +303,14 @@ export class StatusBar {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (empty) { this.chat.value = ''; this.closeChat(); return; }
-      const t = this.chat.value.replace(/[^\x20-\x7e]/g, ' ').trim();
+      const t = chatLine(this.chat.value);
       this.chat.value = '';
+      this.emoji?.close();
+      if (!t) return;
       this.remember(t);
       this.say(t);
-    } else if (e.key === 'Escape') { this.chat.value = ''; this.closeChat(); }
+    } else if (e.key === 'Escape' && this.emoji?.open) this.emoji.close();
+    else if (e.key === 'Escape') { this.chat.value = ''; this.closeChat(); }
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && empty) {
       // the arrows go back to moving you
       this.closeChat();

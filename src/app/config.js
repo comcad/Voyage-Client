@@ -13,6 +13,8 @@ export function clientConfigs(c) {
     birthdayCode: !skipBirthday ? 0 : code >= 10000101 && code <= 99991231 ? code : 20050511,
     // ----------------------------BUFFS------------------------------
     buffTimeLeft: c.getBoolean('Buffs.ShowTimeLeft', false),
+    // ----------------------------CHAT------------------------------
+    chatEmojis: c.getBoolean('Chat.Emojis', true),
     // ----------------------------COMBAT------------------------------
     noWhack: c.getBoolean('Combat.NoWhack', false),
     // ----------------------------LADDERS------------------------------

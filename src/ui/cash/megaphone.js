@@ -7,6 +7,7 @@ import { UI_W, UI_H } from '../../render/view.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../characters/character.js';
 import { lookEquipIds } from '../../net/proto.js';
 import { EMOTES } from '../../game/game.js';
+import { glyphs } from '../../social/emoji.js';
 
 /**
  * The megaphone windows (UIWindow.img), centred on the screen; the whisper box starts ticked. Window coordinates:
@@ -37,7 +38,7 @@ function wrapLines(text, w) {
       const t = line ? `${line} ${word}` : word;
       if (ctx.measureText(t).width <= w) { line = t; continue; }
       if (line) { out.push(line); line = ''; }
-      for (const ch of word) { if (line && ctx.measureText(line + ch).width > w) { out.push(line); line = ''; } line += ch; }
+      for (const ch of glyphs(word)) { if (line && ctx.measureText(line + ch).width > w) { out.push(line); line = ''; } line += ch; }
     }
     out.push(line);
   }

@@ -2,6 +2,7 @@ import { fieldPlace } from './lookplaces.js';
 import { isCanvas, frames } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
 import { UI_W } from '../../render/view.js';
+import { fontFor, glyphs, hasEmoji } from '../../social/emoji.js';
 
 /**
  * Minimal canvas UI built from UI.wz sprites, like the v83 client:
@@ -141,7 +142,7 @@ TextField.stretchY = 1;
 /** Draws text the way the client's UI does: small Arial with an optional 1px dark outline. */
 export function uiText(ctx, text, x, y, { color = '#fff', size = 12, align = 'left', bold = false, outline = null, base = 'top', font = null } = {}) {
   ctx.save();
-  ctx.font = `${bold ? 'bold ' : ''}${size}px ${font ? `${font}, ` : ''}Arial, "Segoe UI", sans-serif`;
+  ctx.font = fontFor(text, `${bold ? 'bold ' : ''}${size}px ${font ? `${font}, ` : ''}Arial, "Segoe UI", sans-serif`);
   ctx.textAlign = align; ctx.textBaseline = base;
   if (outline) { ctx.lineWidth = 3; ctx.strokeStyle = outline; ctx.strokeText(text, x, y); }
   ctx.fillStyle = color;
@@ -162,13 +163,19 @@ export function overlayText(ctx, text, x, y, base) {
 
 /** Word-wrap helper for dialog text. */
 export function wrapText(ctx, text, width, size = 12) {
-  ctx.save(); ctx.font = `${size}px Arial`;
+  ctx.save(); ctx.font = fontFor(text, `${size}px Arial`);
   const out = [];
   for (const para of String(text).split('\n')) {
     let line = '';
     for (const word of para.split(' ')) {
       const t = line ? `${line} ${word}` : word;
       if (ctx.measureText(t).width > width && line) { out.push(line); line = word; } else line = t;
+      // (emojis come in long runs without a space: they are broken where the line ends)
+      if (ctx.measureText(line).width > width && hasEmoji(line)) {
+        const all = glyphs(line);
+        line = '';
+        for (const g of all) { if (line && ctx.measureText(line + g).width > width) { out.push(line); line = ''; } line += g; }
+      }
     }
     out.push(line);
   }

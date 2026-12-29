@@ -1,4 +1,5 @@
 /** Little-endian packet reader/writer matching the game server's InPacket/OutPacket. Strings are u16-length latin1. */
+import { fromWire, toWire } from '../social/emoji.js';
 
 export class PacketReader {
   constructor(bytes) {
@@ -19,6 +20,8 @@ export class PacketReader {
   bytes(n) { const x = this.b.slice(this.pos, this.pos + n); this.pos += n; return x; }
   skip(n) { this.pos += n; return this; }
   string() { return this.fixedString(this.ushort()); }
+  /** Something a player said: its emojis come as codes. */
+  chat() { return fromWire(this.string()); }
   fixedString(n) {
     let s = '';
     for (let i = 0; i < n; i++) s += String.fromCharCode(this.b[this.pos + i]);
@@ -54,6 +57,8 @@ export class PacketWriter {
     for (let i = 0; i < s.length; i++) this.byte(s.charCodeAt(i));
     return this;
   }
+  /** Something you say: its emojis go as codes. */
+  chat(s) { return this.string(toWire(s)); }
   toBytes() { return this.buf.slice(0, this.len); }
 }
 

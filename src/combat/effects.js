@@ -8,6 +8,7 @@ import { textRef } from '../ui/npc/dialogs.js';
 import { settings } from '../app/settings.js';
 import { UI_W, VIEW_W, VIEW_H, snapPx, PIXEL_SCALE } from '../render/view.js';
 import { config } from '../app/config.js';
+import { fontFor, glyphs } from '../social/emoji.js';
 
 /**
  * World-space effects from the original art:
@@ -60,7 +61,7 @@ function balloonLines(ctx, text, max) {
       if (ctx.measureText(t).width <= max) { line = t; continue; }
       if (line) out.push(line);
       line = '';
-      for (const ch of word) {
+      for (const ch of glyphs(word)) {
         if (line && ctx.measureText(line + ch).width > max) { out.push(line); line = ''; }
         line += ch;
       }
@@ -332,7 +333,7 @@ export class WorldFx {
    */
   balloonSprite(B, p, tail, text, { wrap, width, arrowDx, rich }) {
     const m = (this.balloonMeasure ??= document.createElement('canvas').getContext('2d'));
-    m.font = '12px Arial, sans-serif';
+    m.font = fontFor(text, '12px Arial, sans-serif');
     // centred 14px lines wrapped at 89px (a word too long for a line is broken up), in the balloon's clr; the arrow
     // laid over the bottom edge at the centre so the tail grows out of it
     // width: a fixed outer width (the server's hint width), the text wrapped inside the 9px sides

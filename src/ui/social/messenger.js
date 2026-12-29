@@ -2,6 +2,7 @@ import { drawParts } from '../../characters/character.js';
 import { TextField, uiText } from '../kit/wzui.js';
 import { Win, allCanvases, cutText } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
+import { fontFor, glyphs } from '../../social/emoji.js';
 
 /**
  * Maple Messenger (UIWindow.img/Messenger): up to three people chatting from anywhere in the world. It always opens
@@ -39,14 +40,15 @@ const HELP = ['[ Maple Messenger Help ]', '-------------------------', 'Invite :
 /** A chat line cut to the chat's width by letters; the pieces after the first are indented by four spaces. */
 function wrapLine(ctx, text) {
   const out = [], indent = '    ', iw = ctx.measureText(indent).width;
-  let rest = text;
+  let rest = glyphs(text);
+  ctx.font = fontFor(text, '12px Arial, sans-serif');
   do {
     const w = out.length ? CHAT.wrap - iw : CHAT.wrap;
     let n = rest.length;
-    while (n > 1 && ctx.measureText(rest.slice(0, n)).width > w) n--;
-    out.push(out.length ? indent + rest.slice(0, n) : rest.slice(0, n));
+    while (n > 1 && ctx.measureText(rest.slice(0, n).join('')).width > w) n--;
+    out.push((out.length ? indent : '') + rest.slice(0, n).join(''));
     rest = rest.slice(n);
-  } while (rest);
+  } while (rest.length);
   return out;
 }
 

@@ -24,6 +24,9 @@ import { MobileSheets } from './mobilesheets.js';
 import { MobileMiniMap } from './mobileminimap.js';
 import { MobileSkins } from './mobileskins.js';
 import { mobileCss, mobileInk } from '../kit/look.js';
+import { config } from '../../app/config.js';
+import { EMOJI_FONTS, chatLine } from '../../social/emoji.js';
+import { EmojiPicker } from '../kit/emojipicker.js';
 
 /** Seconds the chat lines stay after the last new one before they fade. */
 const CHAT_SHOW = 8;
@@ -57,7 +60,7 @@ const ICON = {
 };
 
 const CSS = `
-.mhud { position: absolute; inset: 0; z-index: 6; font: 500 11px/1.25 -apple-system, "Segoe UI", system-ui, Arial, sans-serif;
+.mhud { position: absolute; inset: 0; z-index: 6; font: 500 11px/1.25 -apple-system, "Segoe UI", system-ui, Arial, ${EMOJI_FONTS}, sans-serif;
   color: #f2f5fb; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .mhud * { box-sizing: border-box; }
 /* on a touch screen every finger goes to the game (touchdevice.js); its scrolling lists (data-scroll) slide again, held in */
@@ -134,13 +137,21 @@ html.touch-device .mhud [data-scroll="x"], html.touch-device .mhud [data-scroll=
   font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, 0.1); cursor: pointer; }
 .mhud .mh-say .mh-tgt { padding: 3px 9px; border-radius: 10px; font-size: 10px; }
 .mhud .mh-say input { flex: 1; min-width: 0; height: 20px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(0, 0, 0, 0.38); color: #fff; font: 13px -apple-system, "Segoe UI", system-ui, sans-serif; outline: none; -webkit-user-select: text; user-select: text; }
+  background: rgba(0, 0, 0, 0.38); color: #fff; font: 13px -apple-system, "Segoe UI", system-ui, ${EMOJI_FONTS}, sans-serif; outline: none; -webkit-user-select: text; user-select: text; }
 .mhud .mh-send { flex: none; height: 20px; padding: 0 11px; border: 0; border-radius: 10px; cursor: pointer; font-weight: 800; font-size: 10.5px;
   color: #3a2400; background: linear-gradient(180deg, #ffe07a, #f0aa2c); }
 .mhud .mh-say .mh-closebtn { width: 20px; height: 20px; }
 .mhud .mh-say .mh-closebtn svg { width: 11px; height: 11px; }
 .mhud .mh-tlist { position: absolute; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   width: var(--mh-line-w, min(64%, 540px)); display: none; flex-wrap: wrap; gap: 5px; padding: 6px; pointer-events: auto; }
+.mhud .mh-say .emo-btn { position: static; flex: none; width: 20px; height: 20px; padding: 1px; cursor: pointer; }
+.mhud .emo-list { left: 50%; transform: translateX(-50%); bottom: calc(64px + env(safe-area-inset-bottom)); width: min(var(--mh-line-w, 64%), 340px); height: min(46vh, 210px);
+  font-size: 13px; padding: 0 8px 8px; border: 1px solid rgba(255, 255, 255, 0.13); border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); background: rgba(18, 25, 46, 0.95); pointer-events: auto; }
+.mhud .emo-list h4 { color: rgba(240, 190, 80, 0.85); }
+.mhud .emo-grid { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
+.mhud .emo-grid span { height: 34px; font-size: 21px; border-radius: 8px; cursor: pointer; }
+.mhud .emo-grid span:hover { background: none; }
+.mhud .emo-grid span:active { background: rgba(122, 170, 255, 0.3); }
 .mhud .mh-tlist.mh-open { display: flex; }
 .mhud .mh-tlist .mh-tgt.mh-on { background: rgba(122, 170, 255, 0.45); }
 `;
@@ -229,6 +240,10 @@ export class MobileHud {
     this.mini = new MobileMiniMap(this, el);
     this.sheets = new MobileSheets(this, el);
     el.append(P.menu, P.tlist, P.say);
+    if (config.chatEmojis) {
+      this.emoji = new EmojiPicker({ field: P.input, btnHost: P.say, listHost: el, tap: (n, fn) => this.tap(n, fn), keepFocus: true });
+      P.input.after(this.emoji.btn);
+    }
     // over all of it: the conversations, boxes, shop, trade and notices standing in for the client's windows
     this.skins = new MobileSkins(this);
     this.seen = null; this.lastLineAt = -Infinity; this.logOpen = false;
@@ -389,6 +404,7 @@ export class MobileHud {
   closeSay() {
     const P = this.parts;
     P.input.blur();
+    this.emoji?.close();
     P.say.classList.remove('mh-open');
     this.el.classList.remove('mh-saying');
     if (this.logOpen) this.toggleLog();
@@ -396,7 +412,7 @@ export class MobileHud {
   }
   /** Sent as the bar's own line is: kept in its history, then said through its checks (repeats, too fast). */
   send() {
-    const sb = this.g.statusBar, P = this.parts, t = P.input.value.replace(/[^\x20-\x7e]/g, ' ').trim();
+    const sb = this.g.statusBar, P = this.parts, t = chatLine(P.input.value);
     P.input.value = '';
     if (t && sb) { sb.remember(t); sb.say(t); }
     this.closeSay();

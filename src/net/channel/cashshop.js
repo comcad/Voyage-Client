@@ -215,7 +215,7 @@ export class ChannelCashShop {
     });
     // Avatar Megaphone (539xxxx): who, their four lines, channel, whisper ear, their look; cleared ten seconds on
     on(S.SET_AVATAR_MEGAPHONE, (r) => {
-      const itemId = r.int(), name = r.string(), lines = [r.string(), r.string(), r.string(), r.string()];
+      const itemId = r.int(), name = r.string(), lines = [r.chat(), r.chat(), r.chat(), r.chat()];
       const channel = r.int() + 1, ear = r.bool();
       this.emit('avatarMega', { itemId, name, lines, channel, ear, look: readCharLook(r) });
     });
@@ -253,13 +253,13 @@ export class ChannelCashShop {
   useMegaphone(slot, itemId, { text = '', lines = null, ear = false, item = null, look = null } = {}) {
     const kind = Math.floor(itemId / 1000) % 10;
     this.useCashItem(slot, itemId, (w) => {
-      if (Math.floor(itemId / 10000) === 539) { for (let i = 0; i < 4; i++) w.string(lines?.[i] || ''); w.byte(ear ? 1 : 0); if (look) writeCharLook(w, look); }
-      else if (kind === 1) w.string(text);
-      else if (kind === 2) w.string(text).byte(ear ? 1 : 0);
-      else if (kind === 6) { w.string(text).byte(ear ? 1 : 0).byte(item ? 1 : 0); if (item) w.int(item.tab).int(item.slot); }
+      if (Math.floor(itemId / 10000) === 539) { for (let i = 0; i < 4; i++) w.chat(lines?.[i] || ''); w.byte(ear ? 1 : 0); if (look) writeCharLook(w, look); }
+      else if (kind === 1) w.chat(text);
+      else if (kind === 2) w.chat(text).byte(ear ? 1 : 0);
+      else if (kind === 6) { w.chat(text).byte(ear ? 1 : 0).byte(item ? 1 : 0); if (item) w.int(item.tab).int(item.slot); }
       else if (kind === 7) {
         const ls = (lines || [text]).slice(0, 3), n = ls[2] ? 3 : ls[1] ? 2 : 1;
-        w.byte(n); for (let i = 0; i < n; i++) w.string(ls[i] || ''); w.byte(ear ? 1 : 0);
+        w.byte(n); for (let i = 0; i < n; i++) w.chat(ls[i] || ''); w.byte(ear ? 1 : 0);
       }
     });
   }

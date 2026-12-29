@@ -47,7 +47,7 @@ export class ChannelSocial {
       const type = r.ubyte();
       // the scrolling notice: a flag, and the text only when it is set (0 takes it down)
       if (type === 4) { const on = r.ubyte(); if (!on) { this.emit('notice', { type, msg: '' }); return; } }
-      const n = { type, msg: r.string() };
+      const n = { type, msg: r.chat() };
       try {
         if (type === 6) n.item = r.int();          // a notice with an item attached
         else if (type === 7) n.npc = r.int();      // a notice in an NPC's dialog
@@ -57,7 +57,7 @@ export class ChannelSocial {
         else if (type === 0x0B) { n.channel = r.int(); n.town = r.string(); n.item = readItem(r, false); }
         else if (type === 10) {
           n.lines = [n.msg];
-          for (let k = r.ubyte(); k > 1; k--) n.lines.push(r.string());
+          for (let k = r.ubyte(); k > 1; k--) n.lines.push(r.chat());
           // the channel, then the ear; a plain Cosmic server repeats the channel ten times, so its ear comes 9 later
           n.channel = r.ubyte() + 1; if (r.available > 1) r.skip(9); n.ear = r.bool();
         }
@@ -70,8 +70,8 @@ export class ChannelSocial {
     // 4: a byte, then your own line only when it is set (0: not married, or the spouse is offline); 5: from, a byte, the text
     on(S.SPOUSE_CHAT, (r) => {
       const mode = r.ubyte();
-      if (mode === 5) { const from = r.string(); r.ubyte(); this.emit('spouseChat', from, r.string()); return; }
-      if (r.ubyte()) this.emit('spouseChat', '', r.string());
+      if (mode === 5) { const from = r.string(); r.ubyte(); this.emit('spouseChat', from, r.chat()); return; }
+      if (r.ubyte()) this.emit('spouseChat', '', r.chat());
       else this.emit('notice', { type: 5, msg: 'You are not married or your spouse is currently offline.' });
     });
     on(S.MARRIAGE_REQUEST, (r) => {
@@ -125,7 +125,7 @@ export class ChannelSocial {
       else if (mode === 0xd) { e.id = r.int(); e.charId = r.int(); }
       this.emit('newYearCard', e);
     });
-    on(S.CHATTEXT, (r) => this.emit('chat', { id: r.int(), gm: r.bool(), text: r.string(), show: r.ubyte() }));
+    on(S.CHATTEXT, (r) => this.emit('chat', { id: r.int(), gm: r.bool(), text: r.chat(), show: r.ubyte() }));
     // ---- buddy list (CWvsContext::OnFriendResult)
     const fixed = (r, n) => { const b = r.bytes(n); let s = ''; for (const c of b) { if (!c) break; s += String.fromCharCode(c); } return s; };
     // a buddy's 39-byte record; flag 1: a request still waiting for an answer
@@ -292,7 +292,7 @@ export class ChannelSocial {
       else if (op === 3) { const from = r.string(); r.ubyte(); this.emit('messenger', { op: 'invite', from, id: r.int() }); }
       else if (op === 4) { const name = r.string(); this.emit('messenger', { op: 'invited', name, ok: r.ubyte() === 1 }); }
       else if (op === 5) { const name = r.string(); this.emit('messenger', { op: 'declined', name, mode: r.ubyte() }); }
-      else if (op === 6) this.emit('messenger', { op: 'chat', text: r.string() });
+      else if (op === 6) this.emit('messenger', { op: 'chat', text: r.chat() });
       // the whole room again: each spot 0 empty, 1 as it is, else who sits there (look, name, channel)
       else if (op === 8) {
         const seats = [];
@@ -315,11 +315,11 @@ export class ChannelSocial {
       this.emit('claimResult', code, again, r.int());
     });
     // MULTICHAT mode: 0 buddy, 1 party, 2 guild, 3 alliance
-    on(S.MULTICHAT, (r) => this.emit('groupChat', { mode: r.ubyte(), name: r.string(), text: r.string() }));
+    on(S.MULTICHAT, (r) => this.emit('groupChat', { mode: r.ubyte(), name: r.string(), text: r.chat() }));
     // WHISPER (CField::OnWhisper): flags LOCATION 1, WHISPER 2, RESULT 8, RECEIVE 0x10, LOCATION_FRIEND 0x40
     on(S.WHISPER, (r) => {
       const flag = r.ubyte();
-      if (flag === 0x12) { this.emit('whisper', { from: r.string(), channel: r.ubyte(), gm: r.bool(), text: r.string() }); return; }
+      if (flag === 0x12) { this.emit('whisper', { from: r.string(), channel: r.ubyte(), gm: r.bool(), text: r.chat() }); return; }
       if (flag === 0x0A) { this.emit('whisperResult', { to: r.string(), ok: r.bool() }); return; }
       // the one you whispered had whispers off or you on their Blacklist (a plain Cosmic server never sends it)
       if (flag === 0x22) { this.emit('whisperBlocked', { name: r.string(), notFound: r.bool() }); return; }
@@ -359,20 +359,20 @@ export class ChannelSocial {
     });
   }
 
-  chat(text) { this.send(new PacketWriter(C.GENERAL_CHAT).string(text).byte(0)); }
+  chat(text) { this.send(new PacketWriter(C.GENERAL_CHAT).chat(text).byte(0)); }
   /** type: 0 buddy (recipients = buddy ids), 1 party, 2 guild, 3 alliance */
   groupChat(type, text, recipients = []) {
     const w = new PacketWriter(C.MULTI_CHAT).byte(type).byte(recipients.length);
     for (const id of recipients) w.int(id);
-    this.send(w.string(text));
+    this.send(w.chat(text));
   }
   /** REPORT: 0 an illegal program, 1 a conversation (with its chat lines); the name, the reason and the description. */
   report(type, name, reason, text, chatLog = '') {
     const w = new PacketWriter(C.REPORT).byte(type).string(name).byte(reason).string(text);
-    if (type) w.string(chatLog);
+    if (type) w.chat(chatLog);
     this.send(w);
   }
-  whisper(name, text) { this.send(new PacketWriter(C.WHISPER).byte(0x06).string(name).string(text)); }
+  whisper(name, text) { this.send(new PacketWriter(C.WHISPER).byte(0x06).string(name).chat(text)); }
   /** A whisper not taken (whispers off in the Game Option, or a Blacklisted sender): 0x22 and their name. */
   whisperBlock(name) { this.send(new PacketWriter(C.WHISPER).byte(0x22).string(name)); }
   find(name) { this.send(new PacketWriter(C.WHISPER).byte(0x05).string(name)); }
@@ -422,7 +422,7 @@ export class ChannelSocial {
   familyPrecepts(text) { this.send(new PacketWriter(C.CHANGE_FAMILY_MESSAGE).string(text)); }
   familySummonAnswer(family, accept) { this.send(new PacketWriter(C.FAMILY_SUMMON_RESPONSE).string(family).byte(accept ? 1 : 0)); }
   /** SPOUSE_CHAT: to your husband or wife (the server finds them; the first string is ignored) */
-  spouseChat(text) { this.send(new PacketWriter(C.SPOUSE_CHAT).string('').string(text)); }
+  spouseChat(text) { this.send(new PacketWriter(C.SPOUSE_CHAT).string('').chat(text)); }
   /** MESSENGER: 0 open one (id 0) or accept an invitation (its id), 2 leave, 3 invite, 5 decline, 6 chat ("name : text") */
   messengerJoin(id = 0) { this.send(new PacketWriter(C.MESSENGER).byte(0).int(id)); }
   messengerLeave() { this.send(new PacketWriter(C.MESSENGER).byte(2)); }
@@ -430,7 +430,7 @@ export class ChannelSocial {
   /** A Messenger invitation turned down; one refused by the Game Option or the Blacklist adds your name and 1. */
   /** MESSENGER 5: who asked, your name, then 1 when turned down by itself (Game Option or Blacklist), 0 when you said no. */
   messengerDecline(from, me, auto) { this.send(new PacketWriter(C.MESSENGER).byte(5).string(from).string(me).byte(auto ? 1 : 0)); }
-  messengerChat(text) { this.send(new PacketWriter(C.MESSENGER).byte(6).string(text)); }
+  messengerChat(text) { this.send(new PacketWriter(C.MESSENGER).byte(6).chat(text)); }
   /** GUILD_OPERATION: 2 create, 5 invite, 6 join, 7 leave, 8 expel, 0xD rank titles, 0xE rank, 0xF emblem, 0x10 notice, 0x1E agree */
   guildOp(op, ...args) {
     const w = new PacketWriter(C.GUILD_OPERATION).byte(op);

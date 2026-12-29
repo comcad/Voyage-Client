@@ -47,7 +47,7 @@ export class ChannelLife {
     });
     on(S.MOVE_PET, (r) => { const owner = r.int(), slot = r.ubyte(); r.int(); this.emit('petMove', owner, slot, readMovement(r)); });
     on(S.PET_CHAT, (r) => {
-      const owner = r.int(), slot = r.ubyte(), type = r.ubyte(), act = r.ubyte(), text = r.string();
+      const owner = r.int(), slot = r.ubyte(), type = r.ubyte(), act = r.ubyte(), text = r.chat();
       this.emit('petChat', owner, slot, type, act, text, r.available ? r.bool() : false);
     });
     // 0: a command's answer (its interact index, success), 1: food's; then the Quote Ring
@@ -302,7 +302,7 @@ export class ChannelLife {
   spawnPet(slot, lead = false) { this.send(new PacketWriter(C.SPAWN_PET).int(Date.now() | 0).short(slot).byte(lead ? 1 : 0)); }
   movePet(sn, start, moves) { const w = new PacketWriter(C.MOVE_PET).long(sn).pos(start); writeMovement(w, moves); this.send(w); }
   petCommand(sn, nameCalled, cmd) { this.send(new PacketWriter(C.PET_COMMAND).long(sn).bool(nameCalled).byte(cmd)); }
-  petChat(sn, type, act, text) { this.send(new PacketWriter(C.PET_CHAT).long(sn).byte(type).byte(act).string(text)); }
+  petChat(sn, type, act, text) { this.send(new PacketWriter(C.PET_CHAT).long(sn).byte(type).byte(act).chat(text)); }
   petFood(slot, id) { this.send(new PacketWriter(C.PET_FOOD).int(Date.now() | 0).short(slot).int(id)); }
   petLoot(sn, x, y, oid, f) {
     this.send(new PacketWriter(C.PET_LOOT).long(sn).byte(0).int(Date.now() | 0).pos({ x, y }).int(oid).int(0)

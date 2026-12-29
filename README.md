@@ -177,6 +177,7 @@ Other `conf/*.conf` files are read too (each key in only one file), and `node se
 | `Account.SkipBirthdayCode` | `false` | Send `Account.BirthdayCode` instead of asking for the birthday code |
 | `Account.BirthdayCode` | `20050511` | The code sent when the prompt is skipped (`YYYYMMDD`) |
 | `Buffs.ShowTimeLeft` | `false` | Show time left under each buff icon |
+| `Chat.Emojis` | `true` | Emojis in chat, with a button for them in the chat line |
 | `Combat.NoWhack` | `false` | Bows, crossbows, claws and guns never swing at close monsters |
 | `Ladders.ClimbSpeedMultiplier` | `1.0` | Climbing speed on ladders and ropes, 1.0 to 3.0 |
 | `Login.TypePic` | `false` | Type your PIC on the keyboard as well as clicking it |

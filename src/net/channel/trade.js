@@ -34,7 +34,7 @@ function readMerchantRoom(r, selfName) {
   for (let s = r.ubyte(); s !== 0xFF; s = r.ubyte()) people.push({ slot: s, look: readCharLook(r), name: r.string() });
   // what visitors said while the owner was away (the owner's copy only): "name : text" and the seat it came from
   const notes = [];
-  for (let n = r.short(); n > 0; n--) notes.push({ text: r.string(), slot: r.ubyte() });
+  for (let n = r.short(); n > 0; n--) notes.push({ text: r.chat(), slot: r.ubyte() });
   const owner = r.string(), mine = owner === selfName, sold = [];
   let firstTime = false, elapsed = 0, received = 0;
   if (mine) {
@@ -187,7 +187,7 @@ export class ChannelTrade {
       } else if (op === 0x10) this.emit('tradeMeso', r.ubyte(), r.int());
       else if (op === 0x11) this.emit('tradeConfirm');
       else if (op === 0x0A) { r.ubyte(); this.emit('tradeEnd', r.available ? r.ubyte() : 2); }
-      else if (op === 6 && r.ubyte() === 8) { const slot = r.ubyte(); this.emit('tradeChat', r.string(), slot); }
+      else if (op === 6 && r.ubyte() === 8) { const slot = r.ubyte(); this.emit('tradeChat', r.chat(), slot); }
     });
     // OPEN_NPC_SHOP: prices (mesos, Perfect Pitch), period, level limit, then a star's unit price or the bundle size, and the buy limit
     on(S.OPEN_NPC_SHOP, (r) => {
@@ -246,7 +246,7 @@ export class ChannelTrade {
     if (op === 0x2E) { const list = []; for (let n = r.short(); n > 0; n--) list.push({ name: r.string(), ms: r.int() }); this.emit('shopVisits', list); return true; }
     if (op === 0x2F) { const list = []; for (let n = r.short(); n > 0; n--) list.push(r.string()); this.emit('shopBlacklist', list); return true; }
     if (op === 4) { const slot = r.ubyte(), look = readCharLook(r); this.emit('shopVisitor', slot, r.string(), look); return true; }
-    if (op === 6 && r.ubyte() === 8) { const slot = r.ubyte(); this.emit('shopChat', slot, r.string()); return true; }
+    if (op === 6 && r.ubyte() === 8) { const slot = r.ubyte(); this.emit('shopChat', slot, r.chat()); return true; }
     if (op === 0x0A) {                                                   // a visitor left, or the shop closed on you
       // getPlayerShopRemoveVisitor: short slot (slot, 0); shopErrorMessage: type, reason (non-zero); nothing: you left.
       // A merchant's hiredMerchantVisitorLeave is a single byte slot.
@@ -262,7 +262,7 @@ export class ChannelTrade {
   gameOp(op, r) {
     const e = { op };
     if (op === 4) { e.slot = r.ubyte(); e.look = readCharLook(r); e.name = r.string(); e.record = r.available >= 20 ? readGameRecord(r) : null; }
-    else if (op === 6) { const kind = r.ubyte(); if (kind === 7) { e.system = r.ubyte(); e.name = r.string(); } else { e.slot = r.ubyte(); e.text = r.string(); } }
+    else if (op === 6) { const kind = r.ubyte(); if (kind === 7) { e.system = r.ubyte(); e.name = r.string(); } else { e.slot = r.ubyte(); e.text = r.chat(); } }
     else if (op === 9) { e.slot = r.ubyte(); e.look = readCharLook(r); }
     else if (op === 0x0A) { e.slot = r.ubyte(); if (r.available) e.reason = r.ubyte(); }
     else if (op === 0x37) { e.accepted = r.ubyte() !== 0; if (e.accepted) { e.count = r.ubyte(); e.slot = r.ubyte(); } }
@@ -370,7 +370,7 @@ export class ChannelTrade {
     if (f) w.short(sh).bytes(buf);
     this.send(w);
   }
-  tradeChat(text) { this.send(new PacketWriter(C.PLAYER_INTERACTION).byte(6).string(text)); }
+  tradeChat(text) { this.send(new PacketWriter(C.PLAYER_INTERACTION).byte(6).chat(text)); }
   tradeExit() { this.send(new PacketWriter(C.PLAYER_INTERACTION).byte(0x0A)); }
   /** FREDRICK_ACTION: 0x1A take everything back, 0x1C his window closed. */
   fredrick(op) { this.send(new PacketWriter(C.FREDRICK_ACTION).byte(op)); }
