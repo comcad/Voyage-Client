@@ -285,7 +285,7 @@ export class GameGroups {
         if (master) this.showModal(new GuildMarkWin(this.windows, g.emblem, (e) => { if (e) this.net.guildEmblem(e); }));
         break;
       case 'gpqQueue': {
-        const ch = String(d.channel);
+        const ch = this.channelNames?.[d.channel] ?? d.channel + 1;
         msg(d.pos === 1 ? `Please go see the Guild Quest NPC at Channel ${ch} immediately to enter.`
           : d.pos === 2 ? `Your guild is up next. Please head to the Guild Quest map at Channel ${ch} and wait.`
             : `There's currently 1 guild participating in the Guild Quest, and your guild is number ${d.pos - 1} on the waitlist.`);
