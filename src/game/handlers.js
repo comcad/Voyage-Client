@@ -849,7 +849,7 @@ export class GameHandlers {
       storageMeso: (meso) => this.storageWin?.setMeso(meso),
       storageError: (code) => this.storageWin?.error(code),
       quest: (id, status, data) => this.onQuest(id, status, data),
-      keymap: (km) => { this.keymap = km; this.dropForeignSkillKeys(); this.keyBar.render(); this.skillWin?.render(); },
+      keymap: (km) => { this.keymap = km; this.dropForeignSkillKeys(); this.keyBar.render(); this.warmKeys(); this.skillWin?.render(); },
       // the client answers with the keys it now holds
       quickslots: (keys) => { this.quickKeys = keys || [...DEFAULT_QUICKSLOTS]; this.net?.changeQuickslots(this.quickKeys); this.statusBar?.render(); },
       skills: (list) => {

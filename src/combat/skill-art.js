@@ -10,6 +10,7 @@ import { drawParts } from '../characters/character.js';
 import { lineDelay } from './effects.js';
 import { pad, frames } from '../data/assets.js';
 import { sfx } from '../data/audio.js';
+import { allCanvases } from '../ui/kit/win.js';
 import { settings } from '../app/settings.js';
 import { snapPx } from '../render/view.js';
 import { MONSTER_MAGNETS, BIG_BANGS, EXPLOSION, ULTIMATE_SPELLS, SOUL_ARROWS, FINISHERS, DASH_TICK, SHOUT, GRENADE, BLAST, CHARGE_LOOKS, HOLD_ART, BATTLESHIP, isSkillVehicle, flightMs, NO_AMMO, BALL_ALONE, SHOTLESS } from '../game/shared.js';
@@ -598,6 +599,22 @@ export class GameSkillArt {
   volumeAt(x, y) {
     const d = Math.hypot(x - this.player.x, y - this.player.y);
     return (d < 250 ? 100 : d <= 1000 ? 120 - 0.08 * d : 40) / 100;
+  }
+
+  /**
+   * Has the pictures and sounds of the skills on your keys fetched ahead, behind everything else that loads: the first
+   * time one was used, its hit would show and sound after the damage.
+   */
+  async warmKeys() {
+    const done = (this.warmed ??= new Set());
+    for (const { type, action: id } of Object.values(this.keymap)) {
+      if (type !== 1 || done.has(id) || !this.skills?.owns(id)) continue;
+      done.add(id);
+      const node = this.byCharLevel(await this.skills.ensure(id), this.player);
+      if (!node) continue;
+      this.assets.preload([node.effect, this.hitBase(id), node.ball].flatMap((n) => (n ? allCanvases(n) : [])), null, 2);
+      for (const name of ['Use', 'Hit']) sfx.has(`Skill/${pad(id, 7)}/${name}`);
+    }
   }
 
   /**

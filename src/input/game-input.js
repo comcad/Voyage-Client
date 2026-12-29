@@ -205,6 +205,7 @@ export class GameInput {
     changes.push({ key: sc, type, action });
     this.net?.changeKeymap(changes);
     this.keyBar?.render();
+    if (type === 1) this.warmKeys();
   }
   /** Take other jobs' skills off the keys (and off the server's keymap, so they stay off). */
   dropForeignSkillKeys() {
