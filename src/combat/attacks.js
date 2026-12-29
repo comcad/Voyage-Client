@@ -257,8 +257,8 @@ export class GameAttacks {
     if ((mt && !mt.superman) || performance.now() < (this.barrelUntil || 0)) return false;
     if (mt?.superman && SUPERMAN_BLOCKED.has(id)) return false;
     const sb = this.skills, lv = sb.level(id);
-    // another job's skill (its key's), even if you have levels in it; a key command's (base null) goes by its level
-    if (!lv || (base !== null && !sb.owns(base))) return false;
+    // nothing without a level in it (the key's own skill's too); one of another job's goes by its level as well
+    if (!lv || (base !== null && !sb.usable(base))) return false;
     if ([1007, 10001007, 20001007, 20011007].includes(id)) { openMaker(this); return true; }   // the Maker opens its window
     if ([1003, 10001003, 20001003, 20011003].includes(id)) { openLegendary(this); return true; }   // so does Legendary Spirit
     const kind = sb.kind(id, this.weaponId());

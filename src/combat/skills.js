@@ -133,11 +133,16 @@ export class SkillBook {
 
   /** (an Aran's hidden swings are at Full / Over Swing's level) */
   level(id) { return HIDDEN_SWING_OF[id] ? this.level(HIDDEN_SWING_OF[id]) : this.levels[id]?.level || 0; }
-  /** Only your own job's books (and the GM books, which only a GM has levels in) can be used. */
+  /** Whether a skill is in one of your own job's books (or a GM's, which only a GM has levels in). */
   owns(id) {
     const b = Math.floor(id / 10000);
     return !!this.jobBookIds?.includes(b) || b === 900 || b === 910;
   }
+  /**
+   * Whether a skill can have a key and be used from it: your own job's, or another job's you have a level in (kept
+   * through a change of job, as on a server with rebirths). The keyboard is taken as the server sends it.
+   */
+  usable(id) { return this.owns(id) || this.level(id) > 0; }
   levelData(id, lv = this.level(id)) { return this.node(id)?.level?.[lv] || null; }
   maxLevel(id) {
     const max = Object.keys(this.node(id)?.level || {}).length; // level keys are "1".."N"

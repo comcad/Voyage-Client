@@ -608,7 +608,7 @@ export class GameSkillArt {
   async warmKeys() {
     const done = (this.warmed ??= new Set());
     for (const { type, action: id } of Object.values(this.keymap)) {
-      if (type !== 1 || done.has(id) || !this.skills?.owns(id)) continue;
+      if (type !== 1 || done.has(id) || !this.skills?.usable(id)) continue;
       done.add(id);
       const node = this.byCharLevel(await this.skills.ensure(id), this.player);
       if (!node) continue;

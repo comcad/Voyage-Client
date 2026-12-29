@@ -197,7 +197,7 @@ export class GameInput {
     this.keyBar?.render(); this.statusBar?.render();
   }
   bindKey(sc, type, action) {
-    if (type === 1 && this.skills && !this.skills.owns(action)) return;   // another job's skill has no key
+    if (type === 1 && this.skills && !this.skills.usable(action)) return;   // a skill of another job you have no level in
     // a skill/item lives on one key only
     const changes = [];
     for (const [k, b] of Object.entries(this.keymap)) if (b.type === type && b.action === action && Number(k) !== sc) { delete this.keymap[k]; changes.push({ key: Number(k), type: 0, action: 0 }); }
@@ -206,14 +206,6 @@ export class GameInput {
     this.net?.changeKeymap(changes);
     this.keyBar?.render();
     if (type === 1) this.warmKeys();
-  }
-  /** Take other jobs' skills off the keys (and off the server's keymap, so they stay off). */
-  dropForeignSkillKeys() {
-    const changes = [];
-    for (const [k, b] of Object.entries(this.keymap)) {
-      if (b.type === 1 && !this.skills.owns(b.action)) { delete this.keymap[k]; changes.push({ key: Number(k), type: 0, action: 0 }); }
-    }
-    if (changes.length) { this.net?.changeKeymap(changes); this.keyBar?.render(); }
   }
 
   /**
