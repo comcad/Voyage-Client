@@ -143,6 +143,8 @@ TextField.stretchY = 1;
 export function uiText(ctx, text, x, y, { color = '#fff', size = 12, align = 'left', bold = false, outline = null, base = 'top', font = null } = {}) {
   ctx.save();
   ctx.font = fontFor(text, `${bold ? 'bold ' : ''}${size}px ${font ? `${font}, ` : ''}Arial, "Segoe UI", sans-serif`);
+  // (some browsers begin a line with a heart or the like at x, however it is aligned; its width they get right)
+  if (align !== 'left' && hasEmoji(text)) { x -= ctx.measureText(text).width / (align === 'center' ? 2 : 1); align = 'left'; }
   ctx.textAlign = align; ctx.textBaseline = base;
   if (outline) { ctx.lineWidth = 3; ctx.strokeStyle = outline; ctx.strokeText(text, x, y); }
   ctx.fillStyle = color;
