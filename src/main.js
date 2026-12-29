@@ -46,6 +46,7 @@ function loadingHooks() {
   return {
     onLoading: (on, text) => { overlay.classList.toggle('hidden', !on); if (text) $('loading-text').textContent = text; },
     onError: (msg) => modal({ title: 'Error', body: msg, buttons: ['OK'] }),
+    onMapGone: () => modal({ title: 'Map removed', body: 'The map you were on is no longer in the game. You will be moved to Henesys.', buttons: ['OK'] }),
   };
 }
 
@@ -70,7 +71,7 @@ async function online(assets) {
   const game = new Game($('game-canvas'), assets, look, hooks, net);
   Object.assign(game, { server: pick.server, worldId: pick.world, channel: entered.channel ?? pick.channel, channelCount: pick.channels || 1, channelNames: pick.channelNames || [], gm: !!pick.gm, admin: pick.admin || 0, created: pick.created || 0, charSlots: pick.slots, charCount: pick.charCount, cafe: !!pick.cafe });
   if (new URLSearchParams(location.search).has('debug')) globalThis.maple = game; // inspect from the console
-  await game.goOnline(entered, $('ui-root'));
+  await game.goOnline(entered, $('ui-root'), pick.stats?.mapId);
   game.start();
   // closing the tab, reloading or going back while in game asks first (the browser's own prompt)
   if (!standalone) addEventListener('beforeunload', (e) => { if (!game.leaving) { e.preventDefault(); e.returnValue = ''; } });

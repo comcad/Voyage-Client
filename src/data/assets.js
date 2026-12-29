@@ -79,6 +79,11 @@ export class Assets {
   /** Drops a file the page holds (null: every one), so the next ask fetches it again. */
   forget(path) { if (path === null) this.jsonCache.clear(); else this.jsonCache.delete(path); }
 
+  /** Whether the server says it has no such file (a dropped connection or a server that is restarting doesn't count). */
+  async isGone(path) {
+    try { return (await fetch(`${this.base}/${path}.json?t=${Date.now()}`, { method: 'HEAD', cache: 'no-store' })).status === 404; } catch { return false; }
+  }
+
   json(path) {
     if (!this.jsonCache.has(path)) {
       const wz = path.split('/')[0];

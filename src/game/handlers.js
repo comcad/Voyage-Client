@@ -111,7 +111,7 @@ export class GameHandlers {
 
   // ------------------------------------------------------------------ online wiring
   /** Hook a ChannelSession's events to this game. `entered` is the result of session.enter(). */
-  async goOnline(entered, uiRoot) {
+  async goOnline(entered, uiRoot, lastMap = 0) {
     const info = entered.info;
     this.setServerTime(entered.serverTime);
     this.stats = info.stats; this.inventory = info.inventory; this.meso = info.meso; this.rings = info.rings; this.newYearCards = info.cards || []; this.myCards = this.newYearCards.map((c) => c.id); this.linked = info.linked;
@@ -1016,6 +1016,7 @@ export class GameHandlers {
         this.windows.okCancel(note ? note.text : 'There was an update to the client. Press ok to reload.', 'ok').then(() => this.leave());
       },
     });
+    await this.checkMapGone(lastMap, entered.mapId);
     const loaded = this.changeMap(entered.mapId, { portalIdx: entered.portal });
     this.net.flush(); // buffered spawns queue up behind the map load
     await loaded;

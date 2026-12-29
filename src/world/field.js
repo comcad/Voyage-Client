@@ -4,7 +4,7 @@
  * These are Game's own methods, kept in a class of their own by subject: game.js copies them onto
  * Game, so `this` in them is the game.
  */
-import { GameMap } from './map.js';
+import { GameMap, mapPath } from './map.js';
 import { nameTag } from '../render/nametags.js';
 import { Anim } from './anim.js';
 import { Footholds } from './physics.js';
@@ -23,6 +23,8 @@ import { TELEPORT_DELAY, PRELOAD_ACTIONS, HIT_FACE_TIME, KNOCKBACK, HIT_PROTECTI
 import { setExpression } from '../game/game.js';
 
 const FADE_MS = 600;
+/** Where the server moves those whose map has been taken out of the game. */
+const HENESYS = 100000000;
 /** A map lights up once what came with it is in, or after this long: a bigger crowd comes in as it loads. */
 const ARRIVALS_MS = 4000;
 
@@ -73,6 +75,33 @@ export class GameField {
   }
 
   // ------------------------------------------------------------------ map
+  /** Says that the map you were on is gone; answered once OK is clicked. */
+  async sayMapGone() {
+    this.hooks.onLoading?.(false);
+    await this.hooks.onMapGone?.();
+    this.hooks.onLoading?.(true, 'Moving to Henesys...');
+  }
+
+  /**
+   * You come in on another map than the one you left (logging in, changing channel): when that is because yours has
+   * been taken out of the game, says so before the new one loads.
+   */
+  async checkMapGone(was, now) {
+    if (was > 0 && was !== now && await this.assets.isGone(mapPath(was))) await this.sayMapGone();
+  }
+
+  /**
+   * The server has you on a map that is gone: says so, then asks to be moved, and waits until you are there. False when
+   * no answer comes.
+   */
+  async leaveGoneMap() {
+    await this.sayMapGone();
+    const there = new Promise((r) => { this.goneLeft = r; });
+    this.net.mapLoaded();   // (until then the server takes you to be on your way, and moves you nowhere)
+    this.net.directionField(HENESYS);
+    return Promise.race([there.then(() => true), new Promise((r) => setTimeout(() => r(this.loadingId === HENESYS ? there.then(() => true) : false), 10000))]);
+  }
+
   async changeMap(id, { portal = null, portalIdx = null, pos = null } = {}) {
     this.petPotSaid = { hp: 0, mp: 0 };   // the pet's "no potions" lines start again on each map
     if (this.loading && this.loadingId === id) return;
@@ -157,7 +186,11 @@ export class GameField {
       this.fade = { dir: 'in', t0: performance.now() };
     } catch (e) {
       console.error(e);
-      if (current()) this.hooks.onError?.(e.message);
+      if (current() && this.net && await this.assets.isGone(mapPath(id)) && current()) {
+        clearTimeout(slowTimer);
+        this.queue = [];   // (who and what is on it is not needed)
+        if (!await this.leaveGoneMap() && current()) { this.hooks.onLoading?.(false); this.hooks.onError?.('You could not be moved to Henesys. Please log in again.').then(() => this.leave()); }
+      } else if (current()) this.hooks.onError?.(e.message);
     } finally {
       clearTimeout(slowTimer);
       if (!current()) return; // eslint-disable-line no-unsafe-finally
@@ -166,6 +199,7 @@ export class GameField {
       this.hooks.onLoading?.(false);
       const q = this.queue; this.queue = [];
       for (const fn of q) fn();
+      this.goneLeft?.(); this.goneLeft = null;
       this.questAlert?.refresh();   // what this map, your items and your level offer
       if (this.net) this.partySearchEntered();
     }

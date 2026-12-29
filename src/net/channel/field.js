@@ -143,7 +143,7 @@ export class ChannelField {
   /** CHANGE_MAP_SPECIAL: field key, portal name, where you stand. */
   scriptPortal(name, pos = { x: 0, y: 0 }) { this.send(new PacketWriter(C.CHANGE_MAP_SPECIAL).byte(0).string(name).short(pos.x).short(pos.y)); }
   innerPortal(name, from, to) { this.send(new PacketWriter(C.USE_INNER_PORTAL).byte(0).string(name).pos(from).pos(to)); }
-  /** A scene's move to another map. */
+  /** A scene's move to another map; also to Henesys from a map that is gone (the server looks for itself first). */
   directionField(id) { this.send(new PacketWriter(C.CHANGE_MAP).byte(0).int(id).string('').byte(0).byte(0).byte(0)); }
   /** Answer the death notice: back to the town, or (wheel) revived on this map by a Wheel of Destiny. */
   respawn(wheel = false) { this.send(new PacketWriter(C.CHANGE_MAP).byte(1).int(0).string('').byte(0).byte(wheel ? 1 : 0).byte(0)); }
