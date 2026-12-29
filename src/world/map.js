@@ -1,4 +1,4 @@
-import { pad, isCanvas } from '../data/assets.js';
+import { pad, isCanvas, frames } from '../data/assets.js';
 import { Footholds, PHYS } from './physics.js';
 import { BASE_W, BASE_H, PIXEL_SCALE } from '../render/view.js';
 import { Anim } from './anim.js';
@@ -22,10 +22,17 @@ function objAnim(node) {
   return a;
 }
 
+/** How a map object's state swings or spins (GameMap.placeObject): the move* of its first frame, or null. */
+function moveOf(state) {
+  const f = isCanvas(state) ? state : frames(state)[0], n = (k, d) => Number(f?.[k] ?? d) || 0, type = n('moveType', 0), spin = n('moveR', 0);
+  if (!(type >= 1 && type <= 3) && !spin) return null;
+  return { type, spin, w: n('moveW', 100), h: n('moveH', 100), ms: n('moveP', 5000), centre: !!n('centerStart', 0) };
+}
+
 export class GameMap {
   constructor(assets, id) {
     this.assets = assets; this.id = id;
-    this.backs = []; this.layers = []; this.life = []; this.portals = []; this.objTags = new Map(); this.namedObjs = new Map();
+    this.backs = []; this.layers = []; this.movers = []; this.life = []; this.portals = []; this.objTags = new Map(); this.namedObjs = new Map();
     this.pics = new WeakMap();   // canvas node -> its picture as it is drawn (picOf)
     this.scroll = 0;
   }
@@ -122,6 +129,11 @@ export class GameMap {
         for (let s = 1; node[`s${s}`] && typeof node[`s${s}`] === 'object'; s++) obj.states.push(node[`s${s}`]);
         obj.state = 0;
         obj.active = !o.name || !!Number(node.autoActive);
+        // what moves (see placeObject): each state's own swing, and a flow across the map, which goes on from side to
+        // side only for a plain piece of scenery (neither named nor an obstacle)
+        obj.moves = obj.states.map(moveOf); obj.movedAt = 0; obj.dx = 0; obj.dy = 0; obj.angle = 0;
+        obj.flow = Number(o.flow) || 0; obj.wraps = !o.name && !Number(node.obstacle);
+        if (obj.flow || obj.moves.some(Boolean)) this.movers.push(obj);
         if (o.name) this.namedObjs.set(String(o.name), obj);
         objs.push(obj);
         for (const t of obj.tags) { if (!this.objTags.has(t)) this.objTags.set(t, []); this.objTags.get(t).push(obj); }
@@ -302,6 +314,7 @@ export class GameMap {
       if (f) { f.t += ms; b.alpha = f.t >= f.ms ? f.to : f.from + (f.to - f.from) * (f.t / f.ms); if (f.t >= f.ms) b.fade = null; }
     }
     for (const l of this.layers) for (const o of l.objs) o.anim.update(ms);
+    for (const o of this.movers) this.placeObject(o);
     for (const p of this.portals) {
       p.anim?.update(ms);
       if (p.phase === 'start' && p.anim.done) { p.anim = new Anim(p.hidden.cont); p.phase = 'cont'; }
@@ -488,7 +501,37 @@ export class GameMap {
     o.state = state;
     o.active = true;
     o.anim = objAnim(o.states[state]);
+    if (Number(o.states[state].restartMoving)) o.movedAt = this.scroll;   // its swing starts over; without it, it goes on
+    if (o.moves[state] || o.flow) this.placeObject(o);
+    else o.dx = o.dy = o.angle = 0;
     return o.states[state];
+  }
+  /**
+   * Where a moving object is now, from its place in the map (dx, dy), and how far it has turned (angle).
+   * - flow 1 goes across at rx * 5 px a second, 2 up or down at ry * 5, 3 both at rx * 5. It starts 100px short of its
+   *   place and never stops.
+   * - moveType 1 swings moveW to either side and 2 moveH up and down, once every moveP ms; 3 goes round, moveW by
+   *   moveH (the other way round with a negative moveP). It starts at the far end (moveW right, moveH below), or with
+   *   centerStart in the middle, going right or up.
+   * - moveR spins the picture about its origin, a turn in that many ms, clockwise (negative: the other way).
+   */
+  placeObject(o) {
+    const m = o.moves[o.state], r = Number(o.flow === 2 ? o.ry : o.rx) || 0;
+    let dx = 0, dy = 0;
+    o.angle = 0;
+    if (o.flow && r) {
+      const d = this.scroll * r * 5 - 100 * Math.sign(r);
+      if (o.flow & 1) dx = d;
+      if (o.flow & 2) dy = d;
+    }
+    if (m) {
+      const t = (this.scroll - o.movedAt) * 1000, a = m.ms ? (2 * Math.PI * t) / m.ms : 0;
+      if (m.type === 1) dx += m.w * (m.centre ? Math.sin(a) : Math.cos(a));
+      else if (m.type === 2) dy += m.h * (m.centre ? -Math.sin(a) : Math.cos(a));
+      else if (m.type === 3) { dx += m.w * Math.cos(a); dy += m.h * Math.sin(a); }
+      else o.angle = (2 * Math.PI * t) / m.spin;
+    }
+    o.dx = dx; o.dy = dy;
   }
   /**
    * The obstacles in play: each object whose current state has `obstacle`, from its current frame's lt / rb (mirrored
@@ -504,8 +547,9 @@ export class GameMap {
         const f = o.anim.node, lt = f?.lt, rb = f?.rb;
         if (!lt || !rb || o.anim.alpha * 255 <= 125) continue;
         if (rb[0] - lt[0] < 5 && rb[1] - lt[1] < 5) continue;
-        const rect = o.f ? { left: o.x - rb[0], top: o.y + lt[1], right: o.x - lt[0], bottom: o.y + rb[1] }
-          : { left: o.x + lt[0], top: o.y + lt[1], right: o.x + rb[0], bottom: o.y + rb[1] };
+        const ox = o.x + Math.round(o.dx), oy = o.y + Math.round(o.dy);   // (it hurts where it has moved to)
+        const rect = o.f ? { left: ox - rb[0], top: oy + lt[1], right: ox - lt[0], bottom: oy + rb[1] }
+          : { left: ox + lt[0], top: oy + lt[1], right: ox + rb[0], bottom: oy + rb[1] };
         out.push({ rect, info, obj: o });
       }
     }
@@ -525,7 +569,9 @@ export class GameMap {
       const img = this.picOf(node);
       if (!img) continue;
       const ox = node.origin?.[0] ?? 0, oy = node.origin?.[1] ?? 0;
-      const x = (o.f ? o.x + ox - img.width : o.x - ox) - cam.x, y = o.y - oy - cam.y;
+      const x = (o.f ? o.x + ox - img.width : o.x - ox) - cam.x + o.dx, y = o.y - oy - cam.y + o.dy;
+      if (o.flow && o.wraps) { this.drawFlow(ctx, o, img, x, y, vw, vh); continue; }
+      if (o.angle) { this.drawSpun(ctx, o, img, x, y, vw, vh); continue; }
       if (off(x, y, img)) continue;
       const alpha = o.anim.alpha;
       if (alpha <= 0) continue;
@@ -545,6 +591,38 @@ export class GameMap {
       if (x > vw || y > vh || x + s.w < -2 || y + s.h < -2) continue;
       ctx.drawImage(s.img, s.x, s.y, s.w, s.h, snap(x), snap(y), s.w, s.h);   // tiles on whole game pixels: no seams
     }
+  }
+
+  /**
+   * Scenery that flows (fish, clouds, a tunnel's lights): one every cx (across) / cy (down) px, so that another comes
+   * in as one goes out; with none given, once in the map's own width / height.
+   */
+  drawFlow(ctx, o, img, x, y, vw, vh) {
+    const alpha = o.anim.alpha, f = this.fh;
+    if (alpha <= 0) return;
+    const at = (on, p, step, size, view) => {
+      if (!on || !(step > 0)) return [p];
+      const out = [];
+      for (let q = p - Math.floor((p + size) / step) * step; q < view; q += step) out.push(q);
+      return out;
+    };
+    const xs = at(o.flow & 1, x, Number(o.cx) || f.wallR - f.wallL, img.width, vw), ys = at(o.flow & 2, y, Number(o.cy) || f.ground - f.ceiling, img.height, vh);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (const py of ys) for (const px of xs) if (px < vw && py < vh && px + img.width > -2 && py + img.height > -2) drawImg(ctx, img, px, py, o.f);
+    ctx.restore();
+  }
+  /** An object turned about its origin (a ship's propeller). */
+  drawSpun(ctx, o, img, x, y, vw, vh) {
+    const alpha = o.anim.alpha, node = o.anim.node, ox = node.origin?.[0] ?? 0, oy = node.origin?.[1] ?? 0;
+    const cx = o.f ? img.width - ox : ox, r = Math.hypot(Math.max(cx, img.width - cx), Math.max(oy, img.height - oy));
+    if (alpha <= 0 || x + cx - r > vw || y + oy - r > vh || x + cx + r < -2 || y + oy + r < -2) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(snap(x) + cx, snap(y) + oy);
+    ctx.rotate(o.angle);
+    drawImg(ctx, img, -cx, -oy, o.f);
+    ctx.restore();
   }
 
   /**
