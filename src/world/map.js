@@ -15,10 +15,10 @@ export function mapPath(id) {
   return `Map/Map/Map${Math.floor(id / 100000000)}/${pad(id, 9)}.img`;
 }
 
-/** A map object's animation: looping, or played `repeat` times when its node sets one. */
+/** A map object's animation: looping from frame `repeat` on (those before it play once), or with -1 played once and held. */
 function objAnim(node) {
-  const a = new Anim(node);
-  if (a.frames.length > 1) a.repeat = Math.max(0, Number(node?.repeat) || 0);
+  const r = Number(node?.repeat) || 0, a = new Anim(node, r !== -1);
+  a.from = r > 0 && r < a.frames.length ? r : 0;
   return a;
 }
 
