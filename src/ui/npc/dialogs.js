@@ -1,6 +1,6 @@
 import { pad, frames } from '../../data/assets.js';
 import { invType, itemInfo, madeTool } from '../../data/data.js';
-import { drawParts, CharacterLook } from '../../characters/character.js';
+import { drawParts, CharacterLook, lookCanvases } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
 import { Win, allCanvases, drawTabStrip, tipFrame } from '../kit/win.js';
@@ -501,18 +501,29 @@ export class AvatarStyleDialog extends Win {
     this.layout = richText(scratch(), this.d.text || '', 280, textRef(this.mgr), NPC_TEXT);
     this.textY = 28 + (this.layout.height > 100 ? -6 : Math.trunc((100 - this.layout.height - 6) / 2));
   }
-  /** Your look with the style on (and without equipment when TAKE OFF ALL is down); shown once its parts are in. */
+  /**
+   * Your look with the style on (and without equipment when TAKE OFF ALL is down): the one before stays up until all of
+   * this one's pictures are in, and those either side are had ahead, for BACK and NEXT.
+   */
   async rebuild() {
     this.offBtn.visible = this.dressed; this.onBtn.visible = !this.dressed;
-    const me = this.g.look, id = this.d.styles[this.sel], seq = (this.seq = (this.seq || 0) + 1);
-    if (!me) return;
+    const id = this.d.styles[this.sel], n = this.d.styles.length, seq = (this.seq = (this.seq || 0) + 1);
+    if (this.kind !== 'skin') this.mgr.itemName(id);   // its name, for the tag
+    const look = await this.styled(id);
+    if (!look || seq !== this.seq) return;
+    this.look = look;
+    for (const by of [1, n - 1]) this.styled(this.d.styles[(this.sel + by) % n], 1);
+  }
+  /** Your look in a style, its standing pictures in. */
+  async styled(id, pri = 0) {
+    const me = this.g.look;
+    if (!me) return null;
     const o = { skin: me.skin, face: me.faceId, hair: me.hairId, gender: me.gender, equips: this.dressed ? [...(me.equipIds || [])] : [] };
     if (this.kind === 'face') o.face = id; else if (this.kind === 'hair') o.hair = id; else o.skin = id % 100;
     const look = new CharacterLook(this.mgr.assets, o);
     await look.load();
-    if (seq !== this.seq) return;
-    this.look = look;
-    if (this.kind !== 'skin') this.mgr.itemName(id);   // its name, for the tag
+    await this.mgr.assets.preload(lookCanvases(look, [look.standAction()]), null, pri);
+    return look;
   }
   finish(action) { this.mgr.close(this); this.done({ action, sel: action === 1 ? this.sel : undefined }); }
   key(e) { if (e.key === 'Enter') this.finish(1); else if (e.key === 'Escape') this.finish(0); }
