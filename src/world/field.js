@@ -18,6 +18,7 @@ import { music, sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { UI_W, snapPx } from '../render/view.js';
 import { refreshPublished } from '../app/config.js';
+import { changedVersion } from '../characters/own-looks.js';
 import { DirectionScene } from './direction.js';
 import { TELEPORT_DELAY, PRELOAD_ACTIONS, HIT_FACE_TIME, KNOCKBACK, HIT_PROTECTION, isSkillVehicle, STUN } from '../game/shared.js';
 import { setExpression } from '../game/game.js';
@@ -124,7 +125,9 @@ export class GameField {
     const slowTimer = setTimeout(() => { if (current()) { slow = true; this.hooks.onLoading?.(true, status); } }, 1500);
     try {
       // a map published to the customs folder (or taken out of it) since the page loaded: the new one
+      const faces = changedVersion();
       await refreshPublished((path) => this.assets.forget(path));
+      const refaced = faces !== changedVersion();   // (the game's expressions were changed: everyone else's face is loaded with the map)
       if (!current()) return;
       const map = new GameMap(this.assets, id);
       await Promise.all([
@@ -139,7 +142,7 @@ export class GameField {
       this.carnivalTeam = undefined;   // a Monster Carnival says it again on each of its maps
       dismissTalks(this.windows, talks);
       // the clothes this map puts on you, or your own again after the last map's; on before it lights up
-      const dressing = (map.data?.user || this.mapDress) && this.stats && this.inventory?.equipped ? this.rebuildLook().catch((e) => console.error(e)) : null;
+      const dressing = (map.data?.user || this.mapDress || refaced) && this.stats && this.inventory?.equipped ? this.rebuildLook().catch((e) => console.error(e)) : null;
       this.questLayerTags();
       for (const { tag, on } of this.objVisQueue || []) map.setObjectVisible(tag, on);
       this.objVisQueue = null;

@@ -1,6 +1,6 @@
 import { pad, isCanvas, frames } from '../data/assets.js';
 import { snapPx } from '../render/view.js';
-import { isOwnFace, isOwnHair, isOwnSkin, plainFace, plainHair } from './own-looks.js';
+import { isOwnFace, isOwnHair, isOwnSkin, plainFace, plainHair, changedExpressions, withChanged } from './own-looks.js';
 import { frameMaker } from './framemaker.js';
 
 /**
@@ -73,18 +73,20 @@ export class CharacterLook {
   async load() {
     const a = this.assets;
     this.loaded = false; this.composed = null;
-    let base;
-    [this.body, this.head, this.face, this.hair, base] = await Promise.all([
+    let base, changed;
+    [this.body, this.head, this.face, this.hair, base, changed] = await Promise.all([
       a.json(`Character/${pad(2000 + this.skin, 8)}.img`),
       a.json(`Character/${pad(12000 + this.skin, 8)}.img`),
       a.json(`Character/Face/${pad(this.faceId, 8)}.img`),
       a.json(`Character/Hair/${pad(this.hairId, 8)}.img`),
       this.skin ? a.json('Character/00002000.img') : null,
+      changedExpressions(a),
     ]);
     // one made in the editor that was taken out of the game since: the game's first one is drawn, never nothing
     const first = (id) => a.json(`Character/${pad(id, 8)}.img`);
     if (!this.body && isOwnSkin(this.skin)) [this.body, this.head] = await Promise.all([first(2000), first(12000)]);
     if (!this.face && isOwnFace(this.faceId)) this.face = await a.json(`Character/Face/${pad(plainFace(this.gender), 8)}.img`);
+    this.face = withChanged(this.face, this.faceId, changed);
     if (!this.hair && isOwnHair(this.hairId)) this.hair = await a.json(`Character/Hair/${pad(plainHair(this.gender), 8)}.img`);
     // only the first skin's body has the skill poses (alert2, somersault, brandish1...): frames pointing at the basic
     // poses, which every skin has, so another skin takes them from there and draws them in its own colour

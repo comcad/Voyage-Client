@@ -5,8 +5,12 @@
  *   hair 35000-39999 (the last digit is the colour), faces 22050-29999 ending in 50-99 (the hundreds are the eyes'
  *   colour), skins 20-99; expressions are items 5160020-5160099, whose emotion number is 8 + the last two digits like
  *   the game's; coupons are items 5155000-5159999.
+ *
+ * The game's own expressions are in each face's file. What Voyage-Editor changes of them is in one file of the customs
+ * folder, laid over a face as it is loaded: for every face, for some, or only the times.
  */
 import { pad, isCanvas } from '../data/assets.js';
+import { config } from '../app/config.js';
 
 export const isOwnHair = (id) => id >= 35000 && id < 40000;
 export const isOwnFace = (id) => id >= 22050 && id < 30000 && id % 100 >= 50;
@@ -55,4 +59,34 @@ export async function couponGives(id, { hair, face, gender }) {
     out[k] = (k !== 'skin' && ids.find((x) => colour(x) === colour(now))) || ids[0];
   }
   return Object.keys(out).length ? out : null;
+}
+
+const CHANGED = 'Item/CustomExpressions.img';
+/** Which version of them the customs folder has (undefined: none). */
+export const changedVersion = () => config.custom?.[CHANGED];
+/** The game's expressions as changed in the editor: { smile: { who, faces, face }, ... }, or null when none is. */
+export const changedExpressions = (assets) => (changedVersion() ? assets.json(CHANGED).catch(() => null) : null);
+/**
+ * A face with the changed expressions in it (itself when none is for it). who: 'all' (every face shows these pictures),
+ * 'faces' (the ones listed, in any eye colour) or 'times' (each keeps its own pictures, the frames' times are these). A
+ * face made in the editor keeps what it has of its own.
+ */
+export function withChanged(face, id, changed) {
+  if (!face || !changed) return face;
+  const own = isOwnFace(id), first = id - (Math.floor(id / 100) % 10) * 100;
+  let out = face;
+  for (const [name, c] of Object.entries(changed)) {
+    if (!c?.face || (own && face[name])) continue;
+    if (c.who === 'faces' && !Object.values(c.faces || {}).some((n) => Number(n) === first)) continue;
+    let node = c.face;
+    if (c.who === 'times') {
+      if (!face[name]) continue;
+      node = { ...face[name] };
+      if (c.face.delay !== undefined) node.delay = c.face.delay;
+      for (const f of Object.keys(node)) if (/^\d+$/.test(f) && c.face[f]?.delay !== undefined) node[f] = { ...node[f], delay: c.face[f].delay };
+    }
+    if (out === face) out = { ...face };
+    out[name] = node;
+  }
+  return out;
 }
