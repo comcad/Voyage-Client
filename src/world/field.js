@@ -103,6 +103,23 @@ export class GameField {
     return Promise.race([there.then(() => true), new Promise((r) => setTimeout(() => r(this.loadingId === HENESYS ? there.then(() => true) : false), 10000))]);
   }
 
+  /**
+   * The map `id`, loaded. One that can't be had (a dropped download) is asked for again 1s later and once more 3s after
+   * that; not one that is gone. Null when a newer map change came meanwhile.
+   */
+  async loadMap(id, current, onStatus) {
+    for (const wait of [1000, 3000, 0]) {
+      const map = new GameMap(this.assets, id);
+      try { await map.load(onStatus, { life: !this.net }); return map; } catch (e) {
+        if (!current()) return null;
+        if (!wait || await this.assets.isGone(mapPath(id))) throw e;
+      }
+      await new Promise((r) => setTimeout(r, wait));
+      if (!current()) return null;
+      this.assets.forget(mapPath(id));   // (an error for an answer is kept, too)
+    }
+  }
+
   async changeMap(id, { portal = null, portalIdx = null, pos = null } = {}) {
     this.petPotSaid = { hp: 0, mp: 0 };   // the pet's "no potions" lines start again on each map
     if (this.loading && this.loadingId === id) return;
@@ -123,15 +140,15 @@ export class GameField {
     const fadeStart = this.fade.t0;
     let status = `Loading map ${id}...`, slow = false;
     const slowTimer = setTimeout(() => { if (current()) { slow = true; this.hooks.onLoading?.(true, status); } }, 1500);
+    let map = null;
     try {
       // a map published to the customs folder (or taken out of it) since the page loaded: the new one
       const faces = changedVersion();
       await refreshPublished((path) => this.assets.forget(path));
       const refaced = faces !== changedVersion();   // (the game's expressions were changed: everyone else's face is loaded with the map)
       if (!current()) return;
-      const map = new GameMap(this.assets, id);
-      await Promise.all([
-        map.load((s) => { status = s; if (slow && current()) this.hooks.onLoading?.(true, s); }, { life: !this.net }),
+      [map] = await Promise.all([
+        this.loadMap(id, current, (s) => { status = s; if (slow && current()) this.hooks.onLoading?.(true, s); }),
         new Promise((r) => setTimeout(r, Math.max(0, FADE_MS - (performance.now() - fadeStart)))),
       ]);
       if (!current()) return;
@@ -197,7 +214,10 @@ export class GameField {
         clearTimeout(slowTimer);
         this.queue = [];   // (who and what is on it is not needed)
         if (!await this.leaveGoneMap() && current()) { this.hooks.onLoading?.(false); this.hooks.onError?.('You could not be moved to Henesys. Please log in again.').then(() => this.leave()); }
-      } else if (current()) this.hooks.onError?.(e.message);
+      } else if (current()) {
+        if (!map || this.map !== map) this.queue = [];   // (the map never came in: nor does who and what is on it)
+        this.hooks.onError?.(e.message);
+      }
     } finally {
       clearTimeout(slowTimer);
       if (!current()) return; // eslint-disable-line no-unsafe-finally

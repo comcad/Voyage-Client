@@ -78,6 +78,7 @@ export class GameLife {
   // ------------------------------------------------------------------ server entities
   async spawnLife(kind, d, controlled) {
     const map = this.map;
+    if (!map || map.id !== this.loadingId) return;   // the map it is on couldn't be loaded: it isn't put into the one before
     // a new spawn is followed straight away by its control packet (not marked new): keep the mark across both
     const prev = this.lifeByOid.get(d.oid);
     const seq = prev?.pending ? prev.seq : (this.spawnSeq = (this.spawnSeq || 0) + 1);
