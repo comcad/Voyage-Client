@@ -45,6 +45,8 @@ const BOW_SWINGS = new Set([3101003, 3201003]);
 const SNIPE = 3221007;
 /** An Aran's hidden swings (Full Swing's and Over Swing's Double / Triple), by the skill whose level they take. */
 const HIDDEN_SWING_OF = { 21110007: 21110002, 21110008: 21110002, 21120009: 21120002, 21120010: 21120002 };
+/** The Dojo's skills (Bamboo Thrust, Invincible Barrier, Meteo Shower) and the Pyramid's Rage of Pharaoh: everyone has them, at level 1. */
+const ARENA_SKILLS = new Set([0, 1000, 2000].flatMap((b) => [1009, 1010, 1011, 1020].map((n) => b * 10000 + n)));
 /** Shots that need no ammo: Soul Blade, Shark Wave, Taunt, Shadow Meso, Vampire, Energy Orb, the Aran's combo skills. */
 export const NO_AMMO_SHOTS = new Set([11101004, 15111007, 4121003, 4221003, 4111004, 14101006, 5121002, 21100004, 21110004, 21120006]);
 onMadeSkill((id, own) => { if (own.noAmmo || own.uses) NO_AMMO_SHOTS.add(id);   // (what it uses up is asked for as it is cast: see madeAmmo)
@@ -132,7 +134,10 @@ export class SkillBook {
   async ensure(id) { await this.book(Math.floor(id / 10000)); return this.node(id); }
 
   /** (an Aran's hidden swings are at Full / Over Swing's level) */
-  level(id) { return HIDDEN_SWING_OF[id] ? this.level(HIDDEN_SWING_OF[id]) : this.levels[id]?.level || 0; }
+  level(id) {
+    if (ARENA_SKILLS.has(Number(id))) return 1;
+    return HIDDEN_SWING_OF[id] ? this.level(HIDDEN_SWING_OF[id]) : this.levels[id]?.level || 0;
+  }
   /** Whether a skill is in one of your own job's books (or a GM's, which only a GM has levels in). */
   owns(id) {
     const b = Math.floor(id / 10000);
