@@ -81,7 +81,7 @@ function whileHidden(ms, fn) {
 class Input {
   constructor(canvas) {
     this.down = new Set(); this.pressed = new Set(); this.repeats = new Set(); this.clicks = [];
-    this.events = [];   // every press (the system's repeats too) and release, in order, for the key commands
+    this.events = [];   // every press (the system's repeats too) and release, in order, with its time, for the key commands
     this.sources = new Map();   // controller / touch: source -> codes it holds
     const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
     const map = (e) => ARROWS[e.code] || (CODE_TO_SC[e.code] ? e.code : null);
@@ -94,9 +94,9 @@ class Input {
       if (!this.down.has(k)) this.pressed.add(k);
       if (e.repeat) this.repeats.add(k);   // the system's key repeat: only the last key pressed repeats
       this.down.add(k);
-      this.events.push({ k, down: 1 });
+      this.events.push({ k, down: 1, t: e.timeStamp });
     });
-    addEventListener('keyup', (e) => { const k = map(e); if (k) { this.filter?.(k, 0); this.down.delete(k); this.events.push({ k, down: 0 }); } });
+    addEventListener('keyup', (e) => { const k = map(e); if (k) { this.filter?.(k, 0); this.down.delete(k); this.events.push({ k, down: 0, t: e.timeStamp }); } });
     addEventListener('blur', () => this.down.clear());
     // NPCs open on a double-click, as in the client
     canvas.addEventListener('dblclick', (e) => {

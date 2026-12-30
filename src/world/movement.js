@@ -33,7 +33,7 @@ export class GameMovement {
     this.commands ??= new KeyCommands(this);
     for (const e of inp.events.splice(0)) {
       const sc = COMMAND_SC[e.k] ?? CODE_TO_SC[e.k];
-      if (sc !== undefined && this.commands.key(sc, e.down) && e.down) inp.pressed.delete(e.k);
+      if (sc !== undefined && this.commands.key(sc, e.down, e.t) && e.down) inp.pressed.delete(e.k);
     }
     // Seduce: your movement keys do nothing; you walk, look down and jump the way its value says
     // Reverse turns the movement keys round, up and down as well as left and right: climbing, grabbing a ladder or

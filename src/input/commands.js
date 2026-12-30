@@ -113,14 +113,14 @@ export class KeyCommands {
   /** An event the step lets go by without breaking the run. */
   lets(s, sc, down) { return !down && (s.loose || (s.key === ATK ? this.atk : s.key) !== sc); }
 
-  /** A key pressed (down 1) or let go (0). True when a command took the press for itself. */
-  key(sc, down) {
+  /** A key pressed (down 1) or let go (0) at `now`, so a slow frame costs a run no time. True when a command took the press for itself. */
+  key(sc, down, now = performance.now()) {
     const g = this.game;
     if (g.dead || !g.player) { this.runs = []; return false; }
     if (this.last && this.last.sc === sc && this.last.down === down) return false;
     this.last = { sc, down };
     this.atk = this.attackKey();
-    const now = performance.now(), keep = [], held = [], chained = [];
+    const keep = [], held = [], chained = [];
     let took = false;
     for (const r of this.runs) {
       const steps = COMMANDS[r.cmd].steps;
