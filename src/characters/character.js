@@ -264,9 +264,10 @@ export class CharacterLook {
     const taken = new Set(), capFrame = this.cap?.[ha]?.[hf];
     if (capFrame) for (const v of Object.values(capFrame)) if (isCanvas(v)) for (const s of slotList(SMAP?.get(v.z))) if (this.capSlots.has(s)) taken.add(s);
     const hairFrame = this.hair?.[ha]?.[hf] ?? this.hair?.default;
+    const behind = back || Object.values(bf || {}).some((v) => v?.z === 'backBody');   // (a swing can turn its back for a frame)
     add(hairFrame, (v) => {
       const z = v.z || '';
-      if (z === 'hairShade' || z.startsWith('back') !== back) return false;
+      if (z === 'hairShade' || z.startsWith('back') !== behind) return false;
       return !slotList(SMAP?.get(z)).some((s) => taken.has(s));
     });
     for (const eq of this.equips) {
