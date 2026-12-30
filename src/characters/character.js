@@ -1,5 +1,6 @@
 import { pad, isCanvas, frames } from '../data/assets.js';
 import { snapPx } from '../render/view.js';
+import { isOwnFace, isOwnHair, isOwnSkin, plainFace, plainHair } from './own-looks.js';
 import { frameMaker } from './framemaker.js';
 
 /**
@@ -80,6 +81,11 @@ export class CharacterLook {
       a.json(`Character/Hair/${pad(this.hairId, 8)}.img`),
       this.skin ? a.json('Character/00002000.img') : null,
     ]);
+    // one made in the editor that was taken out of the game since: the game's first one is drawn, never nothing
+    const first = (id) => a.json(`Character/${pad(id, 8)}.img`);
+    if (!this.body && isOwnSkin(this.skin)) [this.body, this.head] = await Promise.all([first(2000), first(12000)]);
+    if (!this.face && isOwnFace(this.faceId)) this.face = await a.json(`Character/Face/${pad(plainFace(this.gender), 8)}.img`);
+    if (!this.hair && isOwnHair(this.hairId)) this.hair = await a.json(`Character/Hair/${pad(plainHair(this.gender), 8)}.img`);
     // only the first skin's body has the skill poses (alert2, somersault, brandish1...): frames pointing at the basic
     // poses, which every skin has, so another skin takes them from there and draws them in its own colour
     if (base && this.body) this.body = { ...base, ...this.body };
@@ -253,7 +259,7 @@ export class CharacterLook {
     const dead = action === 'dead', ha = dead ? 'jump' : action, hf = dead ? 0 : frame;
     add(this.head?.[ha]?.[hf] ?? (back ? this.head?.back : this.head?.front));
     if (bf.face !== 0 && !back) {
-      const ex = expr && this.face?.[expr.name], node = ex?.[expr.frame] ?? (ex && Object.values(ex).some(isCanvas) ? ex : null);
+      const ex = expr && (this.face?.[expr.name] || expr.node), node = ex?.[expr.frame] ?? (ex && Object.values(ex).some(isCanvas) ? ex : null);
       const ready = this.exprReady(node);
       if (node && !ready) this.unready = true;   // the default face until the expression's art is in
       add(ready ? node : this.face?.default);

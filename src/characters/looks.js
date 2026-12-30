@@ -15,6 +15,7 @@ import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { allCanvases } from '../ui/kit/win.js';
 import { drawGuildTag, drawTeamTag } from '../ui/social/social.js';
 import { uiText } from '../ui/kit/wzui.js';
+import { ownEmoteName } from './own-looks.js';
 import { morphTemplate, morphTemplateNow, MorphView } from './morph.js';
 import { snapPx } from '../render/view.js';
 import { readSets, wornSet } from './seteff.js';
@@ -114,7 +115,7 @@ export class GameLooks {
 
   /** A face expression from its key (F1-F7 = 1 hit .. 7 stunned): shown here and sent to the map. */
   emote(n) {
-    if (!EMOTES[n - 1]) return;   // a ghost can make faces too
+    if (!EMOTES[n - 1] && !ownEmoteName(n)) return;   // a ghost can make faces too
     if (this.player.morph) return;   // no faces while morphed
     const now = performance.now();
     if (now - (this.lastEmote || 0) < 2000) return;   // one every 2s

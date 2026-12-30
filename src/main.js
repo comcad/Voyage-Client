@@ -1,5 +1,6 @@
 import { Assets } from './data/assets.js';
 import { CharacterLook, loadZmap, lookCanvases } from './characters/character.js';
+import { ownLooksFrom } from './characters/own-looks.js';
 import { Game, equippedIds } from './game/game.js';
 import { bridgeUrl } from './ui/login/login-ui.js';
 import { LoginScene } from './ui/login/login-scene.js';
@@ -81,6 +82,7 @@ async function online(assets) {
 
 async function main() {
   const assets = new Assets('/assets');
+  ownLooksFrom(assets);
   await Promise.all([loadZmap(assets), loadConfig()]);
   await loadMadeJobs(assets, config.custom);
   await loadLook(assets);

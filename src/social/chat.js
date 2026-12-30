@@ -286,7 +286,7 @@ export class GameChat {
     // an expression item's name after the slash: that face, when you have the item
     if (t.length > 1) {
       const name = l.slice(1);
-      for (let id = 5160000; id <= 5160014; id++) if ((this.windows.itemName(id) || '').toLowerCase() === name && this.itemCount(id) > 0) { this.useFaceItem(id); break; }
+      for (let id = 5160000; id <= 5160099; id++) if ((id <= 5160014 || id >= 5160020) && (this.windows.itemName(id) || '').toLowerCase() === name && this.itemCount(id) > 0) { this.useFaceItem(id); break; }
     }
     if (this.gm) this.net.chat(t);
   }

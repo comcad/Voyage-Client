@@ -20,6 +20,7 @@ import { MapleLifeWin } from '../ui/cash/maplelife.js';
 import { OwlWin, OwlResultWin } from '../ui/cash/owl.js';
 import { KiteInputWin, KiteMessageWin, MemoSendWin, CancelRequestWin, CancelResultWin, TransformWin } from '../ui/cash/forms.js';
 import { VIEW_W, VIEW_H, UI_W, UI_H } from '../render/view.js';
+import { isOwnCoupon } from '../characters/own-looks.js';
 import { SINGLE_WINS, MORPH, GHOST_MASK } from '../game/shared.js';
 
 const NEW_YEAR_CARD_ERRORS = { 0x0f: 'You cannot send a card to yourself !', 0x10: 'You have no free slot to store card.\r\ntry later on please.',
@@ -102,7 +103,7 @@ export class GameCashItems {
       || (type === 523 ? this.useOwlCash : null)
       || ({ 550: this.useSandglass, 552: this.openKarma, 557: this.openHammer, 561: this.openVega }[type] ?? null)
       || (id === 5060000 ? this.useItemTagBare : null)
-      || (type === 553 ? this.useCashBare : null)
+      || (type === 553 || isOwnCoupon(id) ? this.useCashBare : null)
       || (Math.floor(id / 1000) === 5281 ? this.useEffectCash : null);
     if (!run) return false;
     if (this.cashGate()) run.call(this, Number(slot), id);   // refused: "Other requests are in process", as the client says

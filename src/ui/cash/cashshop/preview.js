@@ -6,6 +6,7 @@
  */
 import { invType, itemInfo } from '../../../data/data.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../../characters/character.js';
+import { couponGives, isOwnCoupon, ownEmoteName } from '../../../characters/own-looks.js';
 import { pad } from '../../../data/assets.js';
 import { PHYS } from '../../../world/physics.js';
 import { ACTION } from '../../../input/keymap.js';
@@ -26,7 +27,7 @@ export class CsPreview {
     const base = this.g.look;
     if (!base) return;
     this.tried.clear();
-    this.pvPet = null; this.pvFx = null; this.av.expr = null; this.pvRings = [0, 0];   // both put the pet, effect, face and rings away too
+    this.pvPet = null; this.pvFx = null; this.av.expr = null; this.pvRings = [0, 0]; this.pvStyle = null;   // both put the pet, effect, face and rings away too
     this.worn = equips === null ? [...base.equipIds] : equips;
     this.pkgPreview = false;
     if (this.btBuyAvatar) this.btBuyAvatar.enabled = true;
@@ -35,7 +36,7 @@ export class CsPreview {
   async redress() {
     const base = this.g.look, seq = (this.dressSeq = (this.dressSeq || 0) + 1);
     const equips = [...this.worn, ...(this.pvRings || []).filter(Boolean)];
-    const look = new CharacterLook(this.mgr.assets, { skin: base.skin, face: base.faceId, hair: base.hairId, equips, gender: this.stats.gender ?? 0 });
+    const look = new CharacterLook(this.mgr.assets, { skin: base.skin, face: base.faceId, hair: base.hairId, ...this.pvStyle, equips, gender: this.stats.gender ?? 0 });
     await look.load();
     await this.mgr.assets.preload(lookCanvases(look, [look.standAction(), look.walkAction(), 'jump', 'ladder', ...look.actionList().filter((x) => /^(swing|stab|shoot)/.test(x))]));
     if (seq === this.dressSeq) this.preview = look;
@@ -47,6 +48,7 @@ export class CsPreview {
     if (kind === 500) { this.togglePet(c.ItemId); return; }
     if (kind === 516) { this.tryFace(c.ItemId); return; }
     if (kind === 501) { this.tryEffect(c.ItemId); return; }
+    if (isOwnCoupon(c.ItemId)) { await this.tryStyle(c.ItemId); return; }
     if (kind === 111) { this.tryRing(c.ItemId); return; }
     if (kind >= 180 && kind <= 183 && !isPetAcc(c.ItemId)) return;   // of the pet equipment only the accessories go on
     const pkg = this.isPackage(c), g = this.stats.gender ?? 0;
@@ -126,10 +128,19 @@ export class CsPreview {
       a.frame = (a.frame + 1) % n;
     }
   }
+  /** A coupon for hair, a face or a skin made in the editor: put on, and off again the next time. */
+  async tryStyle(id) {
+    const base = this.g.look, gives = await couponGives(id, { hair: base.hairId, face: base.faceId, gender: this.stats.gender ?? 0 });
+    if (!gives) return;
+    const on = Object.entries(gives).every(([k, v]) => this.pvStyle?.[k] === v);
+    this.pvStyle = { ...this.pvStyle };
+    for (const [k, v] of Object.entries(gives)) if (on) delete this.pvStyle[k]; else this.pvStyle[k] = v;
+    await this.redress();
+  }
   /** A facial expression item: the preview character makes the face (expression 8 + the id's last two digits). */
   async tryFace(id) {
-    const n = (id % 100) + 8, node = this.preview?.face?.[EMOTES[n - 1]];
-    if (!node) return;
+    const n = (id % 100) + 8, node = this.preview?.face?.[EMOTES[n - 1] || ownEmoteName(n)];
+    if (!node) { if (ownEmoteName(n)) setExpression(this.av, n); return; }
     await this.mgr.assets.preload(allCanvases(node));
     setExpression(this.av, n);
   }

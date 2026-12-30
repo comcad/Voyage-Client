@@ -24,6 +24,7 @@ import { GameHandlers } from './handlers.js';
 import { GameSession } from './session.js';
 import { GameInput } from '../input/game-input.js';
 import { GameLooks } from '../characters/looks.js';
+import { ownEmoteFrames, ownEmoteName } from '../characters/own-looks.js';
 import { GameStats } from '../characters/stats.js';
 import { GamePlayers } from '../world/players.js';
 import { GameField } from '../world/field.js';
@@ -149,7 +150,12 @@ export const EMOTES = ['hit', 'smile', 'troubled', 'cry', 'angry', 'bewildered',
   'wink', 'pain', 'glitter', 'blaze', 'shine', 'love', 'despair', 'hum', 'bowing', 'hot', 'dam'];   // a hit that does damage shows the hit face for 1.5s
 export function setExpression(ent, n, time = null) {
   const name = EMOTES[n - 1];
+  ent.exprSeq = (ent.exprSeq || 0) + 1;
   if (name) ent.expr = { name, frame: 0, t: 0, left: time };
+  else if (ownEmoteName(n)) {   // one made in the editor: its item brings the pictures (a face can have its own for it)
+    const seq = ent.exprSeq;
+    ownEmoteFrames(n).then((node) => { if (node && ent.exprSeq === seq) ent.expr = { name: ownEmoteName(n), frame: 0, t: 0, left: time, node }; });
+  }
 }
 export function stepExpression(ent, look, dt) {
   let e = ent.expr;
@@ -159,7 +165,7 @@ export function stepExpression(ent, look, dt) {
     ent.blinkT = 2 + Math.random() * 4;
     e = ent.expr = { name: 'blink', frame: 0, t: 0, left: Infinity, once: true };
   }
-  const node = look?.face?.[e.name];
+  const node = look?.face?.[e.name] || (look && e.node);
   if (!node) { ent.expr = null; return; }
   if (e.left === null) e.left = (Number(node.delay) || 5000) / 1000;   // an expression's own length, else 5s
   const frames = Object.keys(node).filter((k) => /^\d+$/.test(k)).length;
