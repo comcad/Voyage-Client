@@ -128,6 +128,7 @@ export class GameField {
     const current = () => seq === this.loadSeq;
     this.petMpArmed = false;
     this.releaseExclusive();   // (a request still waiting on its answer is let go, and the next one spaced from here)
+    this.doorAsked = null;
     this.loading = true; this.loadingId = id; this.objVisQueue = null;
     // an NPC's box left open doesn't come along to the next map (it holds back every key); one that opens on the way does
     const talks = openTalks(this.windows);
@@ -277,7 +278,7 @@ export class GameField {
     const say = (t) => this.hud.message(t, CHAT_COLOR.error), ground = 'Unable to approach due to the force of the ground.';
     if (kind === 'map') {
       // a door that stays shut: the picture comes back at once from as dark as it got
-      if (this.fade?.dir === 'out' && !this.loading) this.fade = { dir: 'in', t0: performance.now() - (1 - this.darkness) * FADE_MS };
+      this.relight();
       const chat = { 1: 'The portal is closed for now.', 2: 'You cannot go to that place.', 3: ground, 5: ground, 6: 'This map can only be entered by party members.' }[type];
       const notice = { 4: 'You cannot teleport to or on this map.', 7: 'The cash shop is currently\r\nnot available.\r\nStay tuned...' }[type];
       if (chat) say(chat); else if (notice) this.windows.notice(notice);
@@ -385,7 +386,7 @@ export class GameField {
    * Through a portal, as the client does (openms, docs/ingame-portals.md): within the map you are moved at once,
    * BasicEff's Teleport sparkling where you left and where you land, the camera gliding across, and can go again
    * after 600ms; to another map the screen starts fading to black and another request waits 500ms. A request the
-   * server turns down (no new map within a few seconds) fades back in.
+   * server turns down fades back in once it says so (see doorAnswered), or after 3 seconds without a word.
    */
   usePortal(portal) {
     const map = this.map;
@@ -410,7 +411,8 @@ export class GameField {
     }
     this.portalCooldown = 0.5;
     this.fadeOut();
-    this.after(3000, () => { if (this.fade?.dir === 'out' && !this.loading && this.map === map) this.fade = { dir: 'in', t0: performance.now() }; });
+    this.doorAsked = map;
+    this.after(3000, () => { if (this.map === map) this.relight(); });
     if (!this.net) this.changeMap(portal.tm, { portal: portal.tn });
     else this.net.enterPortal(portal.pn);   // the server runs a portal's script, if it has one, from here too
     if (sound) sfx.play('Game/Portal');
@@ -479,6 +481,14 @@ export class GameField {
   }
 
   /** Map changes go dark over 600ms and light up over 600ms on the new map (the client's global brightness fade). */
+  /** Still on the old map: the picture comes back from as dark as it got. */
+  relight() { if (this.fade?.dir === 'out' && !this.loading) this.fade = { dir: 'in', t0: performance.now() - (1 - this.darkness) * FADE_MS }; }
+  /** The server answered the last request. After a door's, a new map comes first or never: none by now means it stays shut. */
+  doorAnswered() {
+    const map = this.doorAsked;
+    this.doorAsked = null;
+    if (map) this.after(100, () => { if (this.map === map) this.relight(); });
+  }
   fadeOut() { if (this.fade?.dir !== 'out') this.fade = { dir: 'out', t0: performance.now() }; }
   get darkness() {
     const f = this.fade;

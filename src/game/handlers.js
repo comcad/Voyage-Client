@@ -221,7 +221,7 @@ export class GameHandlers {
       status: (s) => this.hud.status(s),
       notice: (n) => this.hud.notice(n),
       fame: (f) => this.onFame(f),
-      exclusiveAnswered: () => { this.releaseExclusive(); this.hopRefused?.(); this.fieldMode?.win?.answered?.(); },
+      exclusiveAnswered: () => { this.releaseExclusive(); this.doorAnswered(); this.hopRefused?.(); this.fieldMode?.win?.answered?.(); },
       skillBookResult: (d) => this.onSkillBookResult(d),
       inventoryGrow: (type, limit) => { if (this.inventory) this.inventory.limits[type] = limit; },
       sortResult: (inv, mode) => this.windows?.wins.inventory?.setSortMode(inv, mode),
