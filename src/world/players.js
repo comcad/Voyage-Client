@@ -368,11 +368,11 @@ export class GamePlayers {
         const planned = plan?.targets.find((p) => p.mob === e);
         const at = planned ? delay + planned.delay : shoots ? null : delay + hitWave(i, a.kind, a.skill, true);
         const lead = at !== null && a.skill ? this.hitLead(a.skill, looks[i] ?? null, rp, a.skillLevel || null) : 0;
-        if (lead) this.after(Math.max(0, at - lead), () => this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, 'art', null, a.skillLevel || null, rp.attack));
+        if (lead) this.after(Math.max(0, at - lead), () => this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, 'art', null, a.skillLevel || null, rp?.attack));
         const land = () => {
           e.takeDamage(t.dmg.reduce((s, x) => s + x, 0));   // the flinch is its controller's to show
           if (!NO_NUMBERS.has(a.skill)) this.damageNumbers(e, t.dmg, false, a.skill, t.crit, ...this.lineTiming(rp), rp);
-          this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, lead ? 'sound' : 'both', null, a.skillLevel || null, rp.attack);
+          this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, lead ? 'sound' : 'both', null, a.skillLevel || null, rp?.attack);
           const last = lineDelay(a.skill, t.dmg.length - 1, ...this.lineTiming(rp));
           this.linesLanded(e, last);
           if (--e.pendingHits <= 0) { if (e.queuedKill) this.after(last, () => { if (e.queuedKill) this.finishKill(e); }); else this.releaseDrops(e); }
