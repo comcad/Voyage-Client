@@ -110,6 +110,7 @@ export class GameLife {
       e.facingRight = !(d.stance & 1);
     }
     e.spawnSeq = seq;
+    if (kind === 'Npc') { e.npcFlags = entry.npcFlags; controlled = !!(e.npcFlags & 2); }   // (as marked by the time it has loaded)
     // control taken away while it was still loading (stopControl marks the placeholder) stays taken away
     e.controlled = controlled && entry.controlled !== false; e.fly = null; e.moveWait = false; e.moveAggro = false; e.movedOnce = false;   // a flyer taken over starts its AI afresh; nothing is awaited yet
     if (kind === 'Mob') {
@@ -520,16 +521,17 @@ export class GameLife {
   }
   /**
    * An NPC is on the map by SPAWN_NPC (flag 1) and/or because we control it (flag 2, SPAWN_NPC_REQUEST_CONTROLLER); it
-   * goes when neither is left. SPAWN_NPC for one we already have only marks it.
+   * goes when neither is left. SPAWN_NPC for one we already have, or that is still loading, only marks it.
    */
-  npcSeen(n) {
+  npcSeen(n) { this.npcMark(n, 1); }
+  npcMark(n, flag) {
+    if (!this.lifeByOid.has(n.oid)) this.spawnLife('Npc', n, false);
     const e = this.lifeByOid.get(n.oid);
-    if (e && !e.pending) { e.npcFlags = (e.npcFlags || 0) | 1; return; }
-    this.spawnLife('Npc', n, false).then(() => { const s = this.lifeByOid.get(n.oid); if (s && !s.pending) s.npcFlags = (s.npcFlags || 0) | 1; });
+    if (e) e.npcFlags = (e.npcFlags || 0) | flag;
   }
   npcGone(oid, flag) {
     const e = this.lifeByOid.get(oid);
-    if (!e || e.pending) { if (flag === 1) this.killLife(oid, 0); return; }
+    if (!e || e.pending) { if (flag === 1) this.killLife(oid, 0); else if (e) e.npcFlags &= ~flag; return; }
     e.npcFlags = (e.npcFlags || 1) & ~flag;
     if (!e.npcFlags) this.killLife(oid, 0);
   }
@@ -550,7 +552,7 @@ export class GameLife {
       e.onNpcAction = (m, action, chat, start, moves) => this.net?.npcAction(m.oid, action, chat, start, moves);
       return;
     }
-    this.spawnLife('Npc', n, true).then(() => { const s = this.lifeByOid.get(n.oid); if (s && !s.pending) s.npcFlags = (s.npcFlags || 0) | 2; });
+    this.npcMark(n, 2);
   }
   /**
    * An escort (info/damagedByMob) struck for `dmg`: at its pushed or more its hit pose plays, as it faces - not
