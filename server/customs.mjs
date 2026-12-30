@@ -6,10 +6,6 @@
  * The page asks for a changed file by its version (/config.json lists them), so a copy a browser kept of the one
  * before isn't used: the list is read again when it is asked for, at most every couple of seconds, which makes a
  * file published while the server runs reach players the next time they change maps.
- *
- * A pack is a great many things brought in at once (customs/_packs/<name>.json: `at`, when, and `imgs`, the .imgs it
- * brought, whose files are among the others). They aren't looked at one by one: such an .img is only listed once its
- * JSON is newer than the pack, and a picture of it changed by itself isn't noticed.
  */
 import fs from 'fs';
 import path from 'path';
@@ -19,53 +15,6 @@ export class Customs {
     this.dir = path.join(assetsDir, 'customs');
     this.read = 0;
     this.list = { versions: {}, imgs: new Set() };
-    this.packs = new Map();     // a pack's file -> { at: its date, pack }, as last read
-    this.folders = new Map();   // a folder with .imgs of packs -> { at: its date, when it was looked through, what it has }
-  }
-
-  /** Which .imgs came in packs, each with when: read again when a pack's file changes. */
-  packed() {
-    const dir = path.join(this.dir, '_packs'), all = new Map();
-    let names = [];
-    try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { /* none */ }
-    for (const f of names) {
-      let at = 0;
-      try { at = fs.statSync(path.join(dir, f)).mtimeMs; } catch { continue; }
-      if (this.packs.get(f)?.at !== at) {
-        let pack = null;
-        try { pack = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { /* half written: read again the next time */ }
-        if (!pack) continue;
-        this.packs.set(f, { at, came: Number(pack.at) || 0, imgs: [...(pack.imgs || []), ...Object.keys(pack.nodes || {})] });
-        this.folders.clear();
-      }
-      const p = this.packs.get(f);
-      for (const img of p.imgs) all.set(img, p.came);
-    }
-    if (this.packs.size > names.length) for (const f of this.packs.keys()) if (!names.includes(f)) { this.packs.delete(f); this.folders.clear(); }
-    return this.packs.size ? all : null;
-  }
-
-  /**
-   * A folder many of whose .imgs came in packs, looked through: every file's date again only when something was put in it
-   * or taken out (the editor writes that way), or after half a minute (a file changed where it is).
-   */
-  many(dir, rel, entries, packs) {
-    let at = 0;
-    try { at = fs.statSync(dir).mtimeMs; } catch { /* gone */ }
-    const had = this.folders.get(rel), now = Date.now();
-    if (had && had.at === at && now - had.looked < 30000) return had;
-    const out = { at, looked: now, imgs: [], versions: {}, rest: [] };
-    for (const e of entries) {
-      const img = e.isDirectory() ? (e.name.endsWith('.img') ? e.name : '') : e.name.endsWith('.img.json') ? e.name.slice(0, -5) : '', came = img && packs.get(`${rel}/${img}`);
-      if (!came) { out.rest.push(e); continue; }
-      if (e.isDirectory()) continue;
-      let mtime = 0;
-      try { mtime = Math.floor(fs.statSync(path.join(dir, e.name)).mtimeMs); } catch { continue; }
-      out.imgs.push(`${rel}/${img}`);
-      if (mtime > came) out.versions[`${rel}/${img}`] = mtime;
-    }
-    this.folders.set(rel, out);
-    return out;
   }
 
   /**
@@ -75,16 +24,10 @@ export class Customs {
    */
   now() {
     if (Date.now() - this.read < 2000) return this.list;
-    const versions = {}, imgs = new Set(), packs = this.packed(), holds = packs && new Set([...packs.keys()].map((img) => img.slice(0, img.lastIndexOf('/'))));
+    const versions = {}, imgs = new Set();
     const walk = (dir, rel) => {
       let entries;
       try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      if (holds?.has(rel)) {
-        const found = this.many(dir, rel, entries, packs);
-        for (const img of found.imgs) imgs.add(img);
-        Object.assign(versions, found.versions);
-        entries = found.rest;
-      }
       for (const e of entries) {
         const r = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory()) { walk(path.join(dir, e.name), r); continue; }
