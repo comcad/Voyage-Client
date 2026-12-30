@@ -482,8 +482,7 @@ export class AvatarStyleDialog extends Win {
     this.A = A; this.U = mgr.W.UtilDlgEx; this.d = d; this.done = done; this.modal = true; this.sel = 0; this.dressed = true;
     const k = Math.floor((d.styles[0] || 0) / 10000);
     this.kind = k === 2 ? 'face' : k === 3 ? 'hair' : 'skin';
-    this.layout = richText(scratch(), d.text || '', 280, textRef(mgr), NPC_TEXT);
-    this.textY = 28 + (this.layout.height > 100 ? -6 : Math.trunc((100 - this.layout.height - 6) / 2));
+    this.relayout();
     const n = d.styles.length, turn = (s) => { this.sel = (this.sel + s + n) % n; this.rebuild(); };
     this.button(A.BtPrev, 15, 193, () => turn(-1));
     this.button(A.BtNext, 340, 193, () => turn(1));
@@ -496,6 +495,12 @@ export class AvatarStyleDialog extends Win {
     NpcDialog.prototype.portrait.call(this);
   }
   frames() { return [...super.frames(), this.A.nameTag, this.A.shadow, this.U.bar].filter(Boolean); }
+  /** The text, laid out again when a name in it comes in. */
+  relayout() {
+    this.laidOut = this.mgr.namesVersion;
+    this.layout = richText(scratch(), this.d.text || '', 280, textRef(this.mgr), NPC_TEXT);
+    this.textY = 28 + (this.layout.height > 100 ? -6 : Math.trunc((100 - this.layout.height - 6) / 2));
+  }
   /** Your look with the style on (and without equipment when TAKE OFF ALL is down); shown once its parts are in. */
   async rebuild() {
     this.offBtn.visible = this.dressed; this.onBtn.visible = !this.dressed;
@@ -513,6 +518,7 @@ export class AvatarStyleDialog extends Win {
   key(e) { if (e.key === 'Enter') this.finish(1); else if (e.key === 'Escape') this.finish(0); }
   body(ctx) {
     const m = this.mgr;
+    if (this.laidOut !== m.namesVersion) this.relayout();
     drawRich(ctx, this.layout, 110, this.textY, { size: NPC_TEXT.size, drawIcon: (n, x, y) => m.drawIcon(ctx, n, x, y) });
     // the NPC, standing in the blue panel, with its name on the bar under it
     if (this.face?.length) {
