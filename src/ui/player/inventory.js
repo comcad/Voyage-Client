@@ -3,7 +3,7 @@
  */
 import { isCanvas } from '../../data/assets.js';
 import { sfx } from '../../data/audio.js';
-import { isHitNumbers, wearHits } from '../../combat/hit-numbers.js';
+import { bagOf, wearHits } from '../../combat/hit-numbers.js';
 import { drawTabStrip, tabAt, Win, lineTip, allCanvases } from '../kit/win.js';
 
 // ==================================================================== Item inventory
@@ -15,11 +15,6 @@ import { drawTabStrip, tabAt, Win, lineTip, allCanvases } from '../kit/win.js';
 const FULL_W = 603, SMALL_W = 175;
 /** BtCashshop's Cash Shop item, by tab: the slot expansion for Equip, Use and Etc. */
 const SLOT_ITEM_SN = { 1: 50200093, 2: 50200094, 4: 50200095 };
-/** A small tick in the corner of the hit numbers that are on. */
-const ON_MARK = ['.......oo', '......oXo', 'oo...oXXo', 'oXo.oXXo.', 'oXXoXXo..', '.oXXXo...', '..oXo....', '...o.....'];
-function drawOnMark(ctx, x, y) {
-  for (const [k, colour] of [['o', '#14361c'], ['X', '#7dff6a']]) { ctx.fillStyle = colour; ON_MARK.forEach((row, dy) => { for (let dx = 0; dx < row.length; dx++) if (row[dx] === k) ctx.fillRect(x + dx, y + 1 + dy, 1, 1); }); }
-}
 
 export class InventoryWin extends Win {
   constructor(mgr) {
@@ -118,10 +113,10 @@ export class InventoryWin extends Win {
     return 0;
   }
   body(ctx) {
-    const g = this.g, inv = g.inventory, m = this.mgr;
+    const g = this.g, m = this.mgr;
     this.shopBtn.enabled = [1, 2, 4].includes(this.tab) && this.limit < 96;
     this.tabRects = drawTabStrip(ctx, m, this.W.Tab, 5, this.tab - 1, 170);
-    const items = inv?.[this.tab] || {};
+    const items = bagOf(g, this.tab);
     for (let slot = 1; slot <= (this.full ? 96 : this.limit); slot++) {
       const c = this.cell(slot);
       if (!c) continue;
@@ -130,7 +125,6 @@ export class InventoryWin extends Win {
       if (!it || (m.carry?.slot === slot && m.carry.tab === this.tab)) continue;
       m.drawIcon(ctx, m.icon(it.id), c.x, c.y, it.id);
       m.drawLockMark(ctx, it, c.x, c.y);
-      if (this.tab === 5 && isHitNumbers(it.id) && g.player?.hitNumbers === it.id) drawOnMark(ctx, c.x, c.y);
       // Use, Set-up and Etc items show their count even at 1; Cash ones only when stacked
       if (this.tab !== 1 && (it.quantity > 1 || (this.tab !== 5 && it.quantity >= 1))) m.count(ctx, it.quantity, c.x, c.y + 20);
     }
@@ -150,7 +144,7 @@ export class InventoryWin extends Win {
     if (!n) return;
     const t = Math.floor(n.id / 1000000), selected = t === this.tab, c = selected ? this.cell(n.pos) : null;
     // the slot it was in no longer holds it
-    if (c && this.g.inventory?.[t]?.[n.pos]?.id !== n.id) { this.g.newItem = null; return; }
+    if (c && bagOf(this.g, t)[n.pos]?.id !== n.id) { this.g.newItem = null; return; }
     const frame = (node) => { const fs = Object.keys(node || {}).filter((k) => /^\d+$/.test(k)).sort((a, b) => a - b); return fs.length ? node[fs[Math.floor(this.newT / 100) % fs.length]] : null; };
     const flash = m.image(frame(this.W.New?.[selected ? 'Tab1' : 'Tab0']));
     if (flash) ctx.drawImage(flash, 34 * t - 31, selected ? 23 : 24);
@@ -164,11 +158,11 @@ export class InventoryWin extends Win {
     if (hit >= 0) { if (this.tab !== hit + 1) { this.setTab(hit + 1); sfx.play('UI/Tab'); } return; }
     const s = this.full ? null : this.scrollClick(lx, ly, 156, 51, 201, this.first, this.rows, 6);
     if (s !== null) { this.first = s; return; }
-    const slot = this.slotAt(lx, ly), it = slot && this.g.inventory?.[this.tab]?.[slot];
+    const slot = this.slotAt(lx, ly), it = slot && bagOf(this.g, this.tab)[slot];
     if (it) this.mgr.startCarry({ kind: 'item', tab: this.tab, slot, id: it.id }, this.mgr.icon(it.id));
   }
   dblclick(lx, ly) {
-    const slot = this.slotAt(lx, ly), it = slot && this.g.inventory?.[this.tab]?.[slot];
+    const slot = this.slotAt(lx, ly), it = slot && bagOf(this.g, this.tab)[slot];
     if (it) this.g.useInventoryItem(this.tab, slot, it);
   }
   drop(lx, ly, c) {
@@ -179,7 +173,7 @@ export class InventoryWin extends Win {
       this.g.playerShop?.takeBack(c.idx);
       return;
     }
-    // hit numbers dragged off the Equipment window: taken off (the item is here all the time)
+    // hit numbers dragged off the Equipment window: taken off, and shown here again
     if (c.kind === 'hits') { const it = this.g.inventory?.[5]?.[c.slot]; if (it) { sfx.play('UI/DragEnd'); wearHits(this.g, c.slot, it, false); } return; }
     if (c.kind !== 'item') return;
     const to = this.slotAt(lx, ly) <= this.limit ? this.slotAt(lx, ly) : 0;
@@ -195,7 +189,7 @@ export class InventoryWin extends Win {
   dropOutside(c) { if (c.kind === 'item' && typeof c.tab === 'number') this.g.dropItem(c.tab, c.slot); }
   wheel(dy) { if (!this.full) this.first = Math.max(0, Math.min(this.rows - 6, this.first + Math.sign(dy))); }
   tooltip(lx, ly) {
-    const slot = this.slotAt(lx, ly), it = slot && this.g.inventory?.[this.tab]?.[slot];
+    const slot = this.slotAt(lx, ly), it = slot && bagOf(this.g, this.tab)[slot];
     return it ? { item: it } : null;
   }
 }

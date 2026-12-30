@@ -16,6 +16,13 @@ export const isHitNumbers = (id) => id >= 5600000 && id <= 5600999;
 /** The sets a character has, [slot, item] each, and the one that is on (null: the game's numbers). */
 export const hitSetsOf = (g) => Object.entries(g.inventory?.[5] || {}).filter(([, it]) => it && isHitNumbers(it.id));
 export function wornHits(g) { const id = g.player?.hitNumbers; return (id && hitSetsOf(g).find(([, it]) => it.id === id)) || null; }
+/** What a tab of the bag shows: all that is in it but the set that is on, which is in the Equipment window (the server keeps it in its slot). */
+export function bagOf(g, tab) {
+  const inv = g.inventory?.[tab] || {}, on = tab === 5 && wornHits(g);
+  if (!on) return inv;
+  const { [on[0]]: worn, ...rest } = inv;
+  return rest;
+}
 /** Puts a set on (another that is on comes off), or takes the one that is on off: the server does either when it is used. */
 export function wearHits(g, slot, it, on = true) { if (it && (g.player?.hitNumbers === it.id) !== on) g.useInventoryItem(5, slot, it); }
 /** Which version of the changes to the game's own the customs folder has (undefined: none). */

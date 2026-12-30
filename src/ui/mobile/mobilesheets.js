@@ -34,7 +34,7 @@ import { endedText } from '../npc/medal.js';
 import { classed as el } from '../kit/dom.js';
 import { mobileCss, mobileInk } from '../kit/look.js';
 import { isMadeJob } from '../../data/jobs.js';
-import { hitSetsOf, isHitNumbers, wearHits, wornHits } from '../../combat/hit-numbers.js';
+import { bagOf, hitSetsOf, isHitNumbers, wearHits, wornHits } from '../../combat/hit-numbers.js';
 
 const INV_TABS = [[1, 'Equip'], [2, 'Use'], [3, 'Set-up'], [4, 'Etc'], [5, 'Cash']];
 const EQ_STATS = [['str', 'STR'], ['dex', 'DEX'], ['int', 'INT'], ['luk', 'LUK'], ['hp', 'MaxHP'], ['mp', 'MaxMP'], ['watk', 'Weapon Attack'],
@@ -493,7 +493,7 @@ export class MobileSheets {
 
   // ---------------------------------------------------------------- Inventory
   items() {
-    const g = this.g, tab = this.tab.items, inv = g.inventory?.[tab] || {}, limit = g.inventory?.limits?.[tab] || 24;
+    const g = this.g, tab = this.tab.items, inv = bagOf(g, tab), limit = g.inventory?.limits?.[tab] || 24;
     this.tabs(INV_TABS, tab, (k) => { this.tab.items = k; });
     const meso = el('span', 'mh-pill', `${fmt(g.meso)} mesos`);
     meso.title = 'Drop mesos';
@@ -517,19 +517,18 @@ export class MobileSheets {
     if (it && !this.move) {
       const slot = this.sel, acts = [];
       const use = { 1: 'Equip', 2: 'Use', 3: 'Use', 5: 'Use' }[tab];
-      const hits = tab === 5 && isHitNumbers(it.id), on = hits && g.player?.hitNumbers === it.id;
-      if (hits) acts.push(this.button(on ? 'Take off' : 'Put on', () => wearHits(g, slot, it, !on), 'mh-main'));
+      if (tab === 5 && isHitNumbers(it.id)) acts.push(this.button('Put on', () => { this.sel = null; wearHits(g, slot, it); }, 'mh-main'));
       else if (use) acts.push(this.button(use, () => g.useInventoryItem(tab, slot, it), 'mh-main'));
       if (tab === 2 && isScroll(it.id)) acts.push(this.button('Put on equipment', () => { this.pick = { slot, id: it.id }; this.show('equip'); }, 'mh-main'));
       if (g.tradeWin) acts.push(this.button('Offer in trade', () => g.tradeWin?.offer(tab, slot)));
       acts.push(this.button('Move', () => { this.move = { tab, slot }; this.render(); }));
       acts.push(this.button('Drop', () => this.wm.wins.inventory?.dropOutside({ kind: 'item', tab, slot, id: it.id }), 'mh-warn'));
-      this.itemDetail(it, it.type !== 1 && it.quantity > 1 ? `Quantity ${fmt(it.quantity)}` : on ? 'Your hits show these' : '', acts);
+      this.itemDetail(it, it.type !== 1 && it.quantity > 1 ? `Quantity ${fmt(it.quantity)}` : '', acts);
     }
     return grid;
   }
   itemTap(tab, slot) {
-    const g = this.g, inv = g.inventory?.[tab] || {};
+    const g = this.g, inv = bagOf(g, tab);
     if (this.move) {
       const from = this.move.slot;
       this.move = null;
