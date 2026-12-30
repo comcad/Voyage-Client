@@ -4,7 +4,7 @@
  * These are CashShopWin's own methods, kept in a class of their own by subject: cashshop.js copies them onto
  * CashShopWin, so `this` in them is the Cash Shop window.
  */
-import { invType, itemInfo } from '../../../data/data.js';
+import { forPet, invType, itemInfo } from '../../../data/data.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../../characters/character.js';
 import { couponGives, isOwnCoupon, ownEmoteName } from '../../../characters/own-looks.js';
 import { pad } from '../../../data/assets.js';
@@ -213,7 +213,7 @@ export class CsPreview {
       if (p.right) { ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); } else ctx.drawImage(img, x - o[0], y - o[1]);
       ctx.restore();
       // the accessory tried on, if it has art for this pet
-      const acc = this.worn?.find(isPetAcc), af = acc && this.loadPetAcc(acc)?.[p.id]?.[p.action]?.[p.frame], ai = af && m.image(af);
+      const acc = this.worn?.find(isPetAcc), art = acc && this.loadPetAcc(acc), af = art && forPet(art.info, p.id) && art[p.id]?.[p.action]?.[p.frame], ai = af && m.image(af);
       if (ai) {
         const eo = af.origin || [0, 0];
         ctx.save();

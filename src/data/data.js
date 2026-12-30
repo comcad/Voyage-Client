@@ -71,6 +71,9 @@ export function itemKeyType(tab, id) {
   return null;
 }
 
+/** Whether a pet equip is for a pet: one made only for some (info/forPets, from the editor) has their numbers; the game's own have no such list. */
+export const forPet = (info, pet) => !info?.forPets || info.forPets[pet] !== undefined;
+
 /** WZ path of an item's .img and the node holding it. */
 export function itemNode(id) {
   const t = invType(id);

@@ -6,7 +6,7 @@
  */
 import { nameTag } from '../render/nametags.js';
 import { Anim } from '../world/anim.js';
-import { itemSpec } from '../data/data.js';
+import { forPet, itemInfo, itemSpec } from '../data/data.js';
 import { localTalk } from '../ui/npc/dialogs.js';
 import { lineDelay } from '../combat/effects.js';
 import { Guide } from './guide.js';
@@ -20,6 +20,7 @@ import { settings } from '../app/settings.js';
 import { MAGIC_GUARDS, POWER_GUARDS, DRAGON_SOUL, TICK, BULLSEYE, WEAPON_IMMUNE, MAGIC_IMMUNE, immuneTo, guarded, skillHurts, CHAT_COLORS } from '../game/shared.js';
 import { PET_SLOTS, SHARED_PET_SLOTS, MESO_ID, equipSlotFor } from '../game/game.js';
 
+const PET_CANT_WEAR = 'The pet is unable to wear the equipment.';
 const PET_FLAGS = ['pickupMeso', 'pickupItem', 'pickupOthers', 'longRange', 'sweepForDrop', 'consumeHP', 'consumeMP', 'ignorePickup'];
 const PET_GONE = { 1: "The pet went back home because it's hungry.", 2: "The pet's magical time has run out, and so it has turned back into a doll.", 3: 'You cannot use pet here.' };
 const PET_DOLL_TIME = 0x0217E646BB058000n;   // a dateDead from 2079 on: a doll
@@ -83,6 +84,7 @@ export class GameCompanions {
         if (!it) continue;
         const info = this.petEquipInfo(it.id);
         if (!info) { pending = true; continue; }
+        if (!forPet(info, pet.id)) continue;   // (it stands where another wore it)
         for (const k of PET_FLAGS) if (Number(info[k])) f[k] = true;
       }
       if (pending) return f;
@@ -95,7 +97,11 @@ export class GameCompanions {
     if (!m.has(id)) { m.set(id, null); this.assets.json(`Character/PetEquip/${pad(id, 8)}.img`).then((n) => { m.set(id, n?.info || {}); this.petFlagCache = null; }); }
     return m.get(id);
   }
-  petRing(pet, ring) { return pet.mine ? !!this.inventory?.equipped?.[PET_SLOTS[pet.slot]?.[ring]] : ring === 'label' ? pet.nameTagOn : pet.balloonOn; }
+  petRing(pet, ring) {
+    if (!pet.mine) return ring === 'label' ? pet.nameTagOn : pet.balloonOn;
+    const it = this.inventory?.equipped?.[PET_SLOTS[pet.slot]?.[ring]];
+    return !!it && forPet(this.petEquipInfo(it.id), pet.id);
+  }
 
   /**
    * Double-click a pet: send it home, or summon it (with Follow the Lead, asking whether it becomes the Boss Pet).
@@ -254,6 +260,7 @@ export class GameCompanions {
     if (!id || pet.drawAct() === 'basket') return;
     const m = (this.petEquipArt ??= new Map()), k = `${id}`;
     if (!m.has(k)) { m.set(k, null); this.assets.json(`Character/PetEquip/${pad(id, 8)}.img`).then(async (n) => { if (n) await this.assets.preload(allCanvases(n)); m.set(k, n); }); }
+    if (!forPet(m.get(k)?.info, pet.id)) return;
     const fr = frames(m.get(k)?.[pet.id]?.[pet.drawAct()]), f = fr[pet.frame];
     if (!f || !this.assets.ready(f)) return;
     const eo = f.origin || [0, 0];
@@ -474,9 +481,9 @@ export class GameCompanions {
     let dst = equipSlotFor(id);
     if (!dst) return;
     if (pets[1] && !SHARED_PET_SLOTS.includes(dst)) {
-      const cat = Math.floor(id / 10000), ks = [];
-      for (let k = 0; k < 3; k++) if (pets[k] && ((await this.petWears(id, pets[k])) || cat === 181 || id === 1822000 || id === 1832000)) ks.push(k);
-      if (!ks.length) return;
+      const cat = Math.floor(id / 10000), ks = [], info = await itemInfo(this.assets, id);
+      for (let k = 0; k < 3; k++) if (pets[k] && ((await this.petWears(id, pets[k])) || ((cat === 181 || id === 1822000 || id === 1832000) && forPet(info, pets[k].id)))) ks.push(k);
+      if (!ks.length) { if (info?.forPets) this.windows.notice(PET_CANT_WEAR); return; }
       let k = ks[0];
       if (ks.length > 1) {
         const i = await this.windows.selectPet('Please select the pet you would like to put the pet equipment on.', ks.map((k) => {
@@ -499,7 +506,7 @@ export class GameCompanions {
   async petWears(id, pet) {
     if (!pet || Math.floor(id / 10000) !== 180 || id % 1000 >= 100 || Math.floor(pet.id / 10000) !== 500) return false;
     const art = await this.assets.json(`Character/PetEquip/${pad(id, 8)}.img`);
-    return Object.keys(art || {}).some((k) => Math.floor(k / 10000) === 500 && k % 1000 === pet.id % 1000);
+    return forPet(art?.info, pet.id) && Object.keys(art || {}).some((k) => Math.floor(k / 10000) === 500 && k % 1000 === pet.id % 1000);
   }
   /**
    * What stops pet equipment going into pet slot `dst`, or null: the accessory must be made for that pet, the rings
@@ -508,9 +515,11 @@ export class GameCompanions {
    */
   async petSlotRefusal(id, dst) {
     const k = PET_SLOTS.findIndex((s) => Object.values(s).includes(dst));
+    if (k < 0 && !SHARED_PET_SLOTS.includes(dst)) return null;
+    const S = PET_SLOTS[k], pet = this.petsOf(this.player.id)[Math.max(k, 0)];   // (the potion pouches are the lead pet's)
+    if (pet && dst !== S?.acc && !forPet(await itemInfo(this.assets, id), pet.id)) return PET_CANT_WEAR;
     if (k < 0) return null;
-    const S = PET_SLOTS[k], pet = this.petsOf(this.player.id)[k];
-    const none = 'You do not currently have a pet that is alive.', cant = 'The pet is unable to wear the equipment.';
+    const none = 'You do not currently have a pet that is alive.', cant = PET_CANT_WEAR;
     if (dst === S.acc) return (await this.petWears(id, pet)) ? null : cant;
     if (dst === S.label || dst === S.quote) return !pet ? none : Number(pet.info[dst === S.label ? 'nameTag' : 'chatBalloon']) ? null : cant;
     if (dst === S.boots || dst === S.binocular || dst === S.scales) { if (pet) pet.lootPauseAt = performance.now(); return null; }

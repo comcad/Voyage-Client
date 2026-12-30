@@ -4,7 +4,7 @@
  * These are CashShopWin's own methods, kept in a class of their own by subject: cashshop.js copies them onto
  * CashShopWin, so `this` in them is the Cash Shop window.
  */
-import { invType, itemInfo } from '../../../data/data.js';
+import { forPet, invType, itemInfo } from '../../../data/data.js';
 import { sfx } from '../../../data/audio.js';
 import { pad } from '../../../data/assets.js';
 import { uiText, wrapText } from '../../kit/wzui.js';
@@ -177,11 +177,11 @@ export class CsBuying {
         const spec = cat === 524 ? (await a.json('Item/Cash/0524.img'))?.[pad(id, 8)]?.spec : null, ok = new Set(Object.values(spec || {}).map(Number));
         const names = unfit((p) => !!spec && ok.has(p.id));
         if (names) return `${names}\nThis item cannot be used by the\npet you're currently raising.\nAre you sure you want to make the purchase?`;
-      } else if (cat === 180) {
+      } else if (cat >= 180 && cat <= 183 && (cat === 180 || (await itemInfo(a, id))?.forPets)) {   // (and a tool or a ring that is only for some pets)
         if (!pets.length) return 'Only pets are allowed to wear this item.\nAre you sure you want to purchase this item?';
         const art = await a.json(`Character/PetEquip/${pad(id, 8)}.img`);
         const fits = new Set(Object.keys(art || {}).filter((k) => Math.floor(k / 10000) === 500).map((k) => k % 1000));
-        const names = unfit((p) => Math.floor(p.id / 10000) === 500 && fits.has(p.id % 1000));
+        const names = unfit((p) => Math.floor(p.id / 10000) === 500 && (cat !== 180 || fits.has(p.id % 1000)) && forPet(art?.info, p.id));
         if (names) {
           return pets.length >= 2 ? 'One or more of your pets cannot equip\nthis item.\nContinue with purchase?'
             : `${names}\nThe current pet you have\ncannot wear this item.\nAre you sure you want to purchase this item?`;

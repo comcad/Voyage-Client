@@ -1,4 +1,4 @@
-import { jobName } from '../../data/data.js';
+import { forPet, jobName } from '../../data/data.js';
 import { pad, frames } from '../../data/assets.js';
 import { commodities } from '../../data/commodity.js';
 import { nameTag } from '../../render/nametags.js';
@@ -183,7 +183,7 @@ export class CharInfoWin extends Win {
     this.petArt = []; this.petFirst = 0;
     (info.pets || []).forEach((p, k) => mgr.assets.json(`Item/Pet/${p.id}.img`).then(async (n) => {
       const body = frames(n?.stand0).filter((f) => f?._canvas);
-      const acc = p.equip ? frames((await mgr.assets.json(`Character/PetEquip/${pad(p.equip, 8)}.img`))?.[p.id]?.stand0) : [];
+      const art = p.equip ? await mgr.assets.json(`Character/PetEquip/${pad(p.equip, 8)}.img`) : null, acc = forPet(art?.info, p.id) ? frames(art?.[p.id]?.stand0) : [];
       await mgr.assets.preload([...body, ...acc.filter((f) => f?._canvas)]);
       if (body.length) this.petArt[k] = { body, acc };
     }));
