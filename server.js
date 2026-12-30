@@ -115,7 +115,14 @@ const serveSheets = (web, guard = (req, res, next) => next()) => {
 };
 serveSheets(app);
 // what the customs folder holds for the game server alone (monsters' drops, NPC scripts) is never handed out
-app.use(['/assets/server', '/assets/scripts'], (req, res) => res.status(404).end());
+// (however its address is written: it is looked at the way the files are found by it)
+const PRIVATE = /^\/(?:customs\/+)?(?:server|scripts)(?:\/|$)/i;
+app.use('/assets', (req, res, next) => {
+  let at;
+  try { at = path.posix.normalize(`/${decodeURIComponent(req.path).replace(/\\/g, '/')}`); } catch { at = null; }
+  if (at === null || PRIVATE.test(at)) { res.status(404).end(); return; }
+  next();
+});
 app.use('/assets', express.static(customs.dir, { maxAge: '1d', dotfiles: 'allow' }));   // the customs first
 app.use('/assets', express.static(path.join(__dirname, 'own'), { maxAge: '1d' }));   // pictures of the client's own, which no assets have
 app.use('/assets', express.static(ASSETS_DIR, { maxAge: '1d', fallthrough: false, dotfiles: 'allow' }), (err, req, res, next) => {
