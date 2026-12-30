@@ -243,6 +243,12 @@ export class GameCasting {
       this.fx.push({ anim, follow: ent, keep: () => keep() || done() });
     });
   }
+  /** Another player's Dojo buff (`key`, on until it is cancelled): the skill's `repeat`, their own job line's, loops on them. */
+  dojoLoop(rp, key, skill) {
+    if (rp[key]) return;
+    rp[key] = true;
+    this.loopSkillEffect(beginnerOf(rp.job || 0) * 10000 + skill, rp, 'repeat', () => rp[key] && this.others.get(rp.id) === rp, 1, true);
+  }
   /** `branch` of skill id looping on `ent` while keep() holds, at `rate`; `fixed`: never mirrored. */
   async loopSkillEffect(id, ent, branch, keep, rate = 1, fixed = false) {
     const node = await this.skills?.ensure(id);

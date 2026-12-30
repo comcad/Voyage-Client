@@ -69,7 +69,7 @@ const ROOM_ERRORS = { 1: 'The room is already closed.', 2: "You can't enter the 
   21: "You don't have enough mesos to enter.", 22: 'The password is incorrect.', 24: 'This item has expired.' };
 const RIDING_MASK = 0x20000000000000n;
 // other players' buff bits: Soul Arrow, Weapon Charge (second long); Energy Charge, Dash, Speed Infusion (first long)
-const SOUL_ARROW_MASK = 0x1000000000000n, WEAPON_CHARGE_MASK = 0x40000000000000n;
+const SOUL_ARROW_MASK = 0x1000000000000n, WEAPON_CHARGE_MASK = 0x40000000000000n, DOJO_POWER_MASK = 0x8000000n, DOJO_INVINCIBLE_MASK = 0x10000000n;
 const ENERGY_MASK = 1n << 50n, DASH_MASK = 3n << 51n, INFUSION_MASK = 1n << 54n;
 // another player's level up, job change, quest clear, monster card and item level up, heard in full
 const FOREIGN_SOUND = { 0: 'Game/LevelUp', 7: 'Game/Portal', 8: 'Game/JobChanged', 9: 'Game/QuestClear', 0x0d: 'Game/mCardGet', 0x0f: 'Game/ItemLevelUp' };
@@ -704,6 +704,8 @@ export class GameHandlers {
         if (hi & DASH_MASK) rp.dash = 0;
         if (hi & INFUSION_MASK) rp.speedInfusion = 0;
         if (lo & BARRIER_MASK) rp.barrier = false;
+        if (lo & DOJO_POWER_MASK) rp.dojoPower = false;
+        if (lo & DOJO_INVINCIBLE_MASK) rp.dojoInvincible = false;
       })),
       // a mount's level / exp / tiredness; levelling up plays the pet level-up effect on its rider (the client's)
       mountInfo: later(async (id, level, exp, tired, up) => {
@@ -734,6 +736,8 @@ export class GameHandlers {
         if (st.partyBooster) rp.speedInfusion = st.partyBooster.value;
         if (st.energyCharged) { rp.energy = st.energyCharged.value; this.energyAura(rp, st.energyCharged.reason); }
         if (st.barrier) { rp.barrier = true; this.barrierShield(rp); }
+        if (st.dojoPower) this.dojoLoop(rp, 'dojoPower', 1011);
+        if (st.dojoInvincible) this.dojoLoop(rp, 'dojoInvincible', 1010);
       })),
       // Hypnotize: the last monster put under it is the one whose attacks count; its end clears that, whichever it was
       // Hypnotize put on a monster makes it the one Hypnotized monster that counts, with no target; any monster's
@@ -886,7 +890,7 @@ export class GameHandlers {
         }
         this.buffs.push({ source: b.source, until: Date.now() + b.duration, dur: b.duration, m1: b.m1, m2: b.m2, iconFlags, hbHp: b.hbHp, hbMp: b.hbMp, sharpEyes: b.sharpEyes, speed: b.speed, jump: b.jump,
           watk: b.watk, matk: b.matk, hands: b.hands, acc: b.acc, booster: b.booster, infusion: b.infusion, mapleWarrior: b.mapleWarrior, combo: b.combo, stance: b.stance, wdef: b.wdef, mdef: b.mdef, avoid: b.avoid,
-          invincible: b.invincible, infinity: b.infinity, concentrate: b.concentrate });
+          invincible: b.invincible, infinity: b.infinity, concentrate: b.concentrate, dojoPower: b.dojoPower, dojoInvincible: b.dojoInvincible });
       },
       cancelBuff: (m1, m2) => {
         if (BigInt.asUintN(64, BigInt(m1)) & RIDING_MASK) { if (this.riding?.item) this.mountArt(this.player, this.riding.item); this.riding = null; }

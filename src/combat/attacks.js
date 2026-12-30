@@ -1097,6 +1097,7 @@ export class GameAttacks {
     if (!c && m.status?.second & HARD_SKIN) return { d: 0, c: false };   // Hard Skin: only criticals get through
     // Bullseye: x% more on the monster Homing Beacon marked, once it is learned
     if (m === this.beaconMob && this.skills.level(BULLSEYE)) d = (d * ((Number(this.skills.levelData(BULLSEYE)?.x) || 0) + 100)) / 100;
+    d = (d * this.dojoPower()) / 100;
     return { d: Math.min(199999, Math.max(1, Math.trunc(d))), c };
   }
   /**
@@ -1161,8 +1162,11 @@ export class GameAttacks {
     const wi = this.windows?.info?.(this.weaponId()), key = { I: 'incRMAI', F: 'incRMAF', L: 'incRMAL', S: 'incRMAS', H: 'incRMAH' }[elem];
     if (wi && key) { const w = Number(wi[key] ?? wi.elemDefault ?? 100); d *= (w > 0 ? w : 0) * 0.01; }
     if (takenPct(m)) d *= (takenPct(m) + 100) * 0.01;
+    d *= this.dojoPower() * 0.01;
     return { d: Math.trunc(clamp(d, 1, 199999)), c };
   }
+  /** What the Dojo's Power Explosion makes of your damage, in %, while it lasts (100 without it). */
+  dojoPower() { const now = Date.now(); return this.buffs?.find((b) => b.dojoPower && b.until > now)?.dojoPower || 100; }
   /** Your accuracy x 100 / (255 + 10 a level the monster has over you), x 0.7-1.3, under its avoid: a miss. */
   accuracyMiss(info, over, m = null) {
     const now = Date.now(), accBuff = Math.max(0, ...(this.buffs || []).filter((b) => b.acc && b.until > now).map((b) => b.acc));

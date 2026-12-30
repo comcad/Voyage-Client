@@ -166,6 +166,8 @@ export class ChannelCharacter {
    // BuffStat.MONSTER_RIDING, in the first mask
     const INVINCIBLE = 0x800000000000n;
    // BuffStat.INVINCIBLE (Invincible's x%: physical damage taken less that)
+    const DOJO_POWER = 0x8000000n, DOJO_INVINCIBLE = 0x10000000n;
+   // BuffStat.BERSERK_FURY / DIVINE_BODY
     const HOMING = 0x80000000000000n;
    // Homing Beacon, in the first mask
     const popcount = (big) => { let n = 0; for (let v = big; v; v &= v - 1n) n++; return n; };
@@ -309,6 +311,9 @@ export class ChannelCharacter {
       if (pick === normal && n === 1 && mask === 0x100n) { r.pos = start; b.shadowStars = r.short(); }
       // Power Stance / Freeze Standing: its one stat is the % chance not to be knocked back
       if (mask & STANCE) b.stance = late(STANCE) ?? undefined;
+      // the Dojo's Power Explosion (its % of your damage) and Invincibility (on)
+      if (mask & DOJO_POWER) b.dojoPower = late(DOJO_POWER) ?? undefined;
+      if (mask & DOJO_INVINCIBLE) b.dojoInvincible = !!late(DOJO_INVINCIBLE);
       // Sharp Eyes' one stat is (critical rate << 8 | critical damage)
       const eyes = late(SHARP_EYES);
       if (eyes !== null) b.sharpEyes = { rate: eyes >> 8, dmg: eyes & 0xff };

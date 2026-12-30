@@ -355,7 +355,10 @@ export class GameMonsters {
     if (damage > 0 && this.chakra) damage = Math.max(1, Math.trunc((damage * this.chakra.x) / 100));
     // Shadow Shifter: at its prop chance the blow (hit or miss) is dodged - no number, no knock-back
     const shifter = SHIFTERS[this.stats?.job];
-    if (shifter && this.skills.level(shifter) && !((this.map?.info?.fieldLimit || 0) & 2) && Math.random() * 100 < (this.skills.levelData(shifter)?.prop || 0)) {
+    // the Dojo's Invincibility: every blow, a deadly one too, is a MISS
+    const invincible = this.buffs?.some((b) => b.dojoInvincible && b.until > Date.now());
+    if (invincible) damage = 0;
+    if (!invincible && shifter && this.skills.level(shifter) && !((this.map?.info?.fieldLimit || 0) & 2) && Math.random() * 100 < (this.skills.levelData(shifter)?.prop || 0)) {
       this.net.takeDamage({ damage: -1, mobId: m.spawn.id, oid: m.oid, direction: fromRight ? 1 : 0, from, element });
       this.playSkillEffect(shifter, p, false, 'special');
       setExpression(p, 2, HIT_FACE_TIME);

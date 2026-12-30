@@ -21,7 +21,7 @@ const CHARGE_SKILLS = new Set([22121000, 22151001, 2121001, 2221001, 2321001, 52
 const REMOTE_STATS = [[7, -1, 'speed'], [21, 1, 'combo'], [22, 4, 'weaponCharge'], [17, 4, 'stun'], [20, 4, 'darkness'],
   [19, 4, 'seal'], [30, 4, 'weakness'], [31, 4, 'curse'], [18, 'poison', 'poison'], [26, 0, 'shadowPartner'],
   [10, 0, 'darkSight'], [16, 0, 'soulArrow'], [33, 2, 'morph'], [49, 2, 'ghost'], [39, 4, 'attract'], [40, 4, 'spiritJavelin'],
-  [46, 4], [50, 4, 'barrier'], [62, 4], [51, 4, 'reverseInput'], [53, 4], [54, 4], [55, 4], [56, 4], [59, 0], [60, 0],
+  [46, 4], [50, 4, 'barrier'], [62, 4], [51, 4, 'reverseInput'], [53, 4], [54, 4], [55, 4], [56, 4], [59, 0, 'dojoPower'], [60, 0, 'dojoInvincible'],
   [66, 0, 'windWalk'], [73, 4], [75, 4], [76, 4], [77, 4]];
 const remoteBit = (i) => (i < 32 ? [1, i + 32] : i < 64 ? [1, i - 32] : i < 96 ? [0, i - 32] : [0, i - 96]);
 const DISEASE_STATS = new Set(['stun', 'darkness', 'seal', 'weakness', 'curse', 'poison', 'attract', 'reverseInput', 'undead']);
@@ -109,6 +109,7 @@ export class ChannelPlayers {
         } catch { berserk = false; }
       }
       this.emit('spawnPlayer', { id, level, name, guild, emblem, job, look, morph: morphId, ghost, itemEffect, hearts, chair, mount, mountInfo, x: pos.x, y: pos.y, stance, fh, pets, box, chalk, rings, cards, combo, berserk, team, hidden: !!(st.darkSight || st.windWalk), partner: !!st.shadowPartner });
+      if (st.dojoPower || st.dojoInvincible) this.emit('foreignBuffs', id, { dojoPower: st.dojoPower, dojoInvincible: st.dojoInvincible });
     });
     on(S.REMOVE_PLAYER_FROM_MAP, (r) => this.emit('removePlayer', r.int()));
     // another player sat on a chair item (0: stood up); yours: 0 makes you stand, 1 + a seat confirms a map seat
