@@ -115,7 +115,7 @@ export class Reactor {
       const node = this.hitNode(this.old, this.idx);
       if (!node) return;
       this.anim = new Anim(node, false); this.frozen = false;
-      sfx.play(`Reactor/${pad(this.id, 7)}/${this.old}/Hit`, { volume: this.volumeAt?.(this.x, this.y) ?? 1 });
+      sfx.play(`Reactor/${Number(this.id)}/${this.old}/Hit`, { volume: this.volumeAt?.(this.x, this.y) ?? 1 });
       return;
     }
     this.anim = this.idleAnim();
