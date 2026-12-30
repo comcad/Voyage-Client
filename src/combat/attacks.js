@@ -119,6 +119,9 @@ const ENERGY_BLOWS = new Set([5111002, 5111004, 15101005, 15111001]);
 const SUPER_ONLY = new Set([5121004, 5121005]), SUPER_TRANSFORMATION = 5121003;
 /** Elemental Boost (Corsair): its damage % adds to Flamethrower's and Ice Splitter's. */
 const ELEMENTAL_BOOST = 5220001;
+/** The field types a skill everyone has goes off on, by its number in the beginner's book: the Dojo's three, Rage of Pharaoh. */
+const ARENA_FIELDS = { 1009: [14, 18], 1010: [14, 18], 1011: [14, 18], 1020: [23] };
+const arenaFields = (id) => ([0, 1000, 2000, 2001].includes(Math.floor(id / 10000)) ? ARENA_FIELDS[id % 10000] : undefined);
 const BAMBOO_RAINS = new Set([1009, 10001009, 20001009, 20011009]), PHARAOHS = new Set([1020, 10001020, 20001020, 20011020]), COMBO_TEMPEST = 21120006;
 /** Skills a map that forbids movement skills (fieldLimit 0x2) refuses: Rush, Assaulter, Assassinate, Ninja Storm, the Brawler / Thunder Breaker dashes, Snatch, Recoil Shot and the Aran's. */
 const MOVE_LIMITED = new Set([1121006, 1221007, 1321003, 4211002, 4221001, 4121008, 5101002, 5101004, 15101003, 5121005,
@@ -259,6 +262,9 @@ export class GameAttacks {
     const sb = this.skills, lv = sb.level(id);
     // nothing without a level in it (the key's own skill's too); one of another job's goes by its level as well
     if (!lv || (base !== null && !sb.usable(base))) return false;
+    // everyone has the Dojo's skills and Rage of Pharaoh, but they go off only on the Dojo's fields and in the Pyramid
+    const fields = arenaFields(id);
+    if (fields && !fields.includes(Number(this.map?.info?.fieldType))) { this.notice('You cannot use that skill on this map.'); return false; }
     if ([1007, 10001007, 20001007, 20011007].includes(id)) { openMaker(this); return true; }   // the Maker opens its window
     if ([1003, 10001003, 20001003, 20011003].includes(id)) { openLegendary(this); return true; }   // so does Legendary Spirit
     const kind = sb.kind(id, this.weaponId());
