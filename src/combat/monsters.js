@@ -114,6 +114,7 @@ export class GameMonsters {
     const hidden = this.hidden() && !((this.map?.info?.fieldLimit || 0) & 2);
     if (performance.now() < (this.boomerangUntil || 0)) return;
     if (this.obstacleHurt(this.playerBody(), dx, dy)) return;
+    this.cloudHurt();
     // your body joined with where you were the frame before, against each monster's touch box (they must overlap,
     // not just meet)
     const pb = this.playerBody(last), meets = (b) => Math.max(b.left, pb.left) < Math.min(b.right, pb.right) && Math.max(b.top, pb.top) < Math.min(b.bottom, pb.bottom);
@@ -417,6 +418,27 @@ export class GameMonsters {
     // before it's over
     this.invincible = HIT_PROTECTION; this.missed = false;
     return true;
+  }
+  /**
+   * A monster's cloud (Poison Mist, 131) hurts who stands in it: with your feet in its box, once a second, the skill's
+   * x, less what Achilles takes off. It throws nobody and gives no protection after it; in a Smokescreen it does nothing.
+   */
+  cloudHurt() {
+    const now = performance.now(), p = this.player;
+    if (now - (this.cloudAt || 0) <= 1000 || this.inSmokescreen()) return;
+    const x = Math.round(p.x), y = Math.round(p.y);
+    const d = [...(this.mists?.values() || [])].find((m) => m.kind === 0 && m.hurts > 0 && now >= m.start && x >= m.left && x < m.right && y >= m.top && y < m.bottom);
+    if (!d) return;
+    const shown = d.hurts - Math.trunc((d.hurts * (1000 - this.achilles())) / 1000);
+    this.cloudAt = now;
+    this.net.takeCloudDamage(d.hurts, d.skill, d.level);
+    this.petHitPots(null, shown, -2);
+    this.vfx?.damage(p, [shown], 'violet');
+  }
+  /** What Achilles (an Aran's High Defense) leaves of a blow, in 1000: 1000 without it. */
+  achilles() {
+    const id = { 112: 1120004, 122: 1220005, 132: 1320005, 2112: 21120004 }[this.stats?.job];
+    return (id && this.skills?.level(id) && Number(this.skills.levelData(id)?.x)) || 1000;
   }
   /**
    * Inside a Smokescreen that has begun, yours or a party member's (your feet in its box): monsters' blows and

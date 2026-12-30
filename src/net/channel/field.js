@@ -139,6 +139,10 @@ export class ChannelField {
   takeObstacleDamage(damage, disease = 0) {
     this.send(new PacketWriter(C.TAKE_DAMAGE).int(Date.now() | 0).byte(-3).byte(0).int(damage).short(disease).byte(0));
   }
+  /** A monster's cloud hurt you: -4, its element, the damage, which skill it is of (skill << 8 | level), then 2. */
+  takeCloudDamage(damage, skill, level, element = 0) {
+    this.send(new PacketWriter(C.TAKE_DAMAGE).int(Date.now() | 0).byte(-4).byte(element).int(damage).short((skill << 8) | level).byte(2));
+  }
   enterPortal(name) { this.send(new PacketWriter(C.CHANGE_MAP).byte(0).int(-1).string(name).byte(0).byte(0).byte(0)); }
   /** CHANGE_MAP_SPECIAL: field key, portal name, where you stand. */
   scriptPortal(name, pos = { x: 0, y: 0 }) { this.send(new PacketWriter(C.CHANGE_MAP_SPECIAL).byte(0).string(name).short(pos.x).short(pos.y)); }

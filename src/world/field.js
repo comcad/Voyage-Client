@@ -651,7 +651,9 @@ export class GameField {
     // it acts from its delay x 100ms on (the client's start time, at least 1); type 3 is an item's (5281xxx), its tiles
     // from Item/Cash/0528.img/<id>/tile
     const start = performance.now() + (d.delay || 0) * 100;
-    const node = d.kind === 0 ? (await this.mobSkillLevel(d.skill, d.level))?.tile
+    const lv = d.kind === 0 ? await this.mobSkillLevel(d.skill, d.level) : null;
+    if (d.skill === 131 || d.skill === 130) d.hurts = Number(lv?.x) || 0;   // (what it costs who stands in a monster's cloud: cloudHurt)
+    const node = d.kind === 0 ? lv?.tile
       : d.kind === 3 ? (await this.assets.json('Item/Cash/0528.img'))?.[pad(d.skill, 8)]?.tile
         : (await this.skills?.ensure(d.skill))?.tile;
     const kinds = Object.keys(node || {}).filter((k) => /^\d+$/.test(k)).map((k) => node[k]);
