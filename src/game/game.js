@@ -608,6 +608,7 @@ export class Game {
     const dark = this.darkness;
     if (dark > 0) { ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
     this.drawnDark = dark;
+    this.statusBar?.dim(dark);
     lap('ui');
     deep?.settled(this.canvas);
   }
@@ -622,6 +623,7 @@ export class Game {
     this.ctx.fillStyle = `rgba(0,0,0,${1 - (1 - k) / (1 - was)})`;
     this.ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     this.drawnDark = k;
+    this.statusBar?.dim(k);
   }
 }
 

@@ -179,6 +179,13 @@ export class StatusBar {
 
   /** Lay the chat field over the canvas: box = the canvas' on-screen rect relative to the UI layer. */
   place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); this.placeEmoji(); }
+  /** The screen is k (0 to 1) of the way to black, on the way to another map: what lies over the canvas goes along. */
+  dim(k) {
+    if (k === this.dimmed) return;
+    this.dimmed = k;
+    const e = this.emoji;
+    for (const [el, full] of [[this.chat?.el, 1], [e?.btn, 0.85], [e?.list, 1]]) if (el) el.style.opacity = k ? String(full * (1 - k)) : '';
+  }
   /** The emoji button right after the chat field, wherever that is, and its list over it. */
   placeEmoji() {
     const e = this.emoji, s = this.chat.el.style;
