@@ -140,6 +140,9 @@ function save(k, v) { try { localStorage.setItem(k, v); } catch { /* storage off
 
 export const music = new Music();
 
+/** How long a sound file that didn't download is left alone before it is asked for again, in ms. */
+const RETRY = 2000;
+
 /**
  * Sound effects from Sound.wz, e.g. sfx.play('Game/Jump'), 'Mob/0100100/Damage', 'Skill/1001004/Use'.
  * Web Audio so effects overlap and start instantly; each <img>.img.json index is fetched once and
@@ -189,8 +192,7 @@ class Sfx {
     const dir = full ? full[1] : 'Sound';
     const [img, ...parts] = full ? [full[2], ...full[3].split('/')] : path.split('/');
     const key = `${dir}/${img}`;
-    if (!this.imgs.has(key)) this.imgs.set(key, fetch(`/assets/${dir}/${img}.img.json${version(`${dir}/${img}.img`)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
-    const root = await this.imgs.get(key);
+    const root = await this.kept(this.imgs, key, `/assets/${dir}/${img}.img.json${version(`${dir}/${img}.img`)}`, (r) => r.json());
     let stack = [], node = root;
     for (let i = 0; i < parts.length && node; i++) {
       node = node[parts[i]];
@@ -207,11 +209,25 @@ class Sfx {
   async buffer(path) {
     const url = await this.resolve(path);
     if (!url) return null;
-    if (!this.buffers.has(url)) {
-      this.buffers.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
-        .then((b) => (b && this.context() ? this.ctx.decodeAudioData(b) : null)).catch(() => null));
+    return this.kept(this.buffers, url, url, async (r) => {
+      const b = await r.arrayBuffer();
+      return this.context() ? this.ctx.decodeAudioData(b).catch(() => null) : null;
+    });
+  }
+
+  /**
+   * What `read` makes of a file, kept in `map` under `key`. A file that isn't there is null for good; one that didn't
+   * come (the connection or the server was away) is null for now, and asked for again by a sound RETRY ms later.
+   */
+  kept(map, key, url, read) {
+    if (!map.has(key)) {
+      map.set(key, fetch(url).then((r) => {
+        if (r.ok) return read(r);
+        if (r.status === 404) return null;
+        throw new Error(`${r.status}`);
+      }).catch(() => { setTimeout(() => map.delete(key), RETRY); return null; }));
     }
-    return this.buffers.get(url);
+    return map.get(key);
   }
 
   /** Resolves true when the sound exists (even if muted or not yet unlocked), false when it doesn't. */
