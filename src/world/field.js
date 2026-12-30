@@ -909,7 +909,7 @@ export class GameField {
           const anim = new Anim(node, true);
           anim.defaultDelay = 120;
           if (!anim.frames.length) continue;
-          layers.push({ anim, front: Number(node.z ?? 3) >= 0 });
+          layers.push({ anim, front: Number(node.z ?? 3) >= 0, head: Number(node.pos) === 1, fixed: !!Number(node.fixed) });
         }
         await this.assets.preload(layers.flatMap((l) => l.anim.frames));
         this.chairs.set(id, layers.length ? layers : null);
@@ -918,18 +918,12 @@ export class GameField {
     return this.chairs.get(id);
   }
   /**
-   * A chair's layers behind its sitter (front false) or in front of them, flipped with them. Every layer of a chair
-   * hangs on one point, each by its own origin; that point sits so the first layer's first picture rests its bottom
-   * on their feet (openms's reading: the canvas's height less its origin lifts every chair onto the floor; not a
-   * recovered rule).
+   * A chair's layers behind its sitter (front false) or in front of them, flipped with them unless fixed. Each hangs by
+   * its own origin: with pos 1 from their head (the brow, `parts.brow`), else from their feet.
    */
-  drawChair(ctx, id, sx, sy, facingRight, front = false) {
-    const layers = this.chairArt(id);
-    if (!layers) return;
-    const n0 = layers[0].anim.frames[0], img0 = this.assets.image(n0);
-    if (!img0) return;
-    const ay = sy - (img0.height - (n0.origin?.[1] || 0));
-    for (const { anim, front: f } of layers) {
+  drawChair(ctx, id, sx, sy, facingRight, parts, front = false) {
+    const brow = parts?.brow || [0, -52];
+    for (const { anim, front: f, head, fixed } of this.chairArt(id) || []) {
       if (f !== front) continue;
       const delay = (fr) => (fr.delay ?? anim.defaultDelay) || anim.defaultDelay;
       const total = anim.frames.reduce((t, fr) => t + delay(fr), 0);
@@ -937,9 +931,9 @@ export class GameField {
       for (const fr of anim.frames) { if (t < delay(fr)) { n = fr; break; } t -= delay(fr); }
       const img = this.assets.image(n);
       if (!img) continue;
-      const ox = n.origin?.[0] || 0, top = Math.round(ay - (n.origin?.[1] || 0));
-      if (!facingRight) { ctx.drawImage(img, Math.round(sx - ox), top); continue; }
-      ctx.save(); ctx.translate(Math.round(sx + ox), top); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
+      const x = sx + (head ? (facingRight ? -brow[0] : brow[0]) : 0), ox = n.origin?.[0] || 0, top = Math.round(sy + (head ? brow[1] : 0) - (n.origin?.[1] || 0));
+      if (!facingRight || fixed) { ctx.drawImage(img, Math.round(x - ox), top); continue; }
+      ctx.save(); ctx.translate(Math.round(x + ox), top); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
     }
   }
   /** A trap's new state, with its sound (Sound/Field.img/<sfx>) where it stands. */

@@ -330,7 +330,7 @@ export class GameDraw {
     const gx = ghost ? ghost.x - ent.x : 0, gy = ghost ? ghost.y - ent.y : 0;
     const sx = ent.x + gx - cam.x, sy = ent.y + gy - cam.y;
     const chair = local ? ent.seat?.item : ent.action === 'sit' && ent.chair;
-    if (chair) this.drawChair(ctx, chair, sx, sy, ent.facingRight);
+    if (chair) this.drawChair(ctx, chair, sx, sy, ent.facingRight, parts);
     // while protected after a hit, alternate gray and normal every 60ms, as the original does (never a ghost)
     const blink = local && !dead && this.invincible > 0 && !this.missed && Math.floor(this.invincible / 0.06) % 2 === 0;
     if (performance.now() < ((local ? this.boomerangUntil : ent.boomerangUntil) || 0)) return;   // gone mid Boomerang Step
@@ -373,7 +373,7 @@ export class GameDraw {
     }
     drawParts(ctx, this.assets, whole, sx, sy, mirror, (seeThrough ? 0.5 : 1) * (ghost?.alpha ?? 1), !dead, held);
     if (blink) ctx.restore();
-    if (chair) this.drawChair(ctx, chair, sx, sy, ent.facingRight, true);   // its layers in front of them
+    if (chair) this.drawChair(ctx, chair, sx, sy, ent.facingRight, parts, true);   // its layers in front of them
     if (!dead) this.drawMapEffect(ctx, ent, sx, sy);
     this.drawItemFx(ctx, cam, ent, parts, true, gx, gy);
     this.drawEquipFx(ctx, cam, ent, parts, true, gx, gy);
