@@ -13,6 +13,7 @@ import { npcQuestMenu } from '../ui/npc/quests-ui.js';
 import { Reactor, loadReactorImg } from './reactors.js';
 import { pad } from '../data/assets.js';
 import { Footholds } from './physics.js';
+import { mobSource } from './map.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { drawnRight, Game } from '../game/game.js';
@@ -196,8 +197,7 @@ export class GameLife {
   }
   /** Fetches a monster's art ahead of its coming. */
   async fetchMobArt(id) {
-    let src = await this.assets.json(`Mob/${pad(id, 7)}.img`);
-    if (src?.info?.link) src = await this.assets.json(`Mob/${pad(src.info.link, 7)}.img`) || src;
+    const src = await mobSource(this.assets, id);
     const nodes = [], walk = (n) => { if (!n || typeof n !== 'object') return; if (n._canvas) { nodes.push(n); return; } for (const k in n) walk(n[k]); };
     for (const k in src || {}) if (k !== 'info') walk(src[k]);
     this.assets.preload(nodes, null, 1);

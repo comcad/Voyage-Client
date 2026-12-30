@@ -44,6 +44,26 @@ function swing(m, t) {
   };
 }
 
+const mobSources = new WeakMap();   // a monster's own data -> that with the poses it borrows
+/**
+ * A monster's data. info/link names another monster whose poses and attacks it uses (that one may borrow in turn);
+ * everything in info stays its own: what it leaves out is not taken from the other.
+ */
+export async function mobSource(assets, id) {
+  const own = await assets.json(`Mob/${pad(id, 7)}.img`);
+  if (!own?.info?.link) return own;
+  if (mobSources.has(own)) return mobSources.get(own);
+  let art = own;
+  for (let i = 0; i < 5 && art.info?.link; i++) {
+    const next = await assets.json(`Mob/${pad(art.info.link, 7)}.img`);
+    if (!next) break;
+    art = next;
+  }
+  const src = { ...art, info: own.info };
+  if (art !== own) mobSources.set(own, src);
+  return src;
+}
+
 export class GameMap {
   constructor(assets, id) {
     this.assets = assets; this.id = id;
@@ -55,9 +75,9 @@ export class GameMap {
   /** Build an NPC/mob from its WZ data. spawn: {id, x, cy, f, fh, rx0, rx1}. */
   async createLife(kind, spawn) {
     const a = this.assets;
-    let src = await a.json(`${kind}/${pad(spawn.id, 7)}.img`);
+    let src = kind === 'Mob' ? await mobSource(a, spawn.id) : await a.json(`${kind}/${pad(spawn.id, 7)}.img`);
     const hideName = !!Number(src?.info?.hideName);
-    if (src?.info?.link) src = (await a.json(`${kind}/${pad(src.info.link, 7)}.img`)) || src;
+    if (kind !== 'Mob' && src?.info?.link) src = (await a.json(`${kind}/${pad(src.info.link, 7)}.img`)) || src;
     if (!src) return null;
     const strings = this.strings?.[kind];
     const name = strings?.[Number(spawn.id)]?.name || '';
