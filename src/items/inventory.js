@@ -373,7 +373,7 @@ export class GameInventory {
       for (const s of [12, 13, 15, 16]) { const d = -(s + (cash ? 100 : 0)); if (!worn[d]) return d; }
       return null;
     }
-    const dst = equipSlotFor(id);
+    const dst = equipSlotFor(id, 0, this.windows?.info(id));
     return dst && cash && dst > -100 ? dst - 100 : dst;
   }
   /** The most levels a 559xxxx item in the Cash tab lets you equip above your own (its incLEV). */

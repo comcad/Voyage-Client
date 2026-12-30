@@ -71,6 +71,8 @@ export function itemKeyType(tab, id) {
   return null;
 }
 
+/** A pet tool made in the editor: the game's own eight are known by their numbers. */
+export const madeTool = (id) => id > 1812007 && id < 1813000;
 /** Whether a pet equip is for a pet: one made only for some (info/forPets, from the editor) has their numbers; the game's own have no such list. */
 export const forPet = (info, pet) => !info?.forPets || info.forPets[pet] !== undefined;
 

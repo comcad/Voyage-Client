@@ -6,7 +6,7 @@
  */
 import { nameTag } from '../render/nametags.js';
 import { Anim } from '../world/anim.js';
-import { forPet, itemInfo, itemSpec } from '../data/data.js';
+import { forPet, itemInfo, itemSpec, madeTool } from '../data/data.js';
 import { localTalk } from '../ui/npc/dialogs.js';
 import { lineDelay } from '../combat/effects.js';
 import { Guide } from './guide.js';
@@ -478,7 +478,8 @@ export class GameCompanions {
    */
   async equipPet(slot, it) {
     const id = it.id, pets = this.petsOf(this.player.id);
-    let dst = equipSlotFor(id);
+    const made = madeTool(id) ? await itemInfo(this.assets, id) : null;
+    let dst = equipSlotFor(id, 0, made);
     if (!dst) return;
     if (pets[1] && !SHARED_PET_SLOTS.includes(dst)) {
       const cat = Math.floor(id / 10000), ks = [], info = await itemInfo(this.assets, id);
@@ -493,14 +494,15 @@ export class GameCompanions {
         if (i == null) return;
         k = ks[i];
       }
-      dst = equipSlotFor(id, k);
+      dst = equipSlotFor(id, k, made);
     }
     this.equipChecked(slot, it, dst);
   }
   /** Pet equipment dropped on a cell of the Equip window's pet panel: it only goes into the cell it belongs in, for the pet shown. */
   equipPetCell(slot, it, cell, pet) {
     if (!this.handsFree()) return;
-    if (equipSlotFor(it.id, pet) === cell) this.equipChecked(slot, it, cell);
+    if (madeTool(it.id)) itemInfo(this.assets, it.id).then((info) => { if (equipSlotFor(it.id, pet, info) === cell) this.equipChecked(slot, it, cell); });
+    else if (equipSlotFor(it.id, pet) === cell) this.equipChecked(slot, it, cell);
   }
   /** Whether an accessory (1802000-1802099) is made for a pet: its Character/PetEquip img has a node for one with the same id % 1000. */
   async petWears(id, pet) {

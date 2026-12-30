@@ -427,7 +427,7 @@ export class CharInfoWin extends Win {
     for (let i = 0; i <= 51; i++) {
       const id = self ? g.inventory?.equipped?.[-(100 + i)]?.id : look?.equips?.[i];
       if (!id || !(Math.floor(id / 10000) === 181 || id === 1822000 || id === 1832000)) continue;
-      if (id === 1812002 || id === 1812003 || lookSlotPet(i) === k) out.push(id);
+      if (id === 1812002 || id === 1812003 || i === 24 || i === 25 || lookSlotPet(i) === k) out.push(id);
     }
     return out;
   }

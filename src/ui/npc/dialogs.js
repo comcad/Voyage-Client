@@ -1,5 +1,5 @@
 import { pad, frames } from '../../data/assets.js';
-import { invType, itemInfo } from '../../data/data.js';
+import { invType, itemInfo, madeTool } from '../../data/data.js';
 import { drawParts, CharacterLook } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
@@ -1268,7 +1268,7 @@ export function equipCategory(id) {
   const cat = Math.floor(id / 10000);
   if (cat >= 130 && cat < 150) return WEAPON_CATEGORY[cat % 100] || null;
   if (id === 1802100) return 'PET RING';
-  if (cat === 181) return id >= 1812000 && id <= 1812007 ? 'PET EQUIP.' : null;
+  if (cat === 181) return id >= 1812000 && (id <= 1812007 || madeTool(id)) ? 'PET EQUIP.' : null;
   return EQUIP_CATEGORY[cat] || null;
 }
 

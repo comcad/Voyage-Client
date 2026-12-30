@@ -657,9 +657,10 @@ export function equippedIds(equipped) {
 
 /**
  * Where an equip goes when worn: the character's slots (Equip window), or pet `pet`'s (its pet panel): accessory,
- * Label Ring (or Pet Collar), Quote Ring and the ability items; the potion pouches are shared.
+ * Label Ring (or Pet Collar), Quote Ring and the ability items; the potion pouches are shared. `info`: the item's, which
+ * says where a pet tool made in the editor goes (madeTool).
  */
-export function equipSlotFor(id, pet = 0) {
+export function equipSlotFor(id, pet = 0, info = null) {
   const cat = Math.floor(id / 10000), P = PET_SLOTS[pet] || PET_SLOTS[0];
   const map = { 100: -1, 101: -2, 102: -3, 103: -4, 104: -5, 105: -5, 106: -6, 107: -7, 108: -8, 109: -10, 110: -9, 111: -12,
     112: -17, 113: -50, 114: -49, 190: -18, 191: -19 };
@@ -670,6 +671,12 @@ export function equipSlotFor(id, pet = 0) {
   const ability = { 1812000: P.magnet, 1812001: P.pouch, 1812002: SHARED_PET_SLOTS[0], 1812003: SHARED_PET_SLOTS[1], 1812004: P.boots,
     1812005: P.binocular, 1812006: P.scales, 1812007: P.ignore };
   if (ability[id]) return ability[id];
+  if (cat === 181) {
+    // a tool made in the editor goes where the game's tool for the first of the things it does would
+    const at = [['pickupMeso', P.magnet], ['pickupItem', P.pouch], ['consumeHP', SHARED_PET_SLOTS[0]], ['consumeMP', SHARED_PET_SLOTS[1]], ['sweepForDrop', P.boots],
+      ['longRange', P.binocular], ['pickupOthers', P.scales], ['ignorePickup', P.ignore]].find(([k]) => Number(info?.[k]));
+    return at ? at[1] : null;
+  }
   return map[cat] ?? null;
 }
 /** Which pet an equipped slot belongs to (-1: not a pet's; the potion pouches are the lead pet's). */
