@@ -316,11 +316,11 @@ export class GameDraw {
     if (look) look.ghost = ent.ghost || 0;   // (a look built again carries it on)
     // on a mount (not as a ghost: dead clears it): the mount, its saddle and mount equipment, the rider
     // on it; the mount's frames run on their own clock from when its pose last changed
-    const mountId = local ? this.riding?.item : ent.mount, mount = ent.action !== 'dead' && this.mountData(mountId)?.img;
+    const mountId = this.mountSeen(ent), mount = ent.action !== 'dead' && this.mountData(mountId)?.img;
     let parts;
     if (mount) {
       const worn = local ? this.inventory?.equipped || {} : null, eqs = ent.lookData?.equips || {};
-      const gear = (local ? [worn[-19]?.id, worn[-20]?.id] : [eqs[19], eqs[20]]).map((g) => g && this.mountData(g)?.img).filter(Boolean);
+      const gear = (local ? [(worn[-119] || worn[-19])?.id, worn[-20]?.id] : [eqs[19], eqs[20]]).map((g) => g && this.mountData(g)?.img).filter(Boolean);
       const tired = local ? this.player.mountTired : ent.mountTired, pose = mountPose(mountId, ent.action, tired);
       if (ent.mountPose !== pose) { ent.mountPose = pose; ent.mountT0 = performance.now(); }
       parts = composeMounted(look, mount, mountId, ent.action, ent.expr, performance.now() - ent.mountT0, tired, gear);

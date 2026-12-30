@@ -424,13 +424,20 @@ export class GameStats {
    */
   mountRaise(ent = this.player, look = this.look) {
     const action = ent.action || look.standAction();
-    const mountId = ent === this.player ? this.riding?.item : ent.mount, mount = action !== 'dead' && this.mountData(mountId)?.img;
+    const mountId = this.mountSeen(ent), mount = action !== 'dead' && this.mountData(mountId)?.img;
     if (!mount) return [0, 0];
     const riding = composeMounted(look, mount, mountId, action, null, 0, ent.mountTired), n = look.compose(action, 0).navel || [0, 0];
     return [riding.navel[0] - n[0], riding.navel[1] - n[1]];
   }
 
   // ------------------------------------------------------------------ mounts
+  /** The mount somebody is seen on, or nothing: riding a tamed monster (190xxxx) it is the one they show as worn, a cash one over the other. */
+  mountSeen(ent = this.player) {
+    const local = ent === this.player, id = local ? this.riding?.item : ent.mount;
+    if (Math.floor((id || 0) / 10000) !== 190) return id;
+    const worn = this.inventory?.equipped || {};
+    return (local ? (worn[-118] || worn[-18])?.id : ent.lookData?.equips?.[18]) || id;
+  }
   /**
    * A mount's art (Character/TamingMob/<id>.img) and its riding stats (TamingMob/<info/tamingMob>.img/info: speed,
    * jump, fatigue), loaded once; null until ready.
