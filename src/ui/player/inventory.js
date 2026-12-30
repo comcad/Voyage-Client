@@ -3,6 +3,7 @@
  */
 import { isCanvas } from '../../data/assets.js';
 import { sfx } from '../../data/audio.js';
+import { isHitNumbers, wearHits } from '../../combat/hit-numbers.js';
 import { drawTabStrip, tabAt, Win, lineTip, allCanvases } from '../kit/win.js';
 
 // ==================================================================== Item inventory
@@ -14,6 +15,12 @@ import { drawTabStrip, tabAt, Win, lineTip, allCanvases } from '../kit/win.js';
 const FULL_W = 603, SMALL_W = 175;
 /** BtCashshop's Cash Shop item, by tab: the slot expansion for Equip, Use and Etc. */
 const SLOT_ITEM_SN = { 1: 50200093, 2: 50200094, 4: 50200095 };
+/** A small tick in the corner of the hit numbers that are on. */
+const ON_MARK = ['.......oo', '......oXo', 'oo...oXXo', 'oXo.oXXo.', 'oXXoXXo..', '.oXXXo...', '..oXo....', '...o.....'];
+function drawOnMark(ctx, x, y) {
+  for (const [k, colour] of [['o', '#14361c'], ['X', '#7dff6a']]) { ctx.fillStyle = colour; ON_MARK.forEach((row, dy) => { for (let dx = 0; dx < row.length; dx++) if (row[dx] === k) ctx.fillRect(x + dx, y + 1 + dy, 1, 1); }); }
+}
+
 export class InventoryWin extends Win {
   constructor(mgr) {
     const W = mgr.W.Item;
@@ -123,6 +130,7 @@ export class InventoryWin extends Win {
       if (!it || (m.carry?.slot === slot && m.carry.tab === this.tab)) continue;
       m.drawIcon(ctx, m.icon(it.id), c.x, c.y, it.id);
       m.drawLockMark(ctx, it, c.x, c.y);
+      if (this.tab === 5 && isHitNumbers(it.id) && g.player?.hitNumbers === it.id) drawOnMark(ctx, c.x, c.y);
       // Use, Set-up and Etc items show their count even at 1; Cash ones only when stacked
       if (this.tab !== 1 && (it.quantity > 1 || (this.tab !== 5 && it.quantity >= 1))) m.count(ctx, it.quantity, c.x, c.y + 20);
     }
@@ -171,6 +179,8 @@ export class InventoryWin extends Win {
       this.g.playerShop?.takeBack(c.idx);
       return;
     }
+    // hit numbers dragged off the Equipment window: taken off (the item is here all the time)
+    if (c.kind === 'hits') { const it = this.g.inventory?.[5]?.[c.slot]; if (it) { sfx.play('UI/DragEnd'); wearHits(this.g, c.slot, it, false); } return; }
     if (c.kind !== 'item') return;
     const to = this.slotAt(lx, ly) <= this.limit ? this.slotAt(lx, ly) : 0;
     // something you wear: into the cell it was dropped on; over another tab, the Equip tab opens with it still in hand

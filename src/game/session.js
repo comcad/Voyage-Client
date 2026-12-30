@@ -234,6 +234,7 @@ export class GameSession {
       this.setServerTime(entered.serverTime);
       const info = entered.info;
       if (info) { Object.assign(this.stats, info.stats); this.inventory = info.inventory; this.meso = info.meso; this.rings = info.rings; this.newYearCards = info.cards || []; this.myCards = this.newYearCards.map((c) => c.id); this.warmAmmoInfo(); }
+      this.player.hitNumbers = 0;   // (the server says again which are on, unless the item has gone)
       if (fromCashShop) { this.inCashShop = this.inMTS = false; if (this.csWin) this.windows.close(this.csWin); if (this.mtsWin) this.windows.close(this.mtsWin); this.csWin = this.mtsWin = null; music.stop(600); setWholeScreen(false); this.setResolution(); }
       this.partySearch.restore = true;   // a search that was on is taken up again on the new channel
       await this.checkMapGone(this.map?.id, entered.mapId);

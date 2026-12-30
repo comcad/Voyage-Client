@@ -371,7 +371,7 @@ export class GamePlayers {
         if (lead) this.after(Math.max(0, at - lead), () => this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, 'art', null, a.skillLevel || null, rp.attack));
         const land = () => {
           e.takeDamage(t.dmg.reduce((s, x) => s + x, 0));   // the flinch is its controller's to show
-          if (!NO_NUMBERS.has(a.skill)) this.damageNumbers(e, t.dmg, false, a.skill, t.crit, ...this.lineTiming(rp));
+          if (!NO_NUMBERS.has(a.skill)) this.damageNumbers(e, t.dmg, false, a.skill, t.crit, ...this.lineTiming(rp), rp);
           this.playHitEffect(a.skill, e, rp, t.dmg, looks[i] ?? null, cash, null, lead ? 'sound' : 'both', null, a.skillLevel || null, rp.attack);
           const last = lineDelay(a.skill, t.dmg.length - 1, ...this.lineTiming(rp));
           this.linesLanded(e, last);

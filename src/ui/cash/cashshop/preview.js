@@ -6,6 +6,7 @@
  */
 import { forPet, invType, itemInfo } from '../../../data/data.js';
 import { CharacterLook, drawParts, lookCanvases } from '../../../characters/character.js';
+import { isHitNumbers } from '../../../combat/hit-numbers.js';
 import { couponGives, isOwnCoupon, ownEmoteName } from '../../../characters/own-looks.js';
 import { pad } from '../../../data/assets.js';
 import { PHYS } from '../../../world/physics.js';
@@ -27,7 +28,7 @@ export class CsPreview {
     const base = this.g.look;
     if (!base) return;
     this.tried.clear();
-    this.pvPet = null; this.pvFx = null; this.av.expr = null; this.pvRings = [0, 0]; this.pvStyle = null;   // both put the pet, effect, face and rings away too
+    this.pvPet = null; this.pvFx = null; this.pvNums = null; this.av.expr = null; this.pvRings = [0, 0]; this.pvStyle = null;   // both put the pet, effect, face and rings away too
     this.worn = equips === null ? [...base.equipIds] : equips;
     this.pkgPreview = false;
     if (this.btBuyAvatar) this.btBuyAvatar.enabled = true;
@@ -48,6 +49,7 @@ export class CsPreview {
     if (kind === 500) { this.togglePet(c.ItemId); return; }
     if (kind === 516) { this.tryFace(c.ItemId); return; }
     if (kind === 501) { this.tryEffect(c.ItemId); return; }
+    if (isHitNumbers(c.ItemId)) { this.tryNumbers(c.ItemId); return; }
     if (isOwnCoupon(c.ItemId)) { await this.tryStyle(c.ItemId); return; }
     if (kind === 111) { this.tryRing(c.ItemId); return; }
     if (kind >= 180 && kind <= 183 && !isPetAcc(c.ItemId)) return;   // of the pet equipment only the accessories go on
@@ -172,6 +174,22 @@ export class CsPreview {
     this.pvFx = ent;
     this.g.setItemEffect?.(ent, id);
   }
+  /** Hit numbers made in the editor: hits of theirs rise over the preview character; trying them again takes them off. */
+  tryNumbers(id) {
+    this.pvNums = this.pvNums?.id === id ? null : { id, list: [], next: 0, n: 0 };
+    if (this.pvNums) this.g.vfx?.wantNumbers(id);
+  }
+  drawNumbers(ctx, dt, x, y) {
+    const p = this.pvNums, fx = this.g.vfx;
+    if (!p || !fx?.sets.get(p.id)) return;
+    if ((p.next -= dt * 1000) <= 0) {
+      p.next = 1100; p.n++;
+      const v = p.n % 5 === 0 ? 0 : Math.floor(10 ** (1 + (p.n % 4)) * (1 + Math.random() * 8.9));
+      p.list.push({ v, kind: v && p.n % 2 === 0 ? 'crit' : 'red', set: p.id, target: { x, y }, lift: 20, line: 0, t: 0 });
+    }
+    for (const n of p.list) { n.t += dt * 1000; if (n.t < 1000) fx.drawNumber(ctx, n, { x: 0, y: 0 }); }
+    p.list = p.list.filter((n) => n.t < 1000);
+  }
   /** A pet tried on walks beside the character (one at a time); trying the same pet again puts it away. */
   async togglePet(id) {
     if (this.pvPet?.id === id) { this.pvPet = null; return; }
@@ -246,6 +264,7 @@ export class CsPreview {
       drawParts(ctx, m.assets, parts, x, y, a.right);
       if (fx) this.g.drawItemFx?.(ctx, cam, fx, parts, true);
       this.g.drawEquipFx?.(ctx, cam, eq, parts, true);
+      this.drawNumbers(ctx, dt, x, y);
       if (!this.g.drawLabelTag?.(ctx, this.preview, this.g.player?.name || '', x, y + 2)) nameTag(ctx, this.g.player?.name || '', x, y + 2);
       ctx.restore();
       if (this.avChat && performance.now() < this.avChat.until) this.g.vfx?.drawBalloon(ctx, { x: 0, y: 0 }, { x, y }, this.avChat.text, String(this.preview.chatBalloon || 0));

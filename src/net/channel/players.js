@@ -126,6 +126,7 @@ export class ChannelPlayers {
     // a consumable's effect on someone (Effect/ItemEff.img/<item>), kept until 0 comes
     on(S.SHOW_CONSUME_EFFECT, (r) => this.emit('consumeEffect', r.int(), r.int()));
     on(S.FACIAL_EXPRESSION, (r) => this.emit('expression', r.int(), r.int()));
+    on(S.HIT_NUMBERS, (r) => this.emit('hitNumbers', r.int(), r.int()));   // whose hits show which item's numbers (0: the game's)
     on(S.SHOW_ITEM_EFFECT, (r) => this.emit('itemEffect', r.int(), r.int()));
     // addAttackBody: shared by melee / ranged / magic broadcasts
     const readAttack = (kind) => (r) => {

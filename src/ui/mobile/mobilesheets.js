@@ -34,6 +34,7 @@ import { endedText } from '../npc/medal.js';
 import { classed as el } from '../kit/dom.js';
 import { mobileCss, mobileInk } from '../kit/look.js';
 import { isMadeJob } from '../../data/jobs.js';
+import { hitSetsOf, isHitNumbers, wearHits, wornHits } from '../../combat/hit-numbers.js';
 
 const INV_TABS = [[1, 'Equip'], [2, 'Use'], [3, 'Set-up'], [4, 'Etc'], [5, 'Cash']];
 const EQ_STATS = [['str', 'STR'], ['dex', 'DEX'], ['int', 'INT'], ['luk', 'LUK'], ['hp', 'MaxHP'], ['mp', 'MaxMP'], ['watk', 'Weapon Attack'],
@@ -363,8 +364,8 @@ export class MobileSheets {
   }
   signature() {
     const g = this.g, v = this.wm?.namesVersion || 0, s = g.stats, base = `${this.kind}|${v}|${JSON.stringify(this.sel)}|${!!this.move}|${!!this.pick}|${this.descs.size}`;
-    if (this.kind === 'items') { const t = this.tab.items, inv = g.inventory?.[t] || {}; return `${base}|${t}|${g.meso}|${g.inventory?.limits?.[t]}|${Object.entries(inv).map(([k, it]) => `${k}:${it?.id}:${it?.quantity}`).join(',')}|${!!g.tradeWin}`; }
-    if (this.kind === 'equip') return `${base}|${this.tab.equip}|${Object.entries(g.inventory?.equipped || {}).map(([k, it]) => `${k}:${it?.id}`).join(',')}`;
+    if (this.kind === 'items') { const t = this.tab.items, inv = g.inventory?.[t] || {}; return `${base}|${t}|${g.meso}|${g.inventory?.limits?.[t]}|${Object.entries(inv).map(([k, it]) => `${k}:${it?.id}:${it?.quantity}`).join(',')}|${!!g.tradeWin}|${g.player?.hitNumbers || 0}`; }
+    if (this.kind === 'equip') return `${base}|${this.tab.equip}|${hitSetsOf(g).length}:${wornHits(g)?.[1].id}|${Object.entries(g.inventory?.equipped || {}).map(([k, it]) => `${k}:${it?.id}`).join(',')}`;
     if (this.kind === 'stats') return `${base}|${JSON.stringify([s.level, s.job, s.hp, s.mp, s.exp, s.fame, s.ap, s.str, s.dex, s.int, s.luk, g.maxHpShown(), g.maxMpShown(), g.guild?.name, g.statWindow?.()])}`;
     if (this.kind === 'skills') {
       const w = this.wm?.wins.skill; this.book ??= w?.books?.[w.books.length - 1]; if (w && this.book && this.book !== MACROS) w.book = this.book;
@@ -516,12 +517,14 @@ export class MobileSheets {
     if (it && !this.move) {
       const slot = this.sel, acts = [];
       const use = { 1: 'Equip', 2: 'Use', 3: 'Use', 5: 'Use' }[tab];
-      if (use) acts.push(this.button(use, () => g.useInventoryItem(tab, slot, it), 'mh-main'));
+      const hits = tab === 5 && isHitNumbers(it.id), on = hits && g.player?.hitNumbers === it.id;
+      if (hits) acts.push(this.button(on ? 'Take off' : 'Put on', () => wearHits(g, slot, it, !on), 'mh-main'));
+      else if (use) acts.push(this.button(use, () => g.useInventoryItem(tab, slot, it), 'mh-main'));
       if (tab === 2 && isScroll(it.id)) acts.push(this.button('Put on equipment', () => { this.pick = { slot, id: it.id }; this.show('equip'); }, 'mh-main'));
       if (g.tradeWin) acts.push(this.button('Offer in trade', () => g.tradeWin?.offer(tab, slot)));
       acts.push(this.button('Move', () => { this.move = { tab, slot }; this.render(); }));
       acts.push(this.button('Drop', () => this.wm.wins.inventory?.dropOutside({ kind: 'item', tab, slot, id: it.id }), 'mh-warn'));
-      this.itemDetail(it, it.type !== 1 && it.quantity > 1 ? `Quantity ${fmt(it.quantity)}` : '', acts);
+      this.itemDetail(it, it.type !== 1 && it.quantity > 1 ? `Quantity ${fmt(it.quantity)}` : on ? 'Your hits show these' : '', acts);
     }
     return grid;
   }
@@ -555,7 +558,18 @@ export class MobileSheets {
       });
       grid.append(c);
     }
-    const it = this.sel && worn[this.sel];
+    // hit numbers made in the editor: a cell for who has any, which is no slot of the game's (equip.js)
+    const [hitSlot, hit] = wornHits(g) || [];
+    if (hitSetsOf(g).length) {
+      const c = el('div', 'mh-cell');
+      c.style.gridColumn = '5'; c.style.gridRow = '1';
+      if (hit) c.append(this.itemImg(hit.id)); else c.append(el('i', null, 'Hit numbers'));
+      if (this.sel === 'hits') c.classList.add('mh-sel');
+      this.hud.tap(c, () => { if (this.pick) { this.pick = null; this.render(); return; } this.sel = this.sel === 'hits' || !hit ? null : 'hits'; this.render(); });
+      grid.append(c);
+    }
+    if (this.sel === 'hits' && hit && !this.pick) this.itemDetail(hit, 'Hit numbers', [this.button('Take off', () => { this.sel = null; wearHits(g, hitSlot, hit, false); }, 'mh-main')]);
+    const it = typeof this.sel === 'number' && worn[this.sel];
     if (it && !this.pick) { const slot = this.sel; this.itemDetail(it, EQUIP_GRID[slot + (cash ? 100 : 0)]?.[2] || '', [this.button('Take off', () => { this.sel = null; g.unequip(slot); }, 'mh-main')]); }
     return grid;
   }

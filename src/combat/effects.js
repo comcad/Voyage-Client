@@ -8,6 +8,7 @@ import { textRef } from '../ui/npc/dialogs.js';
 import { settings } from '../app/settings.js';
 import { UI_W, VIEW_W, VIEW_H, snapPx, PIXEL_SCALE } from '../render/view.js';
 import { config } from '../app/config.js';
+import { changedNumbers, loadNumbers, numbersVersion, withNumbers } from './hit-numbers.js';
 import { fontFor, glyphs } from '../social/emoji.js';
 
 /**
@@ -74,6 +75,7 @@ function balloonLines(ctx, text, max) {
 export class WorldFx {
   constructor(game) {
     this.game = game; this.assets = game.assets;
+    this.sets = new Map();   // hit numbers made in the editor: item -> its set (null until its pictures are in)
     this.nums = []; this.anims = []; this.tombs = []; this.boss = null; this.questIcons = new Map(); this.questT = 0;
   }
 
@@ -81,9 +83,11 @@ export class WorldFx {
     const a = this.assets;
     [this.E, this.T, this.CB, this.W, this.B] = await Promise.all([
       a.json('Effect/BasicEff.img'), a.json('Effect/Tomb.img'), a.json('UI/ChatBalloon.img'), a.json('UI/UIWindow.img'), a.json('UI/Basic.img')]);
-    const sets = Object.values(SETS).flat().flatMap((k) => canvases(this.E[k]));
+    this.own = this.E;   // the game's own numbers, as they are
+    this.N = withNumbers(this.own, await changedNumbers(a)); this.numbersAt = numbersVersion();
+    const sets = Object.values(SETS).flat().flatMap((k) => canvases(this.N[k]));
     this.bulb = new Anim(this.W.QuestIcon[0]); this.book = new Anim(this.W.QuestIcon[2]); this.bubble = new Anim(this.W.QuestIcon[1]);
-    await a.preload([...sets, ...deepCanvases(this.E.Combo), ...deepCanvases(this.E.ComboCommand), this.E.NoCri1?.effect, ...canvases(this.CB[0]), ...canvases(this.CB.npc), ...this.bulb.frames, ...this.book.frames, ...this.bubble.frames,
+    await a.preload([...sets, ...deepCanvases(this.E.Combo), ...deepCanvases(this.E.ComboCommand), this.N.NoCri1?.effect, ...canvases(this.CB[0]), ...canvases(this.CB.npc), ...this.bulb.frames, ...this.book.frames, ...this.bubble.frames,
       ...deep(this.W.MobGage, 3), ...deep(this.B?.ShowLevel, 2), ...canvases(this.W.PartySearch?.icon0), this.W.PartySearch?.icon1, ...canvases(this.T.fall), this.W.IconBase?.[0], ...frames(this.W.Skill?.CoolTime)].filter(isCanvas));
   }
 
@@ -93,10 +97,25 @@ export class WorldFx {
    * Each line is placed when it shows, LINE_GAP (Demolition 15) above the last, over where the target is by then; a
    * monster's 15px above its head, your own right at your head.
    */
-  damage(target, values, kind = 'red', skillId = 0, crits = [], weaponId = 0, scale = 1) {
+  damage(target, values, kind = 'red', skillId = 0, crits = [], weaponId = 0, scale = 1, set = 0) {
     const lift = target.kind === 'Mob' ? 15 : 0;
     const gap = skillId === 5121004 ? 15 : LINE_GAP;   // Demolition's eight stack closer
-    values.forEach((v, line) => this.nums.push({ v, kind: crits[line] && v && kind === 'red' ? 'crit' : kind, target, lift, line, gap, t: -lineDelay(skillId, line, weaponId, scale) }));
+    values.forEach((v, line) => this.nums.push({ v, kind: crits[line] && v && kind === 'red' ? 'crit' : kind, set: kind === 'red' ? set : 0, target, lift, line, gap, t: -lineDelay(skillId, line, weaponId, scale) }));
+  }
+  /** An item's hit numbers, asked for once: the game's own show until its pictures are in. */
+  wantNumbers(id) {
+    if (!id || this.sets.has(id)) return;
+    this.sets.set(id, null);
+    loadNumbers(this.assets, id).then((set) => { if (set) this.sets.set(id, set); }, () => this.sets.delete(id));
+  }
+  /** On the way to another map: numbers published, changed or taken out since are the new ones from here on. */
+  async renewNumbers() {
+    for (const id of [...this.sets.keys()]) loadNumbers(this.assets, id).then((set) => { if (this.sets.has(id)) this.sets.set(id, set); }, () => {});
+    if (this.numbersAt === numbersVersion()) return;
+    this.numbersAt = numbersVersion();
+    const N = withNumbers(this.own, await changedNumbers(this.assets));
+    await this.assets.preload([...Object.values(SETS).flat().flatMap((k) => canvases(N[k])), N.NoCri1?.effect].filter(isCanvas));
+    this.N = N;
   }
   foreign(effect) { return FOREIGN[effect]; }
   /** BasicEff animation that follows an entity (player or remote player). */
@@ -266,6 +285,7 @@ export class WorldFx {
    * starts its digits 30px in, over NoCri1/effect cut to the number's width. MISS sits on the spot, centred.
    */
   layoutNumber(n) {
+    const own = n.set && this.sets.get(n.set), E = own ? withNumbers(this.N, own) : this.N, gap = E.gap || 0;
     const im = (node) => node && this.assets.image(node), [bigK, smallK] = SETS[n.kind] || SETS.red;
     // a monster's numbers stand on its current frame's head point (mirrored as it faces; its feet in a frame without
     // one); anyone else's over the body struck - its own lt/rb, else its picture
@@ -280,7 +300,7 @@ export class WorldFx {
       n.x = body ? Math.round((body.left + body.right) / 2) : n.target.x; n.y = top - n.lift - (n.gap ?? LINE_GAP) * n.line;
     }
     if (!n.v) {
-      const img = im((n.kind === 'violet' ? this.E.NoViolet0 : this.E.NoRed0)?.Miss);
+      const img = im((n.kind === 'violet' ? E.NoViolet0 : E.NoRed0)?.Miss);
       if (!img) return false;
       n.glyphs = [{ img, x: -Math.trunc(img.width / 2), y: -img.height }];
       return true;
@@ -288,14 +308,14 @@ export class WorldFx {
     const crit = n.kind === 'crit', glyphs = [];
     let width = crit ? 30 : 0, overlap = 0;
     for (const [i, ch] of [...String(n.v)].entries()) {
-      const node = this.E[i === 0 ? bigK : smallK]?.[ch], img = im(node);
+      const node = E[i === 0 ? bigK : smallK]?.[ch], img = im(node);
       if (!img) return false;
-      const x = width - overlap;
+      const x = width - overlap + (i ? gap : 0);
       glyphs.push({ img, x, y: 57 - (i % 2 === 0 ? 4 : 1) - Math.trunc(Math.random() * 2) - img.height });
       width = x + img.width;
       overlap = Math.trunc(((img.width - (node.origin?.[0] || 0)) * 3) / 5);
     }
-    const fx = crit && im(this.E.NoCri1?.effect);
+    const fx = crit && im(E.NoCri1?.effect);
     if (fx) glyphs.unshift({ img: fx, x: 0, y: 0, clip: Math.min(width, fx.width) });
     for (const g of glyphs) { g.x -= Math.trunc(width / 2); g.y -= 47; }
     n.glyphs = glyphs;

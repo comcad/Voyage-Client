@@ -5,6 +5,7 @@ import { isScroll } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { Win } from '../kit/win.js';
 import { beginnerOf } from '../../data/jobs.js';
+import { hitSetsOf, isHitNumbers, wearHits, wornHits } from '../../combat/hit-numbers.js';
 
 // ==================================================================== Equipment
 /**
@@ -26,6 +27,14 @@ const EQUIP_CELLS = {
 const PET_CELL = { pouchHp: [0, 0], potionHp: [1, 0], pouchMp: [2, 0], potionMp: [3, 0], pouch: [0, 1], magnet: [1, 1],
   ignore: [0, 2], scales: [1, 2], binocular: [2, 2], acc: [3, 2], boots: [0, 3], label: [2, 3], quote: [3, 3] };
 const PET_X = 175;
+/**
+ * Voyage's own cell, for hit numbers made in the editor: a free place of the grid, seen only by who has a set. A set
+ * isn't worn in a slot of the game's (it stays in the Cash tab), so the cell is no slot either: slotAt() never gives it,
+ * and what is done with slots can't be done with it.
+ */
+const HIT_CELL = [4, 0], HIT_X = 5 + HIT_CELL[0] * 33, HIT_Y = 35 + HIT_CELL[1] * 33;
+/** Its label, in the small letters of the other cells' labels. */
+const HIT_LABEL = ['X..X.X.XXXXX', 'X..X.X...X..', 'XXXX.X...X..', 'X..X.X...X..', 'X..X.X...X..', '', 'X..X..XX....', 'XX.X.X..X...', 'X.XX.X..X...', 'X..X.X..X...', 'X..X..XX..X.'];
 export class EquipWin extends Win {
   constructor(mgr) {
     super(mgr, mgr.W.Equip.backgrnd, 420, 90);
@@ -61,7 +70,19 @@ export class EquipWin extends Win {
     const cash = slot - 100;
     return slot && slot !== -14 && slot > -100 && this.g.inventory?.equipped?.[cash] ? cash : slot;
   }
+  /** Whether (lx, ly) is on the cell of the hit numbers, for one who has any. */
+  onHits(lx, ly) { return lx >= HIT_X && lx < HIT_X + 32 && ly >= HIT_Y && ly < HIT_Y + 32 && hitSetsOf(this.g).length > 0; }
+  /** The cell, made of the plain part of the ring cell under it (so it goes with a window drawn anew), and the set that is on. */
+  drawHits(ctx) {
+    if (!hitSetsOf(this.g).length) return;
+    const m = this.mgr, bg = m.image(m.W.Equip.backgrnd), on = wornHits(this.g)?.[1];
+    if (bg) for (const [from, to, h] of [[68, 0, 1], [79, 1, 10], [79, 11, 21]]) ctx.drawImage(bg, HIT_X, from, 32, h, HIT_X, HIT_Y + to, 32, h);
+    ctx.fillStyle = '#7799aa';
+    HIT_LABEL.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === 'X') ctx.fillRect(HIT_X + 2 + x, HIT_Y + 2 + y, 1, 1); });
+    if (on && m.carry?.kind !== 'hits') m.drawIcon(ctx, m.icon(on.id), HIT_X, HIT_Y, on.id);
+  }
   body(ctx) {
+    this.drawHits(ctx);
     const eq = this.g.inventory?.equipped || {}, m = this.mgr;
     const cells = [...Object.entries(EQUIP_CELLS).map(([s, [c, r]]) => [s, 5 + c * 33, 35 + r * 33])];
     const pets = this.g.myPets().length;
@@ -108,6 +129,7 @@ export class EquipWin extends Win {
     return out;
   }
   down(lx, ly) {
+    if (this.onHits(lx, ly)) { const [slot, it] = wornHits(this.g) || []; if (it) this.mgr.startCarry({ kind: 'hits', slot, id: it.id }, this.mgr.icon(it.id)); return; }
     const slot = this.slotAt(lx, ly), it = typeof slot === 'number' && slot && this.g.inventory?.equipped?.[slot];
     if (it) this.mgr.startCarry({ kind: 'item', tab: 'equip', slot, id: it.id }, this.mgr.icon(it.id));
   }
@@ -116,16 +138,18 @@ export class EquipWin extends Win {
    * the put-down sound.
    */
   dblclick(lx, ly) {
+    if (this.onHits(lx, ly)) { const [slot, it] = wornHits(this.g) || []; if (it) { sfx.play('UI/DragEnd'); wearHits(this.g, slot, it, false); } return; }
     const slot = this.slotAt(lx, ly), it = typeof slot === 'number' && slot && this.g.inventory?.equipped?.[slot];
     if (!it || !this.g.handsFree(false)) return;
     if (slot === -18 && it.id >= 1902040 && it.id <= 1902042) return;
     sfx.play('UI/DragEnd');
     this.g.unequip(slot);
   }
-  /** Something you wear dragged onto the field: dropped as the inventory's are (see Game.dropItem). */
+  /** Something you wear dragged onto the field (hit numbers only stay on: they are no equip to drop): dropped as the inventory's are (see Game.dropItem). */
   dropOutside(c) { if (c.kind === 'item' && c.tab === 'equip' && typeof c.slot === 'number') this.g.dropItem(1, c.slot); }
   drop(lx, ly, c) {
     if (c.kind !== 'item') return;
+    if (this.onHits(lx, ly)) { if (c.tab === 5 && isHitNumbers(c.id)) wearHits(this.g, c.slot, this.g.inventory[5][c.slot]); return; }
     const slot = this.slotAt(lx, ly);
     if ((slot === 'hp' || slot === 'mp') && c.tab === 2) { this.g.setPetPotion(slot, c.id); return; }
     if (c.tab === 2 && isScroll(c.id)) { if (typeof slot === 'number' && slot) this.g.useScroll(c.slot, slot); return; }   // a scroll onto what you wear
@@ -142,6 +166,7 @@ export class EquipWin extends Win {
     else this.g.useInventoryItem(1, c.slot, it);
   }
   tooltip(lx, ly) {
+    if (this.onHits(lx, ly)) { const [, it] = wornHits(this.g) || []; return it ? { item: it } : null; }
     const slot = this.slotAt(lx, ly);
     if (slot === 'hp' || slot === 'mp') { const id = this.g.petPotions?.[slot]; return id ? { item: { id } } : null; }
     const it = slot && this.g.inventory?.equipped?.[slot];

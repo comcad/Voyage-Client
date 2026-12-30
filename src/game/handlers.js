@@ -561,6 +561,10 @@ export class GameHandlers {
       attack: later((a) => this.onRemoteAttack(a)),
       expression: later((id, emote) => { const rp = this.others.get(id); if (rp) { setExpression(rp, emote); this.emotionEffect(rp, emote); } }),
       itemEffect: later((id, item) => { const rp = this.others.get(id); if (rp) this.setItemEffect(rp, item); }),
+      hitNumbers: later((id, item) => {
+        const put = (ent) => { ent.hitNumbers = item; this.vfx?.wantNumbers(item); }, rp = id === this.player.id ? this.player : this.others.get(id);
+        if (rp) put(rp); else this.spawning?.get(id)?.push(put);
+      }),
       consumeEffect: later((id, item) => { const ent = id === this.player.id ? this.player : this.others.get(id); if (ent) this.setConsumeEffect(ent, item); }),
       playerHearts: later((id, n) => { const ent = id === this.player.id ? this.player : this.others.get(id); if (ent) this.setHearts(ent, n); }),
       scrollEffect: later((e) => this.onScrollEffect(e)),

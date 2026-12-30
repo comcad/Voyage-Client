@@ -1560,10 +1560,11 @@ export class GameAttacks {
   /**
    * Your hits in red (NoRed), other players' in blue (NoBlue); your hits also show the monster's HP bar for 5s (`mine`
    * 'sent': an attack whose 5s already count from when it went out).
+   * `by`: who struck, whose own hit numbers show when they have some on.
    */
-  damageNumbers(target, dmgs, mine, skillId = 0, crits = [], weaponId = 0, scale = 1) {
+  damageNumbers(target, dmgs, mine, skillId = 0, crits = [], weaponId = 0, scale = 1, by = mine ? this.player : null) {
     if (mine === true && target.kind === 'Mob') { target.myHitAt = performance.now(); target.hpShownUntil = target.myHitAt + 5000; }
     // a monster's numbers are red (crit art on a crit) whoever struck it; blue is only for one being healed
-    this.vfx?.damage(target, dmgs, target.kind === 'Mob' || mine ? 'red' : 'blue', skillId, crits, weaponId, scale);
+    this.vfx?.damage(target, dmgs, target.kind === 'Mob' || mine ? 'red' : 'blue', skillId, crits, weaponId, scale, by?.hitNumbers || 0);
   }
 }

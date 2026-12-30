@@ -145,6 +145,7 @@ export class GameField {
       // a map published to the customs folder (or taken out of it) since the page loaded: the new one
       const faces = changedVersion();
       await refreshPublished((path) => this.assets.forget(path));
+      this.vfx?.renewNumbers();
       const refaced = faces !== changedVersion();   // (the game's expressions were changed: everyone else's face is loaded with the map)
       if (!current()) return;
       [map] = await Promise.all([

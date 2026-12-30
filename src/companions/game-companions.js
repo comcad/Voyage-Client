@@ -596,7 +596,7 @@ export class GameCompanions {
       mob.hit(dmgs.reduce((a, b) => a + b, 0), sm.x > mob.x);
       this.damageNumbers(mob, dmgs, true);
       if (kill) this.after(last, () => { if (mob.queuedKill) this.finishKill(mob); });
-    } else { mob.hit(dmgs.reduce((a, b) => a + b, 0), sm.x > mob.x); this.damageNumbers(mob, dmgs, false); }
+    } else { mob.hit(dmgs.reduce((a, b) => a + b, 0), sm.x > mob.x); this.damageNumbers(mob, dmgs, false, 0, [], 0, 1, this.others.get(sm.owner)); }
     dmgs.forEach((d, line) => this.hitSound(sm.skill, mob, d, line));
     await this.playHitEffect(sm.skill, mob, sm, dmgs, FIRST_OTHER_HIT.has(sm.skill) ? (index ? 1 : 0) : null, 0, null, 'art');
   }
