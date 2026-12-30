@@ -6,8 +6,28 @@
 import { EMOJI_FONTS, EMOJI_GROUPS, insertEmoji, limitField } from '../../social/emoji.js';
 
 const RECENT_KEY = 'maple.emoji', RECENT_MAX = 18;
-const FACE = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.7" fill="#ffd34d" stroke="#8a5a10"/><circle cx="5.7" cy="6.5" r="1" fill="#5a3608"/><circle cx="10.3" cy="6.5" r="1" fill="#5a3608"/>'
-  + '<path d="M4.6 9.3a3.8 3.8 0 0 0 6.8 0z" fill="#5a3608"/></svg>';
+const face = (skin, line, ink, more = '') => `<svg viewBox="0 0 16 16"${more}><circle cx="8" cy="8" r="6.7" fill="${skin}" stroke="${line}"/><circle cx="5.7" cy="6.5" r="1" fill="${ink}"/><circle cx="10.3" cy="6.5" r="1" fill="${ink}"/>`
+  + `<path d="M4.6 9.3a3.8 3.8 0 0 0 6.8 0z" fill="${ink}"/></svg>`;
+const FACE = face('#ffd34d', '#8a5a10', '#5a3608');
+/** The bar's button, drawn on the canvas: its pictures, which a look can change (own/UI/Voyage.img). */
+export const EMOJI_FILE = 'UI/Voyage.img';
+const drawn = new Map();
+/**
+ * One of them as sharp as the canvas is, `size` of its pixels wide: the pictures are for a canvas that has one to each
+ * of the game's. Null while it is being made, and for a picture that isn't the client's own.
+ */
+export function faceFor(node, size) {
+  const own = /^UI\/Voyage\.img\/BtEmoji\/(\w+)\/0\.png$/.exec(node._canvas), key = `${own?.[1]} ${size}`;
+  if (!own) return null;
+  if (!drawn.has(key)) {
+    const img = new Image(), more = ` xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"`;
+    drawn.set(key, img);
+    img.lookKey = node._canvas;   // (as Assets has it, for a look's rules)
+    img.src = `data:image/svg+xml,${encodeURIComponent(own[1] === 'normal' ? face('#ffd34d', '#8a5a10', '#5a3608', `${more} opacity="0.85"`) : face('#ffec56', '#9b6512', '#653c09', more))}`;
+  }
+  const img = drawn.get(key);
+  return img.complete && img.naturalWidth ? img : null;
+}
 // sizes in em: the list grows with the interface it stands in. Its look is the chat target list's
 const CSS = `
 .emo-btn { position: absolute; padding: 0; margin: 0; border: 0; background: none; line-height: 0; cursor: inherit; opacity: 0.85; }
@@ -32,39 +52,40 @@ export class EmojiPicker {
   /**
    * field: the chat line's input; btnHost / listHost: where the button and the list go; cls: a class of the list's
    * own; tap(node, fn): how a press is listened for; keepFocus: a pick leaves the line as it was, focused or not (a
-   * phone's keyboard stays down), where a mouse's puts the cursor in it.
+   * phone's keyboard stays down), where a mouse's puts the cursor in it. No btnHost: the button is on the canvas and is
+   * someone else's, who calls toggle; onBtn(e) says whether a press is on it.
    */
-  constructor({ field, btnHost, listHost, cls = '', btnCls = '', tap = (n, fn) => n.addEventListener('click', fn), keepFocus = false }) {
+  constructor({ field, btnHost = null, listHost, cls = '', btnCls = '', tap = (n, fn) => n.addEventListener('click', fn), keepFocus = false, onBtn = () => false }) {
     if (!document.getElementById('emoji-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'emoji-css', textContent: CSS }));
     this.field = field; this.keepFocus = keepFocus;
-    this.btn = Object.assign(document.createElement('button'), { type: 'button', className: `emo-btn ${btnCls}`, title: 'Emojis', tabIndex: -1, innerHTML: FACE });
+    this.btn = btnHost && Object.assign(document.createElement('button'), { type: 'button', className: `emo-btn ${btnCls}`, title: 'Emojis', tabIndex: -1, innerHTML: FACE });
     this.list = Object.assign(document.createElement('div'), { className: `emo-list ${cls}` });
     this.list.dataset.scroll = 'y';
-    btnHost.append(this.btn); listHost.append(this.list);
+    btnHost?.append(this.btn); listHost.append(this.list);
     limitField(field);
     field.addEventListener('input', () => this.list.classList.remove('emo-full'));
-    for (const n of [this.btn, this.list]) {
+    for (const n of [this.btn, this.list].filter(Boolean)) {
       // the chat line keeps the cursor, and nothing here reaches the game under it
       n.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
       for (const t of ['pointerdown', 'pointerup', 'mouseup', 'dblclick', 'wheel', 'contextmenu']) n.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
     }
-    tap(this.btn, () => this.toggle());
+    if (this.btn) tap(this.btn, () => this.toggle());
     tap(this.list, (e) => { const s = e.target.closest?.('.emo-grid span'); if (s) this.pick(s.textContent); });
-    this.away = (e) => { if (!this.list.contains(e.target) && !this.btn.contains(e.target) && e.target !== this.field) this.close(); };
+    this.away = (e) => { if (!this.list.contains(e.target) && !this.btn?.contains(e.target) && e.target !== this.field && !onBtn(e)) this.close(); };
   }
   get open() { return this.list.classList.contains('emo-open'); }
   toggle() { if (this.open) this.close(); else this.show(); }
   show() {
     this.fill();
     this.list.classList.remove('emo-full');
-    this.list.classList.add('emo-open'); this.btn.classList.add('emo-on');
+    this.list.classList.add('emo-open'); this.btn?.classList.add('emo-on');
     this.list.scrollTop = 0;
     addEventListener('pointerdown', this.away, true);
     if (!this.keepFocus) this.field.focus();
   }
   close() {
     if (!this.open) return;
-    this.list.classList.remove('emo-open'); this.btn.classList.remove('emo-on');
+    this.list.classList.remove('emo-open'); this.btn?.classList.remove('emo-on');
     removeEventListener('pointerdown', this.away, true);
   }
   /** The groups once, and the ones used last afresh each time it opens. */

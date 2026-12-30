@@ -42,7 +42,7 @@ export class GameChat {
   /** The status bar's chat line is a page element over the canvas: hide it while the shop screen is up. */
   showChatBox(on) {
     const sb = this.statusBar;
-    for (const el of [sb?.chat?.el, sb?.emoji?.btn]) if (el) el.style.visibility = on ? '' : 'hidden';
+    if (sb?.chat) sb.chat.el.style.visibility = on ? '' : 'hidden';
     if (!on) sb?.emoji?.close();
   }
   /** Whether a line holds a word from Etc/Curse.img (ignoring case), or a control character. */

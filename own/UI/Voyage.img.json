@@ -1,0 +1,37 @@
+{
+ "BtEmoji": {
+  "normal": {
+   "0": {
+    "_canvas": "Voyage.img/BtEmoji/normal/0.png",
+    "_w": 14,
+    "_h": 14,
+    "origin": [
+     0,
+     0
+    ]
+   }
+  },
+  "mouseOver": {
+   "0": {
+    "_canvas": "Voyage.img/BtEmoji/mouseOver/0.png",
+    "_w": 14,
+    "_h": 14,
+    "origin": [
+     0,
+     0
+    ]
+   }
+  },
+  "pressed": {
+   "0": {
+    "_canvas": "Voyage.img/BtEmoji/pressed/0.png",
+    "_w": 14,
+    "_h": 14,
+    "origin": [
+     0,
+     0
+    ]
+   }
+  }
+ }
+}

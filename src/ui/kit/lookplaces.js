@@ -280,6 +280,13 @@ export function onWindow(name, win, x, y) {
   if (win.contains ? win.contains(win.x + lx, win.y + ly) : false) return true;
   return c.moved && (seen.get(win) || []).some((b) => b.r && !b.r.hide && inside(b, lx, ly));
 }
+/** Where a picture that window `name` draws at (x, y), from its corner, is on the screen: { x, y, k (how large it is drawn), gone }. */
+export function pictureAt(name, win, node, x, y) {
+  const c = places?.get(name), w = node._w, h = node._h;
+  if (!c) return { x: win.x + x, y: win.y + y, k: 1, gone: false };
+  const r = c.rules ? ruleFor(c, 'picture', node._canvas, x, y, w, h) : null, s = r?.size || 1;
+  return { x: (win.tx ?? win.x) + (x + (r?.dx || 0) - (w * (s - 1)) / 2) * c.k, y: (win.ty ?? win.y) + (y + (r?.dy || 0) - (h * (s - 1)) / 2) * c.k, k: s * c.k, gone: !!r?.hide };
+}
 /** Lays out a window's text boxes when it isn't drawing. */
 export function withWindow(name, win, fn) { const was = cur, c = places?.get(name); if (c) { c.win = win; c.w = win.w; c.h = win.h; cur = c; } try { fn(); } finally { cur = was; } }
 /** Where a text box over the window being drawn goes, and how large: [x, y, size]. */

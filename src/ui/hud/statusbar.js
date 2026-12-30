@@ -1,4 +1,4 @@
-import { windowPoint, withWindow, versionOf, sizeOf } from '../kit/lookplaces.js';
+import { windowPoint, withWindow, pictureAt, versionOf, sizeOf } from '../kit/lookplaces.js';
 import { colourIn } from '../kit/look.js';
 import { isCanvas } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
@@ -7,10 +7,11 @@ import { sfx } from '../../data/audio.js';
 import { WzButton, TextField, uiText, timeLeft, overlayText } from '../kit/wzui.js';
 import { helpTip } from '../kit/win.js';
 import { settings } from '../../app/settings.js';
+import { UI_W, UI_H } from '../../render/view.js';
 import { DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2 } from '../../input/keymap.js';
 import { config } from '../../app/config.js';
 import { EMOJI_FONTS, chatLine, fontFor, glyphs } from '../../social/emoji.js';
-import { EmojiPicker } from '../kit/emojipicker.js';
+import { EmojiPicker, EMOJI_FILE, faceFor } from '../kit/emojipicker.js';
 
 /**
  * The v83 status bar (UI/StatusBar.img), drawn on the game canvas across the bottom 71px,
@@ -36,7 +37,7 @@ const GAUGE = { x: 216, y: 37 };
 const FILLS = { hp: { x: 2, w: 105 }, mp: { x: 110, w: 105 }, exp: { x: 223, w: 115 } };
 const FILL_Y = 15, FILL_H = 14;
 const CHAT = { x: 84, y: 9, w: 430, h: 18 };          // text field in the white strip, after the target box
-const EMOJI = { w: 22, size: 14 };   // the emoji button (Chat.Emojis): in the room between the field and the +/- button
+const EMOJI = { x: 518, y: 11 };   // the emoji button (Chat.Emojis), 14x14: in the room between the field and the +/- button
 // the chat log: 580 wide, 13px lines, 64 kept, long lines wrapped at 535px (497 for a megaphone's first line),
 // on a see-through black band; VScr5 at x 551
 const CHAT_W = 580, LINE_H = 13, CHAT_MAX = 64, WRAP_W = 535, WRAP_MEGA = 497, SCROLL_X = 551, BAND = 'rgba(0,0,0,0.54)';
@@ -118,7 +119,13 @@ export class StatusBar {
 
     this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: colourIn('StatusBar', '#000'), font: `12px Arial, ${EMOJI_FONTS}` });
     this.chat.el.classList.add('chatinput');
-    if (config.chatEmojis) this.emoji = new EmojiPicker({ field: this.chat.el, btnHost: this.layer, listHost: this.layer });
+    const smiley = config.chatEmojis && (await a.json(EMOJI_FILE))?.BtEmoji;
+    if (smiley) {
+      this.emoji = new EmojiPicker({ field: this.chat.el, listHost: this.layer, onBtn: (e) => this.onEmoji(e) });
+      // (the chat line has the cursor again after a press on it, which took it away)
+      this.emojiBtn = new WzButton(smiley, EMOJI.x, 0, () => { this.emoji.toggle(); this.chat.focus(); });
+      Object.assign(this.emojiBtn, { yAt: () => y() + EMOJI.y, quiet: true, sharp: faceFor });
+    }
     this.showInput();
     this.chat.el.addEventListener('keydown', (e) => this.chatKey(e));
     a.preload([...stateFrames(this.B.VScr5), ...[1, 2, 7].flatMap((s) => Object.values(this.B.Cursor?.[s] || {}).filter((f) => f?._canvas))].filter(Boolean));
@@ -126,7 +133,7 @@ export class StatusBar {
     const menuFrames = Object.entries(MENU_ITEMS).flatMap(([w, list]) => [this.W[w].backgrnd, ...list.flatMap((b) => stateFrames(this.W[w][b]))]);
     await a.preload([S.base.backgrnd, S.base.backgrnd2, S.base.chat, S.base.chatTarget, S.base.quickSlot, S.base.box, S.base.iconMemo,
       S.gauge.bar, S.gauge.graduation, S.gauge.gray, S.gauge.tempExp, ...canvases(S.number), ...canvases(this.W.KeyConfig?.quickslotConfig?.key), ...canvases(this.B.LevelNo),
-      ...new Anim(S.gauge.hpFlash).frames, ...new Anim(S.gauge.mpFlash).frames, ...this.allButtons().flatMap((b) => b.frames()), ...this.chatMaxBtn.frames(), ...menuFrames]);
+      ...new Anim(S.gauge.hpFlash).frames, ...new Anim(S.gauge.mpFlash).frames, ...this.allButtons().flatMap((b) => b.frames()), ...this.chatMaxBtn.frames(), ...(this.emojiBtn?.frames() || []), ...menuFrames]);
     a.preload(['EquipKey', 'InvenKey', 'StatKey', 'SkillKey'].flatMap((k) => canvases(S[k]?.ani)));
     this.render();
   }
@@ -157,7 +164,7 @@ export class StatusBar {
 
   allButtons() {
     const list = [this.shopBtn, this.menuBtn, this.shortBtn, this.tradeBtn, this.claimBtn, ...this.tabs,
-      this.quickLevel < 2 ? this.quickBtn : this.quickBtnD, this.chatState === 3 ? this.chatMinBtn : this.chatMaxBtn];
+      this.quickLevel < 2 ? this.quickBtn : this.quickBtnD, this.chatState === 3 ? this.chatMinBtn : this.chatMaxBtn, this.inputOn ? this.emojiBtn : null];
     if (this.menu) list.push(...this.menu.buttons);
     return list.filter(Boolean);
   }
@@ -178,25 +185,31 @@ export class StatusBar {
   }
 
   /** Lay the chat field over the canvas: box = the canvas' on-screen rect relative to the UI layer. */
-  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); this.placeEmoji(); }
+  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); this.placeEmoji(box, scale); }
   /** The screen is k (0 to 1) of the way to black, on the way to another map: what lies over the canvas goes along. */
   dim(k) {
     if (k === this.dimmed) return;
     this.dimmed = k;
-    const e = this.emoji;
-    for (const [el, full] of [[this.chat?.el, 1], [e?.btn, 0.85], [e?.list, 1]]) if (el) el.style.opacity = k ? String(full * (1 - k)) : '';
+    for (const el of [this.chat?.el, this.emoji?.list]) if (el) el.style.opacity = k ? String(1 - k) : '';
   }
-  /** The emoji button right after the chat field, wherever that is, and its list over it. */
-  placeEmoji() {
-    const e = this.emoji, s = this.chat.el.style;
-    if (!e) return;
-    const [x, y, w, h] = [s.left, s.top, s.width, s.height].map(parseFloat), k = w / this.chat.rect.w, ky = h / this.chat.rect.h;
-    const key = `${x},${y},${w},${h},${s.visibility},${this.game.canvas.style.cursor}`;
+  /** Whether a press on the page is on the emoji button. */
+  onEmoji(e) {
+    const c = this.game.canvas, r = c.getBoundingClientRect(), at = [((e.clientX - r.left) * UI_W) / r.width, ((e.clientY - r.top) * UI_H) / r.height];
+    return e.target === c && this.inputOn && !this.game.windows?.top(...at) && this.emojiBtn.hit(...this.lookAt(...at));
+  }
+  /** The emoji list over its button, wherever a look has that, and within the screen. box, scale: as the field's. */
+  placeEmoji(box, scale) {
+    const e = this.emoji, node = this.emojiBtn?.anims.normal?.node;
+    if (!node) return;
+    const [ox, oy] = node.origin || [0, 0], p = pictureAt(this.lookName, this.lookWin, node, EMOJI.x - ox, 529 + EMOJI.y - oy), sy = scale * TextField.stretchY, cursor = this.game.canvas.style.cursor;
+    const key = [p.x, p.y, p.k, p.gone, box.left, box.top, scale, sy, UI_W, UI_H, cursor].join();
     if (key === this.emojiAt) return;
     this.emojiAt = key;
-    const size = EMOJI.size * Math.min(k, ky), cx = x + w + (EMOJI.w * k) / 2;
-    Object.assign(e.btn.style, { left: `${cx - size / 2}px`, top: `${y + (h - size) / 2}px`, width: `${size}px`, height: `${size}px`, visibility: s.visibility, cursor: this.game.canvas.style.cursor });
-    Object.assign(e.list.style, { fontSize: `${Math.max(10, 12 * Math.min(k, ky))}px`, bottom: `calc(100% - ${y - 4 * ky}px)`, right: `calc(100% - ${x + w + EMOJI.w * k}px)`, cursor: this.game.canvas.style.cursor });
+    if (p.gone) e.close();
+    // its right end 4 past the button's and its foot 6 over it; under the button where there is no room over it
+    const font = Math.max(10, 12 * Math.min(scale, sy) * sizeOf(this.lookName)), w = 19.6 * font, h = 15 * font, m = sizeOf(this.lookName), within = (v, most) => Math.max(0, Math.min(v, most));
+    const x = (p.x + node._w * p.k + 4 * m) * scale - w, over = (p.y - 6 * m) * sy - h, y = over >= 0 ? over : (p.y + node._h * p.k + 6 * m) * sy;
+    Object.assign(e.list.style, { fontSize: `${font}px`, left: `${box.left + within(x, UI_W * scale - w)}px`, top: `${box.top + within(y, UI_H * sy - h)}px`, cursor });
   }
 
   /** Opens the input: minimized, the log's line moves up a row for it (state 2). */
@@ -222,10 +235,12 @@ export class StatusBar {
   }
   /** Gone while a scene locks the UI. */
   setHidden(on) { this.hidden = on; this.showInput(); if (on) this.chat.el.blur(); }
+  /** Whether the chat line is there to type in. */
+  get inputOn() { return !this.hidden && !settings.mobileUi && this.chatState !== 1; }
   showInput() {
-    const on = !this.hidden && !settings.mobileUi && this.chatState !== 1;
+    const on = this.inputOn;
     this.chat?.show(on);
-    if (this.emoji) { this.emoji.btn.style.display = on ? '' : 'none'; if (!on) this.emoji.close(); }
+    if (!on) this.emoji?.close();
   }
   get typing() { return document.activeElement === this.chat?.el; }
 
@@ -597,7 +612,8 @@ export class StatusBar {
     for (const b of buttons) b.y = b.yAt ? b.yAt() : b.y;
     const over = (onMenu ? this.menu.buttons : buttons).find((b) => b.hit(x, y)) || null;
     for (const b of buttons) b.hover = b === over;
-    if (over && over !== this.hovered) sfx.play('UI/BtMouseOver');
+    if (over && over !== this.hovered && !over.quiet) sfx.play('UI/BtMouseOver');
+    if (this.emojiBtn && (over === this.emojiBtn) !== (this.hovered === this.emojiBtn)) this.game.canvas.title = over === this.emojiBtn ? 'Emojis' : '';
     this.hovered = over;
     if (type === 'down') { for (const b of buttons) b.down = b === over; }
     // the chat target: the box opens the drop-up list, a row picks, anywhere else closes it
@@ -697,6 +713,7 @@ export class StatusBar {
       this.flashes[k] = this.flashes[k].filter((a) => !a.done);
     }
     if (this.scrollHold && (this.scrollHold.t -= dt) <= 0) { this.scrollBy(this.scrollHold.n); this.scrollHold.t = 0.06; }
+    if (this.emojiBtn) this.emojiBtn.forceState = this.emoji.open ? 'mouseOver' : null;   // (lit while its list is up)
     for (const b of this.allButtons()) { b.y = b.yAt ? b.yAt() : b.y; b.update(dt * 1000); }
   }
 

@@ -87,7 +87,10 @@ export class WzButton {
       if (!img) return;
       // fixedOrigin: every state sits where the normal state does (for art whose states disagree)
       const o = (this.fixedOrigin && a !== this.anims.keyFocused ? this.anims.normal?.node?.origin : n.origin) || [0, 0];
-      ctx.drawImage(img, Math.round(this.x - o[0]), Math.round(this.y - o[1]));
+      const x = Math.round(this.x - o[0]), y = Math.round(this.y - o[1]);
+      // sharp: a picture made for how large the canvas is (emojipicker.js: faceFor)
+      const k = this.sharp ? Math.abs(ctx.getTransform().a) : 1, fine = k === 1 ? null : this.sharp(n, Math.round(n._w * k));
+      if (fine) ctx.drawImage(fine, x, y, n._w, n._h); else ctx.drawImage(img, x, y);
     };
     put((ring ? this.anims.normal : this.anims[st]) || this.anims.normal);
     if (ring) put(this.anims.keyFocused);   // an outline-only focus frame goes over the button

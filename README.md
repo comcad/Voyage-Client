@@ -226,6 +226,8 @@ Voyage-Client/
 │   ├── style.css
 │   ├── FrameWorker.js    # worker that puts character frames together off the page's thread (/fps worker)
 │   └── Voyage.js         # built client bundle: gitignored, generated at build/boot
+├── own/                  # pictures of the client's own (the bar's emoji button), laid out and served as the assets are:
+│                         #   customs may replace them. Voyage-Editor has the same folder
 ├── src/
 │   ├── main.js           # entry point
 │   ├── app/              # build id, client.conf settings, System Option choices, what's kept on the device
