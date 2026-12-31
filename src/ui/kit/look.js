@@ -79,7 +79,7 @@ export function dress(ctx) {
 /** The text boxes over a window, in its colours. */
 export function dressFields(name, fields) {
   if (!look) return;
-  for (const f of fields) if (f.wears !== name) { f.wears = name; const c = typedIn(name, f.el.style.color); f.el.style.color = c; f.el.style.caretColor = c; }
+  for (const f of fields) if (f.wears !== name) { f.wears = name; f.plain ??= f.el.style.color; const c = typedIn(name, f.plain); f.el.style.color = c; f.el.style.caretColor = c; }
 }
 
 // ---------------------------------------------------------------- MOBILE UI

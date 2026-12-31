@@ -14,7 +14,7 @@ import { tryLogin } from './trylogin.js';
 import { filesFrom, mapServer, goTo } from './trymap.js';
 import { music, sfx } from '../data/audio.js';
 import { UI_W, UI_H, setWholeScreen } from '../render/view.js';
-import { loadLook } from '../ui/kit/look.js';
+import { loadLook, typedIn } from '../ui/kit/look.js';
 import { ownDoing } from '../ui/kit/lookplaces.js';
 import { CharacterLook, lookCanvases } from '../characters/character.js';
 import { Game, equippedIds } from '../game/game.js';
@@ -293,7 +293,7 @@ export async function tryUi(from, preload, hooks) {
       tell({ ui: 'went', id: m.id, ok });
     } else if (m.ui === 'where') tell({ ui: 'where', id: game.map?.id, x: game.player.x, y: game.player.y, cam: { x: game.cam.x, y: game.cam.y, w: game.cam.w, h: game.cam.h } });
     else if (m.ui === 'look') {
-      if (await wear(m)) { for (const w of game.windows.order) game.windows.fit(w); tell({ ui: 'worn' }); } else tell({ ui: 'again', open: opened() });
+      if (await wear(m)) { const typed = game.statusBar.chat.el.style; typed.color = typed.caretColor = typedIn('StatusBar', '#000'); for (const w of game.windows.order) { for (const f of w.textFields?.() || []) f.wears = null; game.windows.fit(w); } tell({ ui: 'worn' }); } else tell({ ui: 'again', open: opened() });
     } else if (m.ui === 'open') tell({ ui: 'opened', id: m.id, ok: await open(game, m.id) });
     else if (m.ui === 'pick') picks.set(!!m.on);
     else if (m.ui === 'top') tell({ ui: 'top', ...picks.state([...game.windows.order].reverse().find((w) => w !== game.windows.wins.minimap && w.constructor.name !== 'QuestAlarmWin') || null) });
