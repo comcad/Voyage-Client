@@ -8,7 +8,7 @@ export const TERMS = [
   'Please read these terms before you play. Choosing OK means you agree to them. Choosing Cancel takes you back to the title screen.',
   '',
   '# 1. About Voyage',
-  'Voyage is a free, fan-made game service run by volunteers. It is not made, endorsed or supported by Nexon or Wizet and has no connection to them. MapleStory and its content belong to their owners.',
+  'Voyage is a free, fan-made game service run by volunteers. It is not made, endorsed or supported by any game company and has no connection to one. The game\'s art, music and names belong to their owners.',
   '',
   '# 2. Your account',
   '- Keep your password to yourself. You are responsible for everything done on your account.',
