@@ -139,13 +139,15 @@ export function drawBehind(ctx, s, image, V = PLAIN) {
 export const layerOf = (i) => (i.at === 'front' || i.at === 'sky' || MENUS.includes(i.at) ? i.at : 'back');
 /** The bar's menus: what is at one of them is counted from its corner, and there while it is open (V.on: { menu: [x, y] }). */
 export const MENUS = ['menu', 'shortcut'];
-const FOOT = 12, ROW = 26;   // (what is under a menu's last row, and from one row to the next)
-/** How far down a look (its rules for the bar) has moved a menu. */
-export const menuBy = (pieces, at) => Object.values(pieces || {}).find((r) => r.move && r.pic?.endsWith(at === 'menu' ? '/GameMenu/backgrnd' : '/ShortCut/backgrnd'))?.move[1] || 0;
-/** How much taller a menu h high gets for what a look has in it; `by`: how far down the look has moved the menu. */
-export function menuMore(ctx, items, at, h, by = 0, V = PLAIN) {
-  const low = Math.max(0, ...items.filter((i) => i.at === at && !i.hide).map((i) => { const b = boxOf(ctx, i, 0, { ...V, on: null }); return b ? b.y + b.h : 0; }));
-  return Math.max(0, Math.ceil((low - by - (h - FOOT)) / ROW)) * ROW;
+const HEAD = 24, FOOT = 12, ROW = 26, HAS = { menu: 4, shortcut: 8 };   // (what is over a menu's first row and under its last, from one row to the next, and how many of its own it has)
+/** How many of its own buttons a look (its rules for the bar) has taken out of a menu. */
+export const menuGone = (pieces, at) => Object.values(pieces || {}).filter((r) => r.hide && r.pic?.includes(at === 'menu' ? '/GameMenu/Bt' : '/ShortCut/Bt')).length;
+/** How many rows of a menu one of a look's own takes: none unless it is a button. */
+export function menuRows(ctx, i) { const b = i.does && !i.hide ? boxOf(ctx, i, 0) : null; return b ? Math.max(1, Math.ceil(b.h / ROW)) : 0; }
+/** How much taller a menu h high gets for the buttons a look has in it: for how many there are, wherever they are put. */
+export function menuMore(ctx, items, at, h, gone = 0) {
+  const rows = items.filter((i) => i.at === at).reduce((n, i) => n + menuRows(ctx, i), 0);
+  return rows ? Math.max(0, HAS[at] - gone + rows - Math.floor((h - HEAD - FOOT) / ROW)) * ROW : 0;
 }
 const taller = new WeakMap();
 /** A menu's background that much taller: its last row over again. */
