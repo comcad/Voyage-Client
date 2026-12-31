@@ -2,6 +2,8 @@ import { dress } from '../kit/look.js';
 import { music, sfx } from '../../data/audio.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { settings, saveSettings, MOB_INFO, FPS_CHOICES } from '../../app/settings.js';
+import { locale } from '../../data/locale.js';
+import { modal } from '../kit/dom.js';
 import { RESOLUTIONS, VIEW_W, VIEW_H, UI_W, UI_H, UI_SCALE, maxUiScale, resolutionName, resolutionIndex } from '../../render/view.js';
 
 /**
@@ -135,7 +137,7 @@ export class GameOptWin extends Win {
  * screen size allows, in 10% steps, its value beside it; it takes effect when let go), ZOOM (a slider from 100% to
  * 200% in 10% steps, its value beside it: the view closes in on your character as you drag, the interface keeping
  * its size) and FIT TO SCREEN (a check box: the game takes the window's own size, nothing stretched and no black
- * bars; SCREEN SIZE is greyed out then, showing the size in use).
+ * bars; SCREEN SIZE is greyed out then, showing the size in use). With languages published there is one more, LANGUAGE.
  * Controls are Basic.img Slider / CheckBox / ComboBox; Basic.img BtOK2 / BtCancel2 sit at (194, 342) and (244, 342) in
  * the art, 180px lower with the added rows.
  * Changes apply as you make them; CANCEL puts back what was there when the window opened.
@@ -150,7 +152,9 @@ const SLIDERS = {
 const ZOOM_MAX = 2;
 const MUTE_X = 246, COMBO = { x: 66, w: 172 }, CHECK_X = 64, VIEW_X = 61;   // WINDOW / FULL SCREEN start further left
 const SHOT_PLACES = ['Downloads Folder'];
-const ART_H = 366, ROWS_END = 332, EXTRA_ROW = 8, MOBILE_ROW = 10, SIZE_ROW = 11, FPS_ROW = 12, FIT_ROW = 15, ADDED = 6, WIN_H = ART_H + ADDED * 30;
+const ART_H = 366, ROWS_END = 332, EXTRA_ROW = 8, MOBILE_ROW = 10, SIZE_ROW = 11, FPS_ROW = 12, FIT_ROW = 15, LANGUAGE_ROW = 16;
+/** The rows added: LANGUAGE is there when languages are published (data/locale.js). */
+const added = () => (locale.all.length > 1 ? 7 : 6);
 // the labels' 5x7 letters (white on a dark outline) and the rows' digits (navy, as the art's 100%)
 const GLYPHS = {
   F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'], T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
@@ -181,14 +185,15 @@ const SMALL = {
   D: ['###.', '#..#', '#..#', '#..#', '#..#', '#..#', '###.'], ' ': ['..', '..', '..', '..', '..', '..', '..'],
   A: ['.##.', '#..#', '#..#', '####', '#..#', '#..#', '#..#'], B: ['###.', '#..#', '#..#', '###.', '#..#', '#..#', '###.'],
   P: ['###.', '#..#', '#..#', '###.', '#...', '#...', '#...'],
+  G: ['.##.', '#..#', '#...', '#.##', '#..#', '#..#', '.##.'],
 };
 export class SysOptWin extends Win {
   constructor(mgr) {
     super(mgr, mgr.W.SysOpt.backgrnd, 250, 60);
-    this.h = WIN_H;
+    this.h = ART_H + added() * 30;
     this.drag = null; this.open = null; this.hover = -1;
-    this.button(mgr.B.BtOK2, 194, WIN_H - 24, () => mgr.close(this));
-    this.button(mgr.B.BtCancel2, 244, WIN_H - 24, () => { this.revert(); mgr.close(this); });
+    this.button(mgr.B.BtOK2, 194, this.h - 24, () => mgr.close(this));
+    this.button(mgr.B.BtCancel2, 244, this.h - 24, () => { this.revert(); mgr.close(this); });
     // ScrLk (as the art says) or PrtSc saves a picture of the game
     addEventListener('keyup', (e) => { if (e.code === 'ScrollLock' || e.code === 'PrintScreen') screenshot(this.g); });
   }
@@ -241,7 +246,16 @@ export class SysOptWin extends Win {
       { row: 8, items: MOB_INFO, value: settings.mobInfo, set: (i) => { settings.mobInfo = i; saveSettings(); } },
       settings.fit ? { row: SIZE_ROW, items: [`${VIEW_W} x ${VIEW_H}  Auto`], value: 0, off: true, set: () => {} }
         : { row: SIZE_ROW, items: RESOLUTIONS.map(resolutionName), value: resolutionIndex(), set: (i) => this.setResolution(i) },
-      { row: FPS_ROW, items: FPS_CHOICES.map(([, name]) => name), value: Math.max(0, FPS_CHOICES.findIndex(([v]) => v === settings.fps)), set: (i) => { settings.fps = FPS_CHOICES[i][0]; saveSettings(); } }];
+      { row: FPS_ROW, items: FPS_CHOICES.map(([, name]) => name), value: Math.max(0, FPS_CHOICES.findIndex(([v]) => v === settings.fps)), set: (i) => { settings.fps = FPS_CHOICES[i][0]; saveSettings(); } },
+      ...(added() > 6 ? [{ row: LANGUAGE_ROW, items: locale.all.map(([, name]) => name), value: Math.max(0, locale.all.findIndex(([c]) => c === (settings.language || locale.code))), set: (i) => this.setLanguage(i) }] : [])];
+  }
+  /** Everything is read in the language as the game starts, so another one is there once it has started again. */
+  async setLanguage(i) {
+    const [code, name] = locale.all[i];
+    settings.language = code; saveSettings();
+    if (this.before) this.before.language = code;   // (CANCEL puts the others back, not this one)
+    if (code === locale.code) return;
+    if (await modal({ title: 'Language', body: `The game is in ${name} the next time you start it. Start it again now? You will be back at the login screen.`, buttons: ['Start again', 'Later'] }) === 0) { this.g.leaving = true; location.reload(); }
   }
   setResolution(i) {
     const [w, h] = RESOLUTIONS[i];
@@ -256,16 +270,17 @@ export class SysOptWin extends Win {
     const bg = this.mgr.image(this.bg);
     if (!bg) return;
     const src = ROW_Y(EXTRA_ROW) - 14;
-    for (let i = 0; i < ADDED; i++) {
+    const rows = added();
+    for (let i = 0; i < rows; i++) {
       const top = ROWS_END + i * 30;
       ctx.drawImage(bg, 0, src, 299, 30, 0, top, 299, 30);
       ctx.drawImage(bg, 10, ROW_Y(1) - 12, 12, 24, 10, top + 2, 44, 24);   // a plain stretch of a label's fill
     }
-    ctx.drawImage(bg, 0, ROWS_END, 299, ART_H - ROWS_END, 0, ROWS_END + ADDED * 30, 299, ART_H - ROWS_END);
+    ctx.drawImage(bg, 0, ROWS_END, 299, ART_H - ROWS_END, 0, ROWS_END + rows * 30, 299, ART_H - ROWS_END);
     // the rows' fixed lettering, drawn once
     if (!this.letters) {
       const c = this.letters = document.createElement('canvas'), lc = dress(c.getContext('2d'));
-      c.width = 299; c.height = ADDED * 30;
+      c.width = 299; c.height = rows * 30;
       this.label(lc, 'MOBILE', 32, 6); this.label(lc, 'UI', 32, 16);
       this.label(lc, 'FOR PHONES AND TABLETS', CHECK_X + 16, ROW_Y(MOBILE_ROW) - 3 - ROWS_END, '#224466', null, SMALL, false);
       this.label(lc, 'SCREEN', 32, 36); this.label(lc, 'SIZE', 32, 46);
@@ -274,6 +289,7 @@ export class SysOptWin extends Win {
       this.label(lc, 'ZOOM', 32, 131);
       this.label(lc, 'FIT TO', 32, 156); this.label(lc, 'SCREEN', 32, 166);
       this.label(lc, 'USE THE WINDOW SIZE', CHECK_X + 16, ROW_Y(FIT_ROW) - 3 - ROWS_END, '#224466', null, SMALL, false);
+      if (rows > 6) this.label(lc, 'LANGUAGE', 32, 191, '#ffffff', '#993366', SMALL);
     }
     ctx.drawImage(this.letters, 0, ROWS_END);
     this.label(ctx, `${Math.round((this.pendingScale ?? UI_SCALE) * 100)}%`, 270, ROW_Y(SLIDERS.uiScale.row) - 3, '#224466', null);

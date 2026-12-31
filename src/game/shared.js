@@ -2,6 +2,7 @@
  * What several of Game's parts use: skill ids and sets, tables and small helpers, in one place for game.js and
  * the parts (the files game.js copies Game's methods from).
  */
+import { linesOf, word } from '../data/locale.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { DueyWin } from '../ui/trade/duey.js';
 import { ProposalWaitWin } from '../ui/social/wedding.js';
@@ -233,12 +234,8 @@ export const CHAT_COLORS = { ...CHAT_COLOR, find: CHAT_COLOR.grey, notice: CHAT_
 export const GROUP_KEYS = ['buddy', 'party', 'guild', 'alliance'];
 
 export function wrap(ctx, text, width) {
-  const out = []; let line = '';
-  for (const word of text.split(' ')) {
-    const t = line ? `${line} ${word}` : word;
-    if (ctx.measureText(t).width > width && line) { out.push(line); line = word; } else line = t;
-  }
-  if (line) out.push(line);
+  const out = linesOf(ctx, word(text), width);
+  if (!out[out.length - 1]) out.pop();
   return out;
 }
 

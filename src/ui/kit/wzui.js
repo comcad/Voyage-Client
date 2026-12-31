@@ -3,6 +3,7 @@ import { isCanvas, frames } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
 import { UI_W } from '../../render/view.js';
 import { fontFor, glyphs, hasEmoji } from '../../social/emoji.js';
+import { unspaced, word } from '../../data/locale.js';
 
 /**
  * Minimal canvas UI built from UI.wz sprites, like the v83 client:
@@ -170,13 +171,13 @@ export function overlayText(ctx, text, x, y, base) {
 export function wrapText(ctx, text, width, size = 12) {
   ctx.save(); ctx.font = fontFor(text, `${size}px Arial`);
   const out = [];
-  for (const para of String(text).split('\n')) {
+  for (const para of String(word(text)).split('\n')) {
     let line = '';
-    for (const word of para.split(' ')) {
-      const t = line ? `${line} ${word}` : word;
-      if (ctx.measureText(t).width > width && line) { out.push(line); line = word; } else line = t;
-      // (emojis come in long runs without a space: they are broken where the line ends)
-      if (ctx.measureText(line).width > width && hasEmoji(line)) {
+    for (const next of para.split(' ')) {
+      const t = line ? `${line} ${next}` : next;
+      if (ctx.measureText(t).width > width && line) { out.push(line); line = next; } else line = t;
+      // (emojis come in long runs without a space, and so does some writing: broken where the line ends)
+      if (ctx.measureText(line).width > width && (hasEmoji(line) || unspaced(line))) {
         const all = glyphs(line);
         line = '';
         for (const g of all) { if (line && ctx.measureText(line + g).width > width) { out.push(line); line = ''; } line += g; }

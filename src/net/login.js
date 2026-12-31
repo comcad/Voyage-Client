@@ -1,3 +1,4 @@
+import { said } from '../data/locale.js';
 import { Connection } from './connection.js';
 import { PacketWriter } from './packet.js';
 import { C, S } from './opcodes.js';
@@ -43,7 +44,7 @@ export class LoginSession {
     this.lastWorld = 0xFE; this.recommended = [];
     this.conn.on(S.LAST_CONNECTED_WORLD, (r) => { const w = r.int(); if (w !== 0xFD) this.lastWorld = w; });   // 0xFD: keep the one we have
     this.conn.on(S.RECOMMENDED_WORLD_MESSAGE, (r) => {
-      this.recommended = Array.from({ length: r.ubyte() }, () => ({ world: r.int(), text: r.string() }));
+      this.recommended = Array.from({ length: r.ubyte() }, () => ({ world: r.int(), text: said(r.string()) }));
     });
   }
   ready() { return this.conn.ready; }
@@ -127,7 +128,7 @@ export class LoginSession {
       const r = await conn.expect(S.SERVERLIST);
       const id = r.ubyte();
       if (id === 0xff) break;
-      const w = { id, name: r.string(), flag: r.ubyte(), event: r.string(), channels: [] };
+      const w = { id, name: r.string(), flag: r.ubyte(), event: said(r.string()), channels: [] };
       w.expRate = r.short(); w.dropRate = r.short(); w.blockCreate = !!r.ubyte();
       for (let n = r.ubyte(); n > 0; n--) {
         const c = { name: r.string(), load: r.int(), world: r.ubyte(), id: r.ubyte() }; r.ubyte();

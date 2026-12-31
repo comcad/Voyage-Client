@@ -1,4 +1,5 @@
 import { frames } from '../../data/assets.js';
+import { linesOf } from '../../data/locale.js';
 import { mobSource } from '../../world/map.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText } from '../kit/wzui.js';
@@ -111,12 +112,7 @@ export class MonsterBookWin extends Win {
     ctx.font = '12px Arial, sans-serif';
     const lines = [];
     for (const para of (c.episode || '').replace(/\\r\\n|\\n|\\r/g, '\n').split('\n')) {
-      let line = '';
-      for (const word of para.split(' ')) {
-        const next = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(next).width > 200) { lines.push(line); line = word; } else line = next;
-      }
-      lines.push(line);
+      lines.push(...linesOf(ctx, para, 200));
     }
     this.episode = [];
     for (let i = 0; i < lines.length; i += 14) this.episode.push(lines.slice(i, i + 14));

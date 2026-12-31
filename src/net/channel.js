@@ -1,3 +1,4 @@
+import { inLanguage } from '../data/locale.js';
 import { Connection } from './connection.js';
 import { PacketWriter } from './packet.js';
 import { C, S, S_NAMES } from './opcodes.js';
@@ -44,8 +45,9 @@ export class ChannelSession {
   close() { this.conn.close(); }
   send(w) { this.conn.send(w); }
   emit(name, ...a) {
-    if (this.buffering) this.buffer.push([name, a]);
-    else this.h[name]?.(...a);
+    const said = inLanguage(name, a);   // (what the server says, in the language the game is in)
+    if (this.buffering) this.buffer.push([name, said]);
+    else this.h[name]?.(...said);
   }
 
   /** Deliver events received between enter() and the game attaching its handlers. */

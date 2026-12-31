@@ -8,6 +8,7 @@ import { lookEquipIds } from '../../net/proto.js';
 import { jobName } from '../../data/data.js';
 import { WzSprite, WzButton, TextField, uiText, wrapText } from '../kit/wzui.js';
 import { config } from '../../app/config.js';
+import { linesOf, word } from '../../data/locale.js';
 import { bridgeUrl } from './login-ui.js';
 import { ownLogin } from './login-own.js';
 import { STEP_AT, hasSky, hasScenery, viewOf } from './login-art.js';
@@ -785,13 +786,7 @@ export class LoginScene {
     const ctx = this.ctx;
     const wrap = (text, width, font) => {
       ctx.save(); ctx.font = font;
-      const out = [];
-      let line = '';
-      for (const word of text.split(' ')) {
-        const t = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(t).width > width) { out.push(line); line = word; } else line = t;
-      }
-      out.push(line);
+      const out = linesOf(ctx, word(text), width);
       ctx.restore();
       return out;
     };

@@ -11,6 +11,7 @@ import { setupTouchDevice } from './app/touchdevice.js';
 import { setupSideFrames } from './ui/kit/sideframes.js';
 import { config, loadConfig } from './app/config.js';
 import { loadMadeJobs } from './data/jobs.js';
+import { loadLocale } from './data/locale.js';
 import { loadLook } from './ui/kit/look.js';
 import { nameWindows } from './ui/kit/looknames.js';
 import { tryUi } from './app/tryui.js';
@@ -85,6 +86,7 @@ async function main() {
   const assets = new Assets('/assets');
   ownLooksFrom(assets);
   await Promise.all([loadZmap(assets), loadConfig()]);
+  await loadLocale();
   await loadMadeJobs(assets, config.custom);
   nameWindows();
   if (params.has('ui')) { await tryUi(assets, PRELOAD, loadingHooks()); return; }   // (the interface by itself, for Voyage-Editor)

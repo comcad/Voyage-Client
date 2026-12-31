@@ -8,6 +8,7 @@
  *     the node's is at that place in that one (Assets.slice)
  */
 import { config } from '../app/config.js';
+import { fileUnder, layersFor, layOver } from './locale.js';
 import { spent } from '../debug/between.js';
 
 export const pad = (n, len) => String(n).padStart(len, '0');
@@ -83,7 +84,7 @@ export class Assets {
   }
 
   /** Drops a file the page holds (null: every one), so the next ask fetches it again. */
-  forget(path) { if (path === null) this.jsonCache.clear(); else this.jsonCache.delete(path); }
+  forget(path) { if (path === null) this.jsonCache.clear(); else { this.jsonCache.delete(path); this.jsonCache.delete(fileUnder(path)); } }
 
   /** Whether the server says it has no such file (a dropped connection or a server that is restarting doesn't count). */
   async isGone(path) {
@@ -105,8 +106,10 @@ export class Assets {
       const own = () => get(`${this.base}/${path}.json${ver ? `?v=${ver}` : ''}`);
       // a file the server packs into sheets is asked for with its images' places in them (one it has no sheets for
       // comes back as it is); if that can't be had, the file as it is
+      const says = layersFor(path);   // (what the language the game is in says of it: locale.js)
       const p = (config.sheets && PACKED.test(path) ? get(`${this.base}/_sheets/${path}.json?v=${ver || ''}.${config.sheets}`).then((tree) => tree || own(), own) : own())
         .then((tree) => { if (!tree) return null; const t0 = performance.now(); try { return prepare(tree, wz, path); } finally { spent('files', t0, 0); } })
+        .then((tree) => (tree && says ? says.then((l) => layOver(tree, l.filter(Boolean))) : tree))
         .catch(() => { this.jsonCache.delete(path); return null; });   // a dropped connection: asked again next time
       this.jsonCache.set(path, p);
     }

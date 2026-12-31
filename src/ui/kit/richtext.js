@@ -1,4 +1,5 @@
 import { uiText } from './wzui.js';
+import { word as inWords } from '../../data/locale.js';
 
 /**
  * NPC / quest script markup laid out for the canvas:
@@ -26,7 +27,7 @@ export const LIGHT_COLORS = { b: '#9fd6ff', r: '#ff9a9a', g: '#a6f08a', d: '#e2b
 
 export function richText(ctx, text, width, ref, { base = '#000', size = 11, colors = null, lineH = LINE_H, bullet = 0, imgPad = null, boldE = true } = {}) {
   const palette = { ...COLORS, ...colors };
-  const tokens = String(text).replace(/\\r\\n|\\n/g, '\n').replace(/\\r/g, '').replace(/\r\n|\r/g, '\n')
+  const tokens = String(inWords(text)).replace(/\\r\\n|\\n/g, '\n').replace(/\\r/g, '').replace(/\r\n|\r/g, '\n')
     .split(/(#j[^#\n]*#|#[fF][^#\n]+#|#W[a-zA-Z]+#|#h[^#\n]{0,3}#|#[tzopmcivsqyuaRLB@](?: *\d+:?#)?|#[a-zA-Z@]|\n)/);
   const lines = [];
   let line = null, color = base, bold = false, opt = null, x = 0;
@@ -34,7 +35,7 @@ export function richText(ctx, text, width, ref, { base = '#000', size = 11, colo
   newLine();
   const font = () => `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
   const put = (str) => {
-    for (const word of String(str).split(/(\s+)/)) {
+    for (const word of String(str).split(/(\s+|[\u0e00-\u0eff\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef])/)) {
       if (!word) continue;
       ctx.font = font();
       const w = ctx.measureText(word).width;
