@@ -13,6 +13,7 @@ import { config, loadConfig } from './app/config.js';
 import { loadMadeJobs } from './data/jobs.js';
 import { loadLook } from './ui/kit/look.js';
 import { nameWindows } from './ui/kit/looknames.js';
+import { tryUi } from './app/tryui.js';
 
 setupTouchDevice();
 setupSideFrames();   // the space beside the 4:3 login screens and Cash Shop
@@ -85,8 +86,9 @@ async function main() {
   ownLooksFrom(assets);
   await Promise.all([loadZmap(assets), loadConfig()]);
   await loadMadeJobs(assets, config.custom);
-  await loadLook(assets);
   nameWindows();
+  if (params.has('ui')) { await tryUi(assets, PRELOAD, loadingHooks()); return; }   // (the interface by itself, for Voyage-Editor)
+  await loadLook(assets);
   await online(assets);
 }
 

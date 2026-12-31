@@ -22,6 +22,7 @@ const maps = new Map(), written = new Map();
 
 /** Reads the look's colours, when there are some. */
 export async function loadLook(assets) {
+  look = null; maps.clear();
   const [t, login] = await Promise.all([FILE, LOGIN].map((f) => (config.custom?.[f] ? assets.json(f).catch(() => null) : null)));
   // (what is moved or changed on a step of the login goes by the same rules as a window's)
   const steps = Object.fromEntries(Object.entries(login?.screens || {}).filter(([, s]) => s?.pieces || s?.layers).map(([k, s]) => [`Login.${k}`, { pieces: s.pieces, layers: s.layers }])), has = (o) => !!o && typeof o === 'object';

@@ -12,6 +12,16 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <script>
+    // the interface by itself (?ui, for Voyage-Editor): it keeps nothing, so the game's own settings here stay as they are
+    if (new URLSearchParams(location.search).has('ui')) {
+      const kept = new Map(), store = { getItem: (k) => (kept.has(String(k)) ? kept.get(String(k)) : null), setItem: (k, v) => { kept.set(String(k), String(v)); }, removeItem: (k) => { kept.delete(String(k)); }, clear: () => kept.clear(), key: (i) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
+      for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { value: store });
+      Object.defineProperty(document, 'cookie', { get: () => '', set: () => {} });
+      store.setItem('maple.bgm', '0'); store.setItem('maple.sfx', '0.3');
+      window.onlyUi = true;
+    }
+  </script>
   <div id="game-container">
     <canvas id="game-canvas"></canvas>
     <div id="ui-root"></div>
@@ -21,7 +31,7 @@
   </div>
   <div id="login-root"></div>
   <script type="module">
-    if ('serviceWorker' in navigator) {
+    if (!window.onlyUi && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/service-worker.js')
         .catch((error) => console.error('Service worker registration failed:', error));
     }

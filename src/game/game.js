@@ -598,7 +598,7 @@ export class Game {
       wearing('Tip');
       if (this.hoverTip) drawTip(ctx, this.hoverTip, this.hoverTip.x, this.hoverTip.y);
       wearing('StatusBar');
-      if (this.statusBar) beginPlaces(this.statusBar.lookName, ctx, this.statusBar.lookWin);
+      if (this.statusBar && !settings.mobileUi) beginPlaces(this.statusBar.lookName, ctx, this.statusBar.lookWin);
       this.statusBar?.draw(ctx);
       endPlaces();
       wearing(null);

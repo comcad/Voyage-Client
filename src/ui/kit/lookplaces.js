@@ -140,6 +140,12 @@ export function ownAt(name, win, x, y) {
   }
   return null;
 }
+/** The one of a look's own that does this, wherever it is, or null. */
+export function ownDoing(name, win, does) {
+  const c = places?.get(name), V = c && viewOn({ ...c, name, win, w: win.w, h: win.h, edge: win.edge });
+  for (const i of c?.items || []) if (i.does === does && isShown(i, V)) { const box = boxOf(c.ctx || pen(), i, performance.now() - t0, V); if (box) return { ...i, name, box, win }; }
+  return null;
+}
 let spare = null;
 const pen = () => (spare ??= document.createElement('canvas').getContext('2d'));
 /** Says which of them the mouse is on (null: none), and whether it is held down. */

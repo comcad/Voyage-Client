@@ -118,7 +118,7 @@ export class Assets {
     // one that failed to load (a dropped connection) is tried again 5s later, three tries in all
     const retry = e?.err && e.tries < 3 && performance.now() - e.failedAt > 5000;
     if (!e || retry) {
-      e = { key: node._canvas, img: null, ready: false, tries: e?.tries || 0, src: srcOf(this.base, node._canvas), pri: this.waiting.length, started: false, sheet: node._canvas.startsWith('_sheets/') ? node : null };
+      e = { key: node._canvas, img: null, ready: false, tries: e?.tries || 0, src: this.instead?.(node._canvas.replace(/#\d+$/, '')) || srcOf(this.base, node._canvas), pri: this.waiting.length, started: false, sheet: node._canvas.startsWith('_sheets/') ? node : null };
       e.promise = new Promise((res) => { e.settle = res; });
       this.imgCache.set(node._canvas, e);
     }
