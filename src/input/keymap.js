@@ -28,15 +28,18 @@ const DA = [0, 106, 10, 1, 12, 13, 18, 24, 8, 5, 4, 19, 14, 15, 2, 17, 11, 3, 20
 export const DEFAULT_QUICKSLOTS = [42, 82, 71, 73, 29, 83, 79, 81];
 /** The second quick slot panel's keys (1 2 3 4 / 5 6 7 8), kept in this browser for each character. */
 export const DEFAULT_QUICKSLOTS2 = [2, 3, 4, 5, 6, 7, 8, 9];
-export function loadQuickKeys2(name) {
+/** The third and fourth panels' (Q W E R / A S D F, T Y U I / G H J K), for a UI look with as many. */
+export const DEFAULT_QUICKSLOTS3 = [16, 17, 18, 19, 30, 31, 32, 33, 20, 21, 22, 23, 34, 35, 36, 37];
+const loadKeys = (n, name, plain) => {
   try {
-    const k = JSON.parse(localStorage.getItem(`maple.quickslot2.${name}`) || 'null');
-    if (Array.isArray(k) && k.length === 8 && k.every((v) => Number.isInteger(v))) return k;
+    const k = JSON.parse(localStorage.getItem(`maple.quickslot${n}.${name}`) || 'null');
+    if (Array.isArray(k) && k.length === plain.length && k.every((v) => Number.isInteger(v))) return k;
   } catch { /* storage blocked or bad data */ }
-  return [...DEFAULT_QUICKSLOTS2];
-}
-export function saveQuickKeys2(name, keys) {
-  try { localStorage.setItem(`maple.quickslot2.${name}`, JSON.stringify(keys)); } catch { /* storage blocked: this session only */ }
+  return [...plain];
+};
+export const loadQuickKeys2 = (name) => loadKeys(2, name, DEFAULT_QUICKSLOTS2), loadQuickKeys3 = (name) => loadKeys(3, name, DEFAULT_QUICKSLOTS3);
+export function saveQuickKeys2(name, keys, n = 2) {
+  try { localStorage.setItem(`maple.quickslot${n}.${name}`, JSON.stringify(keys)); } catch { /* storage blocked: this session only */ }
 }
 
 export function defaultKeymap() {

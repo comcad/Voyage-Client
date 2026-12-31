@@ -12,7 +12,7 @@ import { MedalWin } from '../ui/npc/medal.js';
 import { localTalk, PetSelectDialog, ShopWin, drawItemTip, drawSkillTip, UtilBox } from '../ui/npc/dialogs.js';
 import { QuestAlert } from '../quests/questalert.js';
 import { SkillBook } from '../combat/skills.js';
-import { DEFAULT_QUICKSLOTS, loadQuickKeys2 } from '../input/keymap.js';
+import { DEFAULT_QUICKSLOTS, loadQuickKeys2, loadQuickKeys3 } from '../input/keymap.js';
 import { MobileHud } from '../ui/mobile/mobilehud.js';
 import { TouchControls } from '../ui/mobile/touch.js';
 import { WorldFx } from '../combat/effects.js';
@@ -117,7 +117,7 @@ export class GameHandlers {
     this.stats = info.stats; this.inventory = info.inventory; this.meso = info.meso; this.rings = info.rings; this.newYearCards = info.cards || []; this.myCards = this.newYearCards.map((c) => c.id); this.linked = info.linked;
     this.buddyCapacity = info.buddyCapacity;
     this.player.name = info.stats.name; this.player.id = info.stats.id;
-    this.quickKeys2 = loadQuickKeys2(info.stats.name);
+    this.quickKeys2 = loadQuickKeys2(info.stats.name); this.quickKeys3 = loadQuickKeys3(info.stats.name);
     this.statusBar = new StatusBar(this, uiRoot);
     this.touch = new TouchControls(this, uiRoot);
     this.statusBar.layout(UI_W, UI_H);

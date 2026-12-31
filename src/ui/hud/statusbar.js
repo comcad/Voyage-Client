@@ -1,4 +1,6 @@
-import { windowPoint, withWindow, pictureAt, versionOf, sizeOf } from '../kit/lookplaces.js';
+import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, lightOwn, tabOf } from '../kit/lookplaces.js';
+import { heldBy } from '../kit/lookrules.js';
+import { drawParts } from '../../characters/character.js';
 import { colourIn } from '../kit/look.js';
 import { isCanvas } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
@@ -8,7 +10,7 @@ import { WzButton, TextField, uiText, timeLeft, overlayText } from '../kit/wzui.
 import { helpTip } from '../kit/win.js';
 import { settings } from '../../app/settings.js';
 import { UI_W, UI_H } from '../../render/view.js';
-import { DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2 } from '../../input/keymap.js';
+import { DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2, DEFAULT_QUICKSLOTS3, MENU } from '../../input/keymap.js';
 import { config } from '../../app/config.js';
 import { EMOJI_FONTS, chatLine, fontFor, glyphs } from '../../social/emoji.js';
 import { EmojiPicker, EMOJI_FILE, faceFor } from '../kit/emojipicker.js';
@@ -41,7 +43,13 @@ const EMOJI = { x: 518, y: 11 };   // the emoji button (Chat.Emojis), 14x14: in 
 // the chat log: 580 wide, 13px lines, 64 kept, long lines wrapped at 535px (497 for a megaphone's first line),
 // on a see-through black band; VScr5 at x 551
 const CHAT_W = 580, LINE_H = 13, CHAT_MAX = 64, WRAP_W = 535, WRAP_MEGA = 497, SCROLL_X = 551, BAND = 'rgba(0,0,0,0.54)';
-const CHAT_H = { min: 26, max: 507, def: 70 }, BAND_W = SCROLL_X + 15;   // the band ends with the scrollbar
+const CHAT_H = { min: 26, max: 507, def: 70 };
+/** The chat laid out for a log `w` wide: where its scrollbar and buttons are, where its band ends, where its lines wrap. */
+const chatFor = (w, dx = 0, dy = 0, back = BAND) => ({ w, dx, dy, back, scroll: w - (CHAT_W - SCROLL_X), band: w - (CHAT_W - SCROLL_X) + 15, wrap: w - (CHAT_W - WRAP_W), mega: w - (CHAT_W - WRAP_MEGA), field: w - (CHAT_W - CHAT.w), emoji: w - (CHAT_W - EMOJI.x), size: w - (CHAT_W - 536) });
+/** The lines a look's chat tabs have, by their colour. */
+const TAB_LINES = { party: ['#FF99CC'], buddy: ['#FF9900'], guild: ['#E1ACFE', '#A6FF7F'] };
+/** The windows and menus one of a look's own can open, by the key setting's own way to each. */
+const OPENS = { inventory: 'ITEMS', equip: 'EQUIP', stat: 'STATS', skill: 'SKILLS', quest: 'QUESTS', questalarm: 'QUEST_HELPER', userlist: 'BUDDY', friends: 'BUDDY', party: 'PARTY', guild: 'GUILD', monsterbook: 'MONSTERBOOK', messenger: 'MESSENGER', medal: 'MEDAL', worldmap: 'WORLDMAP', minimap: 'MINIMAP', keyconfig: 'KEYS', cashshop: 'CASHSHOP' };
 // line colours by kind
 export const CHAT_COLOR = {
   all: '#FFFFFF', whisper: '#00FF00', party: '#FF99CC', buddy: '#FF9900', guild: '#E1ACFE', alliance: '#A6FF7F', spouse: '#FF28A7',
@@ -86,6 +94,9 @@ export class StatusBar {
     this.flashes = { hp: [], mp: [] }; this.alertMark = { hp: -1, mp: -1 };
     // HP / MP: the grey part slides to each new width over 700 ms (EXP jumps); clock in ms
     this.slides = {}; this.grayW = {}; this.clock = 0;
+    this.look = null; this.cg = chatFor(CHAT_W); this.chatShow = 'all'; this.eased = {};
+    const bar = this;
+    tellLooks({ get words() { return bar.words(); }, get parts() { return bar.eased; }, when: (k) => bar.isSo(k), me: (...a) => bar.drawMe(...a), blinks: (does) => bar.blinksOn(does) });
   }
 
   async load() {
@@ -111,8 +122,8 @@ export class StatusBar {
     this.quickBtn = this.btn(S.QuickSlot, TABS_X + 5 * 30, () => y() + 6, () => this.setQuickLevel(this.quickLevel + 1));
     this.quickBtnD = this.btn(S.QuickSlotD, TABS_X + 5 * 30, () => y() + 6, () => this.setQuickLevel(0));
     // "-" minimizes the log to one line, "+" opens it
-    this.chatMinBtn = this.btn(this.B.BtMin, 536, () => y() + 12, () => this.setChatState(1));
-    this.chatMaxBtn = this.btn(this.B.BtMax, 536, () => y() + 12, () => this.setChatState(3));
+    this.chatMinBtn = this.btn(this.B.BtMin, 536, () => y() + 12 + this.cg.dy, () => this.setChatState(1));
+    this.chatMaxBtn = this.btn(this.B.BtMax, 536, () => y() + 12 + this.cg.dy, () => this.setChatState(3));
     // Report: the chat log goes with it (the client's own report flow). In the notice box's left cell, which is its
     // size (20x19, its own frame drawn over the cell's); the pencil keeps the right one
     this.claimBtn = this.btn(S.BtClaim, NOTICE_BOX.x, () => y() + NOTICE_BOX.y, () => g.openReport());
@@ -124,8 +135,9 @@ export class StatusBar {
       this.emoji = new EmojiPicker({ field: this.chat.el, listHost: this.layer, onBtn: (e) => this.onEmoji(e) });
       // (the chat line has the cursor again after a press on it, which took it away)
       this.emojiBtn = new WzButton(smiley, EMOJI.x, 0, () => { this.emoji.toggle(); this.chat.focus(); });
-      Object.assign(this.emojiBtn, { yAt: () => y() + EMOJI.y, quiet: true, sharp: faceFor });
+      Object.assign(this.emojiBtn, { yAt: () => y() + EMOJI.y + this.cg.dy, quiet: true, sharp: faceFor });
     }
+    this.layout(UI_W, UI_H);
     this.showInput();
     this.chat.el.addEventListener('keydown', (e) => this.chatKey(e));
     a.preload([...stateFrames(this.B.VScr5), ...[1, 2, 7].flatMap((s) => Object.values(this.B.Cursor?.[s] || {}).filter((f) => f?._canvas))].filter(Boolean));
@@ -163,7 +175,7 @@ export class StatusBar {
   }
 
   allButtons() {
-    const list = [this.shopBtn, this.menuBtn, this.shortBtn, this.tradeBtn, this.claimBtn, ...this.tabs,
+    const own = this.look?.own, list = own ? [this.chatState === 3 ? this.chatMinBtn : this.chatMaxBtn, this.inputOn ? this.emojiBtn : null] : [this.shopBtn, this.menuBtn, this.shortBtn, this.tradeBtn, this.claimBtn, ...this.tabs,
       this.quickLevel < 2 ? this.quickBtn : this.quickBtnD, this.chatState === 3 ? this.chatMinBtn : this.chatMaxBtn, this.inputOn ? this.emojiBtn : null];
     if (this.menu) list.push(...this.menu.buttons);
     return list.filter(Boolean);
@@ -177,15 +189,23 @@ export class StatusBar {
     // (a look can have a version of the bar for this size of screen, and have it larger: it is then laid out on a smaller one)
     this.lookName = versionOf('StatusBar', viewW, viewH); this.k = sizeOf(this.lookName);
     viewW /= this.k; viewH /= this.k;
+    this.look = barOf(this.lookName); this.vw = viewW;
     this.y = Math.ceil(viewH) - BAR_H;   // on a whole pixel; a fractional screen height runs off the bottom
     this.side = viewW >= BAR_W + 2 * QUICK_X - QUICK_W;
     const mid = (viewW - BAR_W) >> 1;
     this.ox = Math.floor(this.side ? Math.min(mid, viewW - BAR_W - 2 * QUICK_X + QUICK_W) : mid);
-    if (this.chat?.rect) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; }
+    const c = this.look?.chat;
+    this.cg = c ? chatFor(c.w, c.at[0] + heldBy(c.hold, this.edges()), c.at[1] - 536, c.back || BAND) : chatFor(CHAT_W);
+    if (this.chatMinBtn) this.chatMinBtn.x = this.chatMaxBtn.x = this.cg.dx + this.cg.size;
+    if (this.emojiBtn) this.emojiBtn.x = this.cg.dx + this.cg.emoji;
+    this.placeField();
   }
+  /** How far the screen's left and right ends are from the bar's. */
+  edges() { return { l: -this.ox, r: this.vw - this.ox - BAR_W }; }
+  placeField() { const t = this.chat?.rect, c = this.cg; if (t) { t.x = this.ox + CHAT.x + c.dx; t.y = this.y + CHAT.y + c.dy; t.w = c.field; } }
 
   /** Lay the chat field over the canvas: box = the canvas' on-screen rect relative to the UI layer. */
-  place(box, scale) { this.chat.rect.x = this.ox + CHAT.x; this.chat.rect.y = this.y + CHAT.y; withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); this.placeEmoji(box, scale); }
+  place(box, scale) { this.placeField(); withWindow(this.lookName, this.lookWin, () => this.chat.layout(box, scale)); this.placeEmoji(box, scale); }
   /** The screen is k (0 to 1) of the way to black, on the way to another map: what lies over the canvas goes along. */
   dim(k) {
     if (k === this.dimmed) return;
@@ -201,7 +221,7 @@ export class StatusBar {
   placeEmoji(box, scale) {
     const e = this.emoji, node = this.emojiBtn?.anims.normal?.node;
     if (!node) return;
-    const [ox, oy] = node.origin || [0, 0], p = pictureAt(this.lookName, this.lookWin, node, EMOJI.x - ox, 529 + EMOJI.y - oy), sy = scale * TextField.stretchY, cursor = this.game.canvas.style.cursor;
+    const [ox, oy] = node.origin || [0, 0], p = pictureAt(this.lookName, this.lookWin, node, this.cg.dx + this.cg.emoji - ox, 529 + EMOJI.y + this.cg.dy - oy), sy = scale * TextField.stretchY, cursor = this.game.canvas.style.cursor;
     const key = [p.x, p.y, p.k, p.gone, box.left, box.top, scale, sy, UI_W, UI_H, cursor].join();
     if (key === this.emojiAt) return;
     this.emojiAt = key;
@@ -268,15 +288,18 @@ export class StatusBar {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(`maple.chat.${name}`) || 'null'); } catch { saved = null; }
     const h = Number(saved?.h);
-    this.chatH = h >= CHAT_H.min && h <= CHAT_H.max ? h : CHAT_H.def;
-    this.chatState = saved?.state === 3 ? 3 : 1;
+    const open = this.look?.chat?.h;
+    this.chatH = h >= CHAT_H.min && h <= CHAT_H.max ? h : open || CHAT_H.def;
+    this.chatState = saved?.state === 3 || (!saved && open) ? 3 : 1;
     this.showInput();
     this.toBottom();
   }
   clearLog() { this.lines = []; this.scrollPos = 0; }
 
   rows() { return this.chatState === 3 ? Math.floor(this.chatH / LINE_H) : 1; }
-  range() { return Math.max(0, this.lines.length - this.rows() + 1); }
+  /** The lines on show: all, or those of the look's chat tab picked. */
+  get shownLines() { const c = TAB_LINES[this.chatShow]; return c ? this.lines.filter((l) => c.includes(String(l.color).toUpperCase())) : this.lines; }
+  range() { return Math.max(0, this.shownLines.length - this.rows() + 1); }
   toBottom() { this.scrollPos = Math.max(0, this.range() - 1); }
   scrollBy(n) {
     const max = Math.max(0, this.range() - 1);
@@ -292,7 +315,7 @@ export class StatusBar {
   message(text, color = '#fff', { bg = null, tag = null, item = null, flush = null, inline = false } = {}) {
     const atBottom = this.scrollPos >= this.range() - 1;
     const indent = !(flush ?? FLUSH.has(String(color).toUpperCase()));
-    const pieces = this.wrap(String(text), tag ? WRAP_MEGA : WRAP_W, WRAP_W);
+    const pieces = this.wrap(String(text), tag ? this.cg.mega : this.cg.wrap, this.cg.wrap);
     pieces.forEach((t, i) => this.lines.push({ text: i && indent ? `     ${t}` : t, color, bg, tag: i ? null : tag, item: i ? null : item, inline }));
     let dropped = 0;
     while (this.lines.length > CHAT_MAX) { this.lines.shift(); dropped++; }
@@ -401,8 +424,8 @@ export class StatusBar {
   }
   /** The scrollbar: arrows at both ends of the open log, or the two arrows stacked in one row. */
   scrollBox() {
-    if (this.chatState === 3) return { x: SCROLL_X, y: this.y + 3 - this.chatH, h: this.chatH - 2, track: true };
-    return { x: SCROLL_X, y: this.chatState === 2 ? this.y - 21 : this.y + 6, h: 25, track: false };
+    if (this.chatState === 3) return { x: this.cg.scroll, y: this.y + 3 - this.chatH, h: this.chatH - 2, track: true };
+    return { x: this.cg.scroll, y: this.chatState === 2 ? this.y - 21 : this.y + 6, h: 25, track: false };
   }
   thumbAt(sb) {
     const track = sb.h - 26 - 25, max = Math.max(1, this.range() - 1);
@@ -428,7 +451,7 @@ export class StatusBar {
         this.scrolledAt = performance.now();
         return true;
       }
-      this.edgeHover = this.chatState === 3 && x < CHAT_W && Math.abs(y - this.logBox().top) <= 5;
+      this.edgeHover = this.chatState === 3 && x >= 0 && x < this.cg.w && Math.abs(y - this.logBox().top) <= 5;
       return false;
     }
     if (type !== 'down') return false;
@@ -453,7 +476,7 @@ export class StatusBar {
   wheel(x, y, dy) {
     [x, y] = this.lookAt(x, y);
     const b = this.logBox();
-    if (this.hidden || this.inMenu(x, y) || x >= CHAT_W || y < b.top || y >= b.top + b.h || !dy) return false;
+    if (this.hidden || this.inMenu(x, y) || x - this.cg.dx < 0 || x - this.cg.dx >= this.cg.w || y - this.cg.dy < b.top || y - this.cg.dy >= b.top + b.h || !dy) return false;
     this.scrollBy(Math.sign(dy));
     return true;
   }
@@ -463,7 +486,7 @@ export class StatusBar {
     if (this.menu?.name === name) { this.menu = null; return; }
     const W = this.W[name], bg = W.backgrnd;
     // the frame's pointer (bottom centre) touches the top of the button that opened it
-    const x = Math.round(from.x + 27 - bg._w / 2), y = this.y + 36 - bg._h;
+    const x = Math.round(from.x + 27 - bg._w / 2), y = (from.top ?? this.y + 36) - bg._h;
     const [bx, by] = [6, 24];
     const buttons = MENU_ITEMS[name].map((b, i) => new WzButton(W[b], x + bx, y + by + i * 26, () => {
       sfx.play('UI/BtMouseClick'); this.menu = null; this.menuAction(b);
@@ -525,7 +548,7 @@ export class StatusBar {
     const help = bt && this.btnHelp?.[this.helpKey(bt)];
     if (help) return helpTip(help.Title || '', help.Desc || '');
     // an Item Megaphone line in the log: its item
-    const line = (this.itemHits || []).find((t) => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h);
+    const line = (this.itemHits || []).find((t) => x - this.cg.dx >= t.x && x - this.cg.dx < t.x + t.w && y - this.cg.dy >= t.y && y - this.cg.dy < t.y + t.h);
     if (line) return { item: line.item };
     const i = this.quickAt(x, y), k = i >= 0 ? this.game.keymap?.[this.quickKeys[i]] : null, g = this.game, above = this.quickPos(this.quickLevel - 1).y - 2;
     if (!k) return null;
@@ -537,15 +560,17 @@ export class StatusBar {
   }
 
   setQuickLevel(n) {
-    this.quickLevel = n > 2 ? 0 : n;
+    this.quickLevel = this.look?.slots ? (this.quickLevel ? 0 : 1) : n > 2 ? 0 : n;
     try { localStorage.setItem(QUICK_KEY, String(this.quickLevel)); } catch { /* ignore */ }
     if (this.quickLevel) this.render();
   }
   get quickOpen() { return this.quickLevel > 0; }
+  /** How many slots are on show: a look has its own number of panels, all there or none. */
+  get quickCount() { return 8 * (this.look?.slots && this.quickLevel ? this.look.slots.panels : this.quickLevel); }
 
   /** The quick slots' keys, the first panel's then the second's; right Shift's bindings are left Shift's. */
   get quickKeys() {
-    return [...(this.game.quickKeys || DEFAULT_QUICKSLOTS), ...(this.game.quickKeys2 || DEFAULT_QUICKSLOTS2)].map((sc) => (sc === 54 ? 42 : sc));
+    return [...(this.game.quickKeys || DEFAULT_QUICKSLOTS), ...(this.game.quickKeys2 || DEFAULT_QUICKSLOTS2), ...(this.look?.slots?.panels > 2 ? this.game.quickKeys3 || DEFAULT_QUICKSLOTS3 : [])].map((sc) => (sc === 54 ? 42 : sc));
   }
 
   /**
@@ -553,14 +578,16 @@ export class StatusBar {
    * the second stacked on top of it.
    */
   quickPos(panel = 0) {
+    const l = this.look?.slots;
+    if (l) return { x: l.at[0] + heldBy(l.hold, this.edges()), y: this.y - 529 + l.at[1] };
     const p = this.side ? { x: BAR_W + QUICK_X - QUICK_W, y: this.y + BAR_H - 80 } : { x: BAR_W - QUICK_X, y: this.y - 80 };
     p.y -= 80 * panel;
     return p;
   }
   /** Slot i's 32x32 icon box (slots 8-15 are the second panel's). */
-  slotBox(i) { const p = this.quickPos(i >> 3), [ix, iy] = QUICK_ICONS[i & 7]; return { x: p.x + ix, y: p.y + iy }; }
+  slotBox(i) { const l = this.look?.slots; if (l) { const q = this.quickPos(); return { x: q.x + ((i >> 3) * 4 + (i & 3)) * l.step[0], y: q.y + ((i & 7) >> 2) * l.step[1] }; } const p = this.quickPos(i >> 3), [ix, iy] = QUICK_ICONS[i & 7]; return { x: p.x + ix, y: p.y + iy }; }
   slotAt(x, y) {
-    for (let i = 0; i < 8 * this.quickLevel; i++) { const b = this.slotBox(i); if (x >= b.x && x < b.x + 32 && y >= b.y && y < b.y + 32) return i; }
+    for (let i = 0; i < this.quickCount; i++) { const b = this.slotBox(i); if (x >= b.x && x < b.x + 32 && y >= b.y && y < b.y + 32) return i; }
     return -1;
   }
 
@@ -598,16 +625,29 @@ export class StatusBar {
   /** Canvas-space pointer events from Game. Returns true when the UI took the event. */
   pointer(type, x, y) {
     if (settings.mobileUi) return false;   // hidden for MOBILE UI
+    const own = this.menu && this.inMenu(...this.lookAt(x, y)) ? null : this.ownAt(x, y), at = { x, y };
     [x, y] = this.lookAt(x, y, type !== 'down' && !!this.pressed);
     if (type !== 'move') this.pressed = type === 'down';
     this.mouse = { x, y };
     // an open pop-up menu sits on top: what's under it doesn't take the mouse
-    const onMenu = this.inMenu(x, y);
+    const onMenu = this.inMenu(x, y), { dx, dy } = this.cg;
+    // (what a look has put here to press)
+    if (type === 'down') this.ownDown = own;
+    if (own || this.ownLit) { lightOwn(own, !!own && this.ownDown?.id === own.id); if (own && own.id !== this.ownLit) sfx.play('UI/BtMouseOver'); this.ownLit = own?.id; }
+    if (own && !this.chatDrag && !this.thumbDrag) {
+      for (const b of this.allButtons()) b.hover = b.down = false;
+      this.hovered = null;
+      const press = type === 'up' && this.ownDown?.id === own.id;
+      if (type === 'up') this.ownDown = null;
+      if (press) this.doOwn(own, at);
+      return true;
+    }
+    if (type === 'up') this.ownDown = null;
     if (onMenu && type !== 'up' && !this.chatDrag && !this.thumbDrag) this.edgeHover = false;   // 'up' still ends a drag
-    else if (!this.hidden && this.chatPointer(type, x, y)) return true;
+    else if (!this.hidden && this.chatPointer(type, x - dx, y - dy)) return true;
     if (type === 'down' && this.pickQuick(x, y)) return true;
     // the EXP gauge (441, 559)-(556, 574): charges the EXP stored from Writs of Solomon
-    if (type === 'down' && x >= 441 && x < 556 && y >= 559 && y < 574 && this.game.chargeGachaExp?.()) return true;
+    if (type === 'down' && !this.look?.own && x >= 441 && x < 556 && y >= 559 && y < 574 && this.game.chargeGachaExp?.()) return true;
     const buttons = this.allButtons();
     for (const b of buttons) b.y = b.yAt ? b.yAt() : b.y;
     const over = (onMenu ? this.menu.buttons : buttons).find((b) => b.hit(x, y)) || null;
@@ -618,11 +658,11 @@ export class StatusBar {
     if (type === 'down') { for (const b of buttons) b.down = b === over; }
     // the chat target: the box opens the drop-up list, a row picks, anywhere else closes it
     if (type === 'down' && this.targetMenu) {
-      const row = this.targetRowAt(x, y);
+      const row = this.targetRowAt(x - dx, y - dy);
       this.targetMenu = false;
       if (row >= 0) { this.chooseTarget(CHAT_TARGETS[row].key); return true; }
-      if (this.targetHit(x, y)) { sfx.play('UI/BtMouseClick'); return true; }
-    } else if (type === 'down' && !over && this.targetHit(x, y)) { this.targetMenu = true; sfx.play('UI/BtMouseClick'); return true; }
+      if (this.targetHit(x - dx, y - dy)) { sfx.play('UI/BtMouseClick'); return true; }
+    } else if (type === 'down' && !over && this.targetHit(x - dx, y - dy)) { this.targetMenu = true; sfx.play('UI/BtMouseClick'); return true; }
     if (type === 'up') {
       const target = buttons.find((b) => b.down && b === over);
       for (const b of buttons) b.down = false;
@@ -667,8 +707,8 @@ export class StatusBar {
     this.focusChat();
   }
   drawTargetMenu(ctx) {
-    const top = this.targetMenuTop(), h = CHAT_TARGETS.length * TMENU.row + 2, hover = this.targetRowAt(this.mouse?.x ?? -1, this.mouse?.y ?? -1);
-    ctx.save();
+    const top = this.targetMenuTop(), h = CHAT_TARGETS.length * TMENU.row + 2, hover = this.targetRowAt((this.mouse?.x ?? -1) - this.cg.dx, (this.mouse?.y ?? -1) - this.cg.dy);
+    ctx.save(); ctx.translate(this.cg.dx, this.cg.dy);
     ctx.fillStyle = TMENU.border; ctx.fillRect(TMENU.x - 1, top - 1, TMENU.w + 2, h + 2);
     ctx.fillStyle = TMENU.inner; ctx.fillRect(TMENU.x, top, TMENU.w, h);
     ctx.fillStyle = TMENU.bg; ctx.fillRect(TMENU.x + 1, top + 1, TMENU.w - 2, h - 2);
@@ -685,17 +725,79 @@ export class StatusBar {
     return !!m && x >= m.x && x < m.x + m.bg._w && y >= m.y && y < m.y + m.bg._h;
   }
 
-  contains(x, y) { return !settings.mobileUi && this.hit(...this.lookAt(x, y)); }
+  contains(x, y) { return !settings.mobileUi && (!!this.ownAt(x, y) || this.hit(...this.lookAt(x, y))); }
+  /** The look's own thing to press at a point of the screen, or null. */
+  ownAt(x, y) { return this.hidden ? null : ownAt(this.lookName, this.lookWin, x, y); }
+  /** Does what one of a look's own is for (login-art.js, DOES), on the bar or in a window; at: where it was pressed. */
+  doOwn(item, at = null) {
+    const g = this.game, k = item.does, m = MENU[OPENS[k]];
+    if (k !== 'menu' && k !== 'shortcut') sfx.play('UI/BtMouseClick');
+    if (m !== undefined) { this.blinks?.delete(['equip', 'inventory', 'stat', 'skill'].indexOf(k)); g.toggleMenu(m); return; }
+    if (k.startsWith('tab-')) { const w = item.win, n = Number(k.slice(4)); if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
+    if (k.startsWith('chat-')) { this.chatShow = k.slice(5); this.toBottom(); return; }
+    // (its menu stands over it, or over where it was pressed in a window)
+    const here = item.name === this.lookName ? { x: item.box.x + item.box.w / 2 - 27, top: this.y - 529 + item.box.y } : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
+    switch (k) {
+      case 'gameopt': this.menuAction('BtGameOpt'); break;
+      case 'sysopt': this.menuAction('BtSysOpt'); break;
+      case 'channel': g.channelMenu(); break;
+      case 'mts': g.enterMTS(); break;
+      case 'report': g.openReport(); break;
+      case 'quit': g.leave(); break;
+      case 'menu': this.toggleMenu('GameMenu', here); break;
+      case 'shortcut': this.toggleMenu('ShortCut', here); break;
+      case 'slots': this.setQuickLevel(this.quickLevel + 1); break;
+      case 'exp': g.chargeGachaExp?.(); break;
+    }
+  }
+  /** Whether what one of a look's own waits for is so (login-art.js, WHEN). */
+  isSo(k) {
+    if (k.startsWith('not-')) return !this.isSo(k.slice(4));
+    if (k.startsWith('chat-')) return this.chatShow === k.slice(5);
+    return { typing: !!this.inputOn, log: this.chatState === 3, slots: this.quickOpen, noslots: !this.quickOpen }[k] ?? true;
+  }
+  /** A tab that would be blinking lights what a look has in its place. */
+  blinksOn(does) { const i = ['equip', 'inventory', 'stat', 'skill'].indexOf(does), at = i < 0 ? undefined : this.blinks?.get(i); return at !== undefined && performance.now() - at < 90000 && Math.floor(performance.now() / 400) % 2 === 1; }
+  /** What a look's texts can tell, worked out once a frame. */
+  words() {
+    if (this.wordsAt === this.clock && this.wordsNow) return this.wordsNow;
+    const g = this.game, s = g.stats, need = EXP[s?.level] || 1, tab = g.windows?.wins.inventory?.tab || 1, n = (v) => Number(v || 0).toLocaleString('en-US');
+    this.wordsAt = this.clock;
+    return (this.wordsNow = !s ? {} : {
+      name: s.name, level: s.level, job: jobName(s.job), guild: g.guild?.name || '-', alliance: g.alliance?.name || '-', fame: s.fame ?? 0,
+      hp: s.hp, maxhp: g.maxHpShown(), mp: s.mp, maxmp: g.maxMpShown(), exp: n(s.exp), maxexp: n(need), 'exp%': ((s.exp / need) * 100).toFixed(3),
+      str: s.str, dex: s.dex, int: s.int, luk: s.luk, ap: s.ap, mesos: n(g.meso), channel: (g.channel ?? 0) + 1,
+      slots: Object.keys(g.inventory?.[tab] || {}).length, maxslots: g.inventory?.limits?.[tab] || 24,
+    });
+  }
+  /** The character as it stands, its feet at (x, y), k times its size. */
+  drawMe(ctx, x, y, k = 1, item = {}) {
+    const look = this.game.look;
+    if (!look) return;
+    const a = (this.meAnim ??= { frame: 0, back: false, t: 0, at: performance.now() }), act = look.standAction(), now = performance.now();
+    a.t += Math.min(1000, now - a.at); a.at = now;
+    for (let n = 0; a.t >= look.delay(act, a.frame) && n < 10; n++) { a.t -= look.delay(act, a.frame); const f = look.nextFrame(act, a.frame, a.back); a.frame = f.frame; a.back = f.back; }
+    if (a.frame >= look.frameCount(act)) a.frame = 0;
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.globalAlpha *= item.see ?? 1;
+    drawParts(ctx, this.assets, look.compose(act, a.frame), 0, 0, !!item.flip);
+    ctx.restore();
+  }
   /** Where the bar is on the screen, for a look that moved things on it (its places are those of an 800x600 screen). */
-  get lookWin() { const b = (this.lookBox ??= { w: 800, h: 600, deep: BAR_H }); b.x = this.ox; b.y = this.y - 529; b.tx = b.x * this.k; b.ty = b.y * this.k; return b; }
+  get lookWin() { const b = (this.lookBox ??= { w: 800, h: 600, deep: BAR_H }); b.x = this.ox; b.y = this.y - 529; b.tx = b.x * this.k; b.ty = b.y * this.k; const e = this.edges(), c = this.cg; e.log = [c.dx, this.logBox().top - this.y + 529 + c.dy]; e.line = [c.dx, 536 + c.dy]; b.edge = e; return b; }
   /** A point on the screen as the bar has it: [x, y], from its left end. */
   lookAt(x, y, hold) { const p = windowPoint(this.lookName, this.lookWin, x, y, hold); return p.dead ? [-9999, -9999] : [p.x - this.ox, p.y]; }
   hit(x, y) {
-    if (y >= this.y && x >= 0 && x < BAR_W) return true;
+    const { dx, dy } = this.cg;
+    if (!this.look?.own) { if (y >= this.y && x >= 0 && x < BAR_W) return true; } else {
+      // a look's own bar: only what is there takes the mouse, between it the map does
+      if (!this.hidden && x >= dx && x < dx + this.cg.w && y >= this.y + 7 + dy && y < this.y + 29 + dy) return true;
+      if (this.allButtons().some((b) => b.hit(x, y))) return true;
+    }
     // the open log (and the line over the bar while typing) takes clicks; above it they reach the map
-    if (this.chatState !== 1 && !this.hidden && x >= 80 && x < CHAT_W && y >= this.logBox().top) return true;
-    if (this.targetMenu && x < TMENU.x + TMENU.w + 1 && y >= this.targetMenuTop() - 1) return true;
+    if (this.chatState !== 1 && !this.hidden && x - dx >= (this.look?.chat ? 0 : 80) && x - dx < this.cg.w && y - dy >= this.logBox().top && (!this.look?.own || y < this.y + 29 + dy)) return true;
+    if (this.targetMenu && x - dx >= 0 && x - dx < TMENU.x + TMENU.w + 1 && y - dy >= this.targetMenuTop() - 1 && (!this.look?.own || y < this.y + 29 + dy)) return true;
     if (this.menu && x >= this.menu.x && x < this.menu.x + this.menu.bg._w && y >= this.menu.y) return true;
+    if (this.look?.slots) return this.quickOpen && this.slotAt(x, y) >= 0;
     const q = this.quickPos(this.quickLevel - 1);
     if (this.quickOpen && x >= q.x && x < (this.side ? q.x + QUICK_W : BAR_W) && y >= q.y) return true;
     return false;
@@ -724,19 +826,14 @@ export class StatusBar {
     const y = this.y;
     this.restoreChat();
     ctx.save(); ctx.translate(this.ox, 0);
+    if (this.look?.own) { this.drawOwnBar(ctx); ctx.restore(); this.syncCursor(); return; }
     if (this.chatState !== 1) this.drawChatLog(ctx);
     const bg = img(S.base.backgrnd), bg2 = img(S.base.backgrnd2);
     if (bg) ctx.drawImage(bg, 0, y);
     if (bg2) ctx.drawImage(bg2, 0, y);
 
     // chat target box ("All") at the start of the white strip; minimized, the newest line sits there instead
-    if (this.chatState === 1) this.drawChatLog(ctx);
-    else {
-      const tgt = img(S.base.chatTarget);
-      // whispering: the box shows who to
-      const label = this.chatTarget === 'whisper' && this.whisperTo ? this.whisperTo : CHAT_TARGETS.find((t) => t.key === this.chatTarget)?.label || 'To All';
-      if (tgt) { ctx.drawImage(tgt, 1, y + 8); uiText(ctx, label, 5, y + 13, { color: '#fff', size: 11 }); }
-    }
+    if (this.chatState === 1) this.drawChatLog(ctx); else this.drawTarget(ctx);
     // the notice box and its pencil, where invitations come from
     const box = img(S.base.box), memo = img(S.base.iconMemo);
     if (box) ctx.drawImage(box, NOTICE_BOX.x, y + NOTICE_BOX.y);
@@ -777,15 +874,32 @@ export class StatusBar {
 
     for (const b of this.allButtons()) if (!this.menu?.buttons.includes(b)) b.draw(ctx, this.assets);
     this.drawBlinks(ctx);
+    this.drawOver(ctx);
+    ctx.restore();
+    this.syncCursor();
+  }
+  /** Who the chat line is to, in its box; whispering: who to. */
+  drawTarget(ctx) {
+    const tgt = this.assets.image(this.S.base.chatTarget), { dx, dy } = this.cg;
+    const label = this.chatTarget === 'whisper' && this.whisperTo ? this.whisperTo : CHAT_TARGETS.find((t) => t.key === this.chatTarget)?.label || 'To All';
+    if (tgt) { ctx.drawImage(tgt, 1 + dx, this.y + 8 + dy); uiText(ctx, label, 5 + dx, this.y + 13 + dy, { color: '#fff', size: 11 }); }
+  }
+  /** The quick slots and the menus, over the rest of the bar. */
+  drawOver(ctx) {
     if (this.quickOpen) this.drawQuickSlots(ctx);
     if (this.targetMenu) this.drawTargetMenu(ctx);
     if (this.menu) {
-      const m = this.menu, mbg = img(m.bg);
+      const m = this.menu, mbg = this.assets.image(m.bg);
       if (mbg) ctx.drawImage(mbg, m.x, m.y);
       for (const b of m.buttons) b.draw(ctx, this.assets);
     }
-    ctx.restore();
-    this.syncCursor();
+  }
+  /** A bar that is all a look's own: the chat, the quick slots and the menus are all there is of the game's. */
+  drawOwnBar(ctx) {
+    this.drawChatLog(ctx);
+    if (this.chatState !== 1) this.drawTarget(ctx);
+    for (const b of this.allButtons()) if (!this.menu?.buttons.includes(b)) b.draw(ctx, this.assets);
+    this.drawOver(ctx);
   }
 
   /**
@@ -794,24 +908,26 @@ export class StatusBar {
    */
   drawChatLog(ctx) {
     const b = this.logBox(), rows = this.rows();
-    const shown = this.lines.slice(this.scrollPos, this.scrollPos + rows);
+    const shown = this.shownLines.slice(this.scrollPos, this.scrollPos + rows), c = this.cg;
     this.tagHits = []; this.itemHits = [];
+    ctx.save(); ctx.translate(c.dx, c.dy);
     ctx.save();
-    ctx.fillStyle = BAND;
-    ctx.fillRect(0, b.top, BAND_W, b.h);
+    ctx.fillStyle = c.back;
+    ctx.fillRect(0, b.top, c.band, b.h);
     // the resize edge, only while the mouse is on it
     const edge = this.assets.image(this.S.base.chat);
     if (edge && this.chatState === 3 && (this.edgeHover || this.chatDrag)) ctx.drawImage(edge, 0, b.top - 5);
-    ctx.beginPath(); ctx.rect(0, b.top, BAND_W, b.h); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, b.top, c.band, b.h); ctx.clip();
     shown.forEach((l, i) => {
       const y = b.line - (shown.length - 1 - i) * LINE_H;
       // minimized, the one line's colour fills the whole row
-      if (l.bg) { ctx.fillStyle = l.bg; if (rows === 1) ctx.fillRect(0, b.top, SCROLL_X, b.h); else ctx.fillRect(0, y, SCROLL_X, LINE_H); }
+      if (l.bg) { ctx.fillStyle = l.bg; if (rows === 1) ctx.fillRect(0, b.top, c.scroll, b.h); else ctx.fillRect(0, y, c.scroll, LINE_H); }
       if (l.tag) this.drawTagged(ctx, l, y);
       else uiText(ctx, l.text, 3, y, { color: l.color, size: 12 });
     });
     ctx.restore();
     this.drawChatScroll(ctx);
+    ctx.restore();
   }
   /**
    * A world megaphone's first line: the sender (up to the first ':') at x 3, then right after the name the channel
@@ -836,7 +952,7 @@ export class StatusBar {
     // (a Gachapon line already has the item's name in its text)
     const shown = l.item && !l.inline ? `: [${this.game.windows.itemName(l.item.id) || ''}]${rest.replace(/^:\s*/, '')}` : rest;
     if (shown) uiText(ctx, shown, p + 36, y, { color: l.color, size: 12 });
-    if (l.item) this.itemHits.push({ x: 0, y, w: SCROLL_X, h: LINE_H, item: l.item });
+    if (l.item) this.itemHits.push({ x: 0, y, w: this.cg.scroll, h: LINE_H, item: l.item });
   }
   /** VScr5: disabled while everything fits; the thumb only on an open log 52px or taller. */
   drawChatScroll(ctx) {
@@ -860,9 +976,9 @@ export class StatusBar {
 
   drawQuickSlots(ctx) {
     const S = this.S, base = this.assets.image(S.base.quickSlot);
-    for (let n = 0; n < this.quickLevel; n++) { const p = this.quickPos(n); if (base) ctx.drawImage(base, p.x, p.y); }
+    if (!this.look?.slots) for (let n = 0; n < this.quickLevel; n++) { const p = this.quickPos(n); if (base) ctx.drawImage(base, p.x, p.y); }
     const labels = this.W.KeyConfig?.quickslotConfig?.key;
-    this.quickKeys.slice(0, 8 * this.quickLevel).forEach((sc, i) => {
+    this.quickKeys.slice(0, this.quickCount).forEach((sc, i) => {
       const q = this.quick[i], icon = q?.node && this.assets.image(q.node), { x: ix, y: iy } = this.slotBox(i);
       if (icon) {
         // the icon sits in its 32x32 box by its origin; a Use item's count is at the box's bottom-left, as in the inventory
@@ -888,7 +1004,7 @@ export class StatusBar {
    * 1 over a button; otherwise what is under it on the field (Game.fieldCursor: an NPC, a game or shop balloon).
    */
   syncCursor() {
-    let want = this.chatDrag || this.edgeHover ? 7 : this.hovered ? 1 : 0;
+    let want = this.chatDrag || this.edgeHover ? 7 : this.hovered || this.ownLit ? 1 : 0;
     if (!want) want = this.game.fieldCursor?.(this.mouse.x + this.ox, this.mouse.y) || 0;
     const now = performance.now();
     if (want !== this.cursorState) { this.cursorState = want; this.cursorFrame = 0; this.cursorAt = now; this.cursorShown = null; }
@@ -913,7 +1029,9 @@ export class StatusBar {
       const cur = s[k] || 0, max = Math.max(1, m || 1);
       this.grayW[k] = this.slide(k, FILLS[k].w - Math.floor((FILLS[k].w * cur) / max));
       this.checkAlert(k, cur, max);
+      this.eased[k] = this.ease(k, cur / max);
     }
+    this.eased.exp = ratio(s.exp, EXP[s.level] || 1);
   }
 
   /**
@@ -926,6 +1044,14 @@ export class StatusBar {
     if (!sl) sl = this.slides[k] = { from: to, to, t0: this.clock };
     else if (sl.to !== to) this.slides[k] = sl = { from: Math.trunc(at(sl)), to, t0: this.clock };
     return Math.trunc(at(sl));
+  }
+
+  /** The same for how full a look's own gauge is, 0 to 1. */
+  ease(k, to) {
+    const all = (this.easing ??= {}), at = (e) => e.from + (e.to - e.from) * Math.min(1, (this.clock - e.t0) / 700);
+    let e = (all[k] ??= { from: to, to, t0: this.clock });
+    if (e.to !== to) e = all[k] = { from: at(e), to, t0: this.clock };
+    return at(e);
   }
 
   /**

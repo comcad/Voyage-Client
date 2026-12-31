@@ -1,5 +1,5 @@
 import { spriteFrame } from '../characters/character.js';
-import { CODE_TO_SC, defaultKeymap, DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2 } from '../input/keymap.js';
+import { CODE_TO_SC, defaultKeymap, DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2, DEFAULT_QUICKSLOTS3 } from '../input/keymap.js';
 import { loadControls, PadInput } from '../input/controls.js';
 import { DojoWindow } from '../ui/events/dojo.js';
 import { PyramidWindow } from '../ui/events/pyramid.js';
@@ -257,6 +257,7 @@ export class Game {
     this.stats = null; this.inventory = null; this.meso = 0;
     this.keymap = defaultKeymap();
     this.quickKeys = [...DEFAULT_QUICKSLOTS];   // the quick slots' keys, from the server
+    this.quickKeys3 = [...DEFAULT_QUICKSLOTS3];  // the third's and fourth's, for a UI look with as many
     this.quickKeys2 = [...DEFAULT_QUICKSLOTS2];  // the second quick slot panel's, kept in this browser
     this.buffs = [];   // {source, until, m1, m2}
     this.fx = [];      // skill effect animations {anim, x, y, flip, follow}

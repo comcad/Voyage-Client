@@ -7,8 +7,30 @@
  * (0 to 1), flip, hide, at: 'sky' (behind the signs), 'back' (behind the buttons, when left out) or 'front', drift: [right, down] in pixels a second, bob:
  * [pixels, seconds], link } }, boxes: { id: [right, down]... } } (the boxes: the title's sign with all that is on it, id, pw and check on it; a
  * new character's name board with all that is on it, looks its other board, name the box to type in, who the character).
+ *
+ * One on a window or the bar can also have hold: 'left', 'right' (kept at that edge of the screen), 'across' (from edge to edge, x from
+ * both), 'log' or 'line' (goes with the chat log, or the line typed in); align: 'center' or 'right' (x is its middle or its right end);
+ * shows: 'hp', 'mp' or 'exp' (only as much of it, from the left, as there is of that) or 'me' (the character, standing at x, y); in a text
+ * {name}, {level}, {job}... (WORDS); glyphs: { 0: a picture... } with gap, a text written with pictures (GLYPHS); does: what a click on it
+ * does (DOES), with over and down, its pictures under the mouse and pressed; when: only shown while that is so (WHEN); and part: 'small' or 'full', only while its window is that way.
  */
 export const W = 800, H = 600;
+export const WORDS = ['name', 'level', 'job', 'guild', 'alliance', 'fame', 'hp', 'maxhp', 'mp', 'maxmp', 'exp', 'maxexp', 'exp%', 'str', 'dex', 'int', 'luk', 'ap', 'mesos', 'channel', 'slots', 'maxslots'];
+export const DOES = ['inventory', 'equip', 'stat', 'skill', 'quest', 'questalarm', 'userlist', 'friends', 'party', 'guild', 'monsterbook', 'messenger', 'medal', 'worldmap', 'minimap', 'keyconfig', 'gameopt', 'sysopt', 'channel', 'cashshop', 'mts', 'report', 'menu', 'shortcut', 'slots', 'exp', 'quit', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6'];
+export const WHEN = ['typing', 'log', 'slots', 'noslots', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'not-chat-all', 'not-chat-party', 'not-chat-buddy', 'not-chat-guild', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'not-tab-1', 'not-tab-2', 'not-tab-3', 'not-tab-4', 'not-tab-5', 'not-tab-6'];
+/** Whether one of a look's own is there to see: V.part and V.tab are which way its window is and which of its tabs is open. */
+export function isShown(item, V) {
+  if (item.hide || (item.part && V.part && item.part !== V.part)) return false;
+  const w = item.when, tab = /^(not-)?tab-(\d)$/.exec(w || '');
+  if (tab && V.tabs && Number(tab[2]) > V.tabs) return false;   // (a tab this window hasn't got now)
+  if (tab && V.live?.when) return (V.tab === Number(tab[2])) !== !!tab[1];
+  return !w || !V.live?.when || V.live.when(w);
+}
+/** The names of glyphs in a look for the signs that can't be one there. */
+export const GLYPHS = { '/': 'slash', '.': 'dot', '%': 'percent', '[': 'open', ']': 'close', ',': 'comma', ' ': 'space' };
+/** A text with what it tells put in; `live.words`: { name: text }. */
+export const saysNow = (text, live) => text.replace(/\{([a-z]+%?)\}/g, (all, k) => (live?.words && live.words[k] !== undefined ? String(live.words[k]) : all));
+const glyphsOf = (item, text) => [...text].map((ch) => item.glyphs[GLYPHS[ch] || ch]).filter(Boolean), gapOf = (item) => item.gap ?? 1;
 /**
  * The screen a login is drawn on: { w, h, z, ox, oy, plain }. It is 800x600 unless it has a `size` ([across, down]) of
  * its own; its signs, buttons and boards are then `zoom` percent of their size, in the middle (from ox, oy), what is
@@ -64,12 +86,17 @@ const fontOf = (item) => `${item.bold ? 'bold ' : ''}${item.font || 14}px "${ite
 export function boxOf(ctx, item, t, V = PLAIN) {
   const k = (item.size || 100) / 100;
   let w = 0, h = 0, x = item.x || 0, y = item.y || 0;
-  if (typeof item.text === 'string' && item.text) {
+  if (item.shows === 'me') { w = 60 * k; h = 80 * k; x -= w / 2; y -= h; }
+  else if (item.glyphs && typeof item.text === 'string') { const g = glyphsOf(item, saysNow(item.text, V.live)); w = g.reduce((n, f) => n + f._w + gapOf(item), 0) * k; h = Math.max(1, ...g.map((f) => f._h)) * k; }
+  else if (typeof item.text === 'string' && item.text) {
     ctx.save(); ctx.font = fontOf(item);
-    const lines = item.text.split('\n');
+    const lines = saysNow(item.text, V.live).split('\n');
     w = Math.max(1, ...lines.map((l) => ctx.measureText(l).width)) * k; h = lines.length * (item.font || 14) * 1.25 * k;
     ctx.restore();
   } else { const f = frameOf(item, t); if (!f) return null; w = f._w * k; h = f._h * k; }
+  if (item.align === 'center') x -= w / 2; else if (item.align === 'right') x -= w;
+  const e = V.edge;
+  if (item.hold === 'across') { if (e) { x += e.l; w = V.w + e.r - (item.x || 0) - x; } else w = V.w - 2 * x; } else if (e && item.hold) { const by = { left: [e.l, 0], right: [e.r, 0], log: e.log, line: e.line }[item.hold]; if (by) { x += by[0]; y += by[1]; } }
   // one that drifts comes in again at the other side
   const round = (v, by, size, all) => { if (!by) return v; const span = all + size, p = (v + size + by * t / 1000) % span; return (p < 0 ? p + span : p) - size; };
   if (Array.isArray(item.drift)) { x = round(x, item.drift[0], w, V.w); y = round(y, item.drift[1], h, V.h); }
@@ -79,20 +106,26 @@ export function boxOf(ctx, item, t, V = PLAIN) {
 /** Draws one of a screen's own pictures or texts; `image(frame)` gives a picture, or null while it comes in. */
 export function drawItem(ctx, item, t, image, V = PLAIN) {
   const b = boxOf(ctx, item, t, V), k = (item.size || 100) / 100;
-  if (!b || item.hide) return;
+  if (!b || !isShown(item, V)) return;
+  if (item.shows === 'me') { V.live?.me?.(ctx, b.x + b.w / 2, b.y + b.h, k, item); return; }
+  const part = item.shows ? Math.max(0, Math.min(1, V.live?.parts?.[item.shows] ?? 1)) : 1, hot = V.live?.hot?.(item);
   ctx.save();
   ctx.globalAlpha *= item.see ?? 1;
   ctx.translate(b.x, b.y);
-  if (typeof item.text === 'string' && item.text) {
+  if (item.glyphs && typeof item.text === 'string') {
+    ctx.scale(k, k); ctx.imageSmoothingEnabled = k % 1 !== 0;
+    let x = 0;
+    for (const f of glyphsOf(item, saysNow(item.text, V.live))) { const img = image(f); if (img) ctx.drawImage(img, x - (f.origin?.[0] || 0), -(f.origin?.[1] || 0)); x += f._w + gapOf(item); }
+  } else if (typeof item.text === 'string' && item.text) {
     ctx.scale(k, k); ctx.font = fontOf(item); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
-    item.text.split('\n').forEach((line, i) => {
+    saysNow(item.text, V.live).split('\n').forEach((line, i) => {
       const y = i * (item.font || 14) * 1.25;
       if (item.edge) { ctx.lineWidth = Math.max(2, (item.font || 14) / 6); ctx.strokeStyle = item.edge; ctx.strokeText(line, 0, y); }
       ctx.fillStyle = item.ink || '#ffffff'; ctx.fillText(line, 0, y);
     });
   } else {
-    const img = image(frameOf(item, t));
-    if (img) { if (item.flip) { ctx.translate(b.w, 0); ctx.scale(-1, 1); } ctx.imageSmoothingEnabled = k !== 1 && k !== 2 && k !== 3; ctx.drawImage(img, 0, 0, b.w, b.h); }
+    const img = image(frameOf(hot === 'down' && item.down ? { frames: item.down } : hot && item.over ? { frames: item.over } : item, t));
+    if (img && part < 1) { const w = Math.round(b.w * part); ctx.imageSmoothingEnabled = false; if (w > 0) ctx.drawImage(img, 0, 0, (img.width * w) / b.w, img.height, 0, 0, w, b.h); } else if (img) { if (item.flip) { ctx.translate(b.w, 0); ctx.scale(-1, 1); } ctx.imageSmoothingEnabled = k !== 1 && k !== 2 && k !== 3; ctx.drawImage(img, 0, 0, b.w, b.h); }
   }
   ctx.restore();
 }

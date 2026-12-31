@@ -38,6 +38,7 @@ export class InventoryWin extends Win {
     this.layout();
   }
   /** Which of the two it is, for a look that has them differently (kit/lookrules.js). */
+  get tabsFrom() { return 1; }
   get lookPart() { return this.full ? 'full' : 'small'; }
   onOpen() {
     let full = false;

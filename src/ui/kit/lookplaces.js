@@ -6,8 +6,8 @@
  * What was drawn where is kept from one frame to the next, so that a point on a moved thing is told to the window as the
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
-import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, GROUPS } from './lookrules.js';
-import { drawItem, layerOf } from '../login/login-art.js';
+import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, moveOf, GROUPS } from './lookrules.js';
+import { drawItem, boxOf, isShown, layerOf } from '../login/login-art.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
 let places = null, cur = null, held = null;
@@ -92,7 +92,7 @@ export function beginPlaces(name, ctx, win, more = false) {
   const c = places?.get(name);
   if (!c) return;
   if (win && c.k !== 1) { ctx.save(); ctx.translate(win.tx ?? win.x, win.ty ?? win.y); ctx.scale(c.k, c.k); ctx.translate(-win.x, -win.y); }
-  cur = c; c.ctx = ctx; c.win = win; c.w = win?.w || 0; c.h = win?.h || 0; c.part = win?.lookPart; c.deep = win?.deep; c.m = ctx.getTransform(); c.drawn = (more && seen.get(win)) || [];
+  cur = c; c.ctx = ctx; c.win = win; c.w = win?.w || 0; c.h = win?.h || 0; c.part = win?.lookPart; c.deep = win?.deep; c.edge = win?.edge; c.m = ctx.getTransform(); c.drawn = (more && seen.get(win)) || [];
   c.mine = !!win && c.layers.length > 0 && !queue;
   if (c.mine) beginLayers(ctx);
   c.wait = !!win && c.items.some((i) => layerOf(i) === 'back');
@@ -108,6 +108,31 @@ export function endPlaces() {
   if (c.mine) endLayers();
   if (c.win && c.k !== 1) c.ctx.restore();
 }
+/** What the look's own on a window tell of the game: { words, parts, when, me } (statusbar.js), and which of them the mouse is on. */
+let live = null, hot = null;
+/** Which of a window's tabs is open, the first being 1 (tabsFrom: what the window calls its first). */
+export const tabOf = (win) => (typeof win.tab === 'number' ? win.tab + 1 - (win.tabsFrom ?? 0) : undefined);
+export const tellLooks = (from) => { live = from; };
+const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? tabOf(c.win) : undefined, tabs: c.win?.tabCount, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+/** The bar's settings in a look (lookrules.js), null for none. */
+export const barOf = (name) => places?.get(name)?.bar || null;
+/** The one of a look's own at a point of the screen that does something when it is pressed, or null. */
+export function ownAt(name, win, x, y) {
+  const c = places?.get(name);
+  if (!c?.items.some((i) => i.does)) return null;
+  const lx = (x - (win.tx ?? win.x)) / c.k, ly = (y - (win.ty ?? win.y)) / c.k, V = viewOn({ ...c, name, win, w: win.w, h: win.h, edge: win.edge });
+  for (let n = c.items.length - 1; n >= 0; n--) {
+    const i = c.items[n];
+    if (!i.does || !isShown(i, V)) continue;
+    const b = boxOf(c.ctx || pen(), i, performance.now() - t0, V);
+    if (b && lx >= b.x && ly >= b.y && lx < b.x + b.w && ly < b.y + b.h) return { ...i, name, box: b, win };
+  }
+  return null;
+}
+let spare = null;
+const pen = () => (spare ??= document.createElement('canvas').getContext('2d'));
+/** Says which of them the mouse is on (null: none), and whether it is held down. */
+export function lightOwn(item, down = false) { hot = item ? { name: item.name, id: item.id, down } : null; }
 /** The look's own pictures and words on a window. */
 function items(c, layer) {
   const some = c.items.filter((i) => layerOf(i) === layer);
@@ -118,7 +143,7 @@ function items(c, layer) {
   for (const i of some) {
     ctx.save();
     if (i.drift) { ctx.beginPath(); ctx.rect(0, 0, c.w, c.h); ctx.clip(); }
-    asOwn(c.name, String(i.id), () => drawItem(ctx, i, performance.now() - t0, (n) => c.assets.image(n), { w: c.w, h: c.h }));
+    asOwn(c.name, String(i.id), () => drawItem(ctx, i, performance.now() - t0, (n) => c.assets.image(n), viewOn(c)));
     ctx.restore();
   }
   ctx.restore();
@@ -169,7 +194,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
     const r = c.rules ? ruleFor(c, kind, key, wx - ox, wy - oy, w, h, g) : null;
     last = { kind, key, x: wx - ox, y: wy - oy, w, h, group: g?.name, m: b.m };
     if (c.moved && !ground) {
-      const tw = kind === 'text' && r ? ctx.measureText(key).width : w, th = kind === 'text' ? 14 : h, tx = kind !== 'text' ? wx : ctx.textAlign === 'center' ? wx - tw / 2 : ctx.textAlign === 'right' || ctx.textAlign === 'end' ? wx - tw : wx;
+      const tw = kind === 'text' && r ? ctx.measureText(key).width : w, th = kind === 'text' ? 14 : h, al = r?.align || ctx.textAlign, tx = kind !== 'text' ? wx : al === 'center' ? wx - tw / 2 : al === 'right' || al === 'end' ? wx - tw : wx;
       // (of a group only the body is there for the mouse: a scroll or a light over another character isn't in its way)
       if ((kind !== 'text' || r) && (!g || g.body)) c.drawn.push(last.hit = { x: tx + (r?.dx || 0) - (tw * ((r?.size || 1) - 1)) / 2, y: wy + (r?.dy || 0) - (th * ((r?.size || 1) - 1)) / 2, w: tw * (r?.size || 1), h: th * (r?.size || 1), x0: tx, y0: wy, w0: tw, h0: th, k: r?.size || 1, r, text: kind === 'text' });
     }
@@ -180,7 +205,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
   /** Draws with a rule's see-through and colours. */
   const pens = (c, r, draw, picture = false) => {
     const see = c.see * (r?.see ?? 1);
-    if (see === 1 && !r?.ink && !r?.edge) { put(draw, picture); return; }
+    if (see === 1 && !r?.ink && !r?.edge && !r?.tint) { put(draw, picture); return; }
     put(() => {
       ctx.save();
       if (see !== 1) ctx.globalAlpha *= see;
@@ -216,8 +241,10 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
     x += r?.dx || 0; y += r?.dy || 0;
     put(() => {
       ctx.save();
+      if (r?.align) ctx.textAlign = r.align;
       ctx.font = font; ctx.globalAlpha *= c.see * (r?.see ?? 1);
       if (name === 'fillText' && r?.edge) { setPen(ctx, 'strokeStyle', r.edge); ctx.lineWidth = 3; ctx.lineJoin = 'round'; N.strokeText(says, x, y); }
+      if (r?.tint?.[ctx.fillStyle]) setPen(ctx, 'fillStyle', r.tint[ctx.fillStyle]);
       if (r?.ink && name === 'fillText') setPen(ctx, 'fillStyle', r.ink);
       if (name === 'fillText' || !r?.edge) N[name](says, x, y);
       ctx.restore();
@@ -229,7 +256,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
     if (!c || c.ctx !== ctx) { put(() => N[name](x, y, w, h)); return; }
     const r = look(c, 'box', null, x, y, w, h);
     if (r?.hide) return;
-    pens(c, r, () => { if (r?.ink) setPen(ctx, pen, r.ink); const k = r?.size || 1; N[name](x + (r?.dx || 0) - (w * (k - 1)) / 2, y + (r?.dy || 0) - (h * (k - 1)) / 2, w * k, h * k); });
+    pens(c, r, () => { if (r?.tint?.[ctx[pen]]) setPen(ctx, pen, r.tint[ctx[pen]]); if (r?.ink) setPen(ctx, pen, r.ink); const k = r?.size || 1; N[name](x + (r?.dx || 0) - (w * (k - 1)) / 2, y + (r?.dy || 0) - (h * (k - 1)) / 2, w * k, h * k); });
   };
   ctx.fillRect = box('fillRect', 'fillStyle'); ctx.strokeRect = box('strokeRect', 'strokeStyle');
   // (a part of a window drawn within a frame of its own, a list: the frame goes with it)
@@ -265,10 +292,18 @@ export function windowPoint(name, win, x, y, hold) {
       const b = all[i];
       if (!b.r?.hide && inside(b, lx, ly)) { if (dead && b.x === b.x0 && b.y === b.y0 && b.k === 1) break; to = b; } else if (b.r && !b.text && (b.r.hide ? b.r.button : b.r.dx || b.r.dy) && wasIn(b, lx, ly)) dead = true;
     }
-    if (!to?.r) for (const r of c.area) if (!r.hide && r.move && forPart(r, win.lookPart) && inside({ x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], w: r.at[2], h: r.at[3] }, lx, ly)) to = { x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], x0: r.at[0], y0: r.at[1], k: 1 };
+    const e = win.edge, goes = (r) => r.move || r.hold;
+    if (!to?.r) for (const r of c.area) if (!r.hide && goes(r) && forPart(r, win.lookPart)) { const [mx, my] = moveOf(r, e); if (inside({ x: r.at[0] + mx, y: r.at[1] + my, w: r.at[2], h: r.at[3] }, lx, ly)) to = { x: r.at[0] + mx, y: r.at[1] + my, x0: r.at[0], y0: r.at[1], k: 1 }; }
     // (a slot, a row or a tab takes the mouse all over, with nothing in it too)
-    if (!to?.r) { const s = c.spot.find((r) => !r.hide && (r.move || r.room) && forPart(r, win.lookPart) && inside({ x: r.at[0] + (r.move?.[0] || 0) - (r.room || 0), y: r.at[1] + (r.move?.[1] || 0) - (r.room || 0), w: r.at[2] + 2 * (r.room || 0), h: r.at[3] + 2 * (r.room || 0) }, lx, ly)); if (s?.room) { lx = Math.max(s.at[0] + (s.move?.[0] || 0), Math.min(s.at[0] + (s.move?.[0] || 0) + s.at[2] - 1, lx)); ly = Math.max(s.at[1] + (s.move?.[1] || 0), Math.min(s.at[1] + (s.move?.[1] || 0) + s.at[3] - 1, ly)); } if (s) to = { x: s.at[0] + (s.move?.[0] || 0), y: s.at[1] + (s.move?.[1] || 0), x0: s.at[0], y0: s.at[1], k: 1 }; }
-    if (to) dead = false; else dead ||= [...c.area, ...c.spot].some((r) => forPart(r, win.lookPart) && (r.hide || r.move) && inside({ x: r.at[0], y: r.at[1], w: r.at[2], h: r.at[3] }, lx, ly));
+    if (!to?.r) for (const r of c.spot) {
+      if (r.hide || !(goes(r) || r.room) || !forPart(r, win.lookPart)) continue;
+      const [mx, my] = moveOf(r, e), room = r.room || 0, x1 = r.at[0] + mx, y1 = r.at[1] + my;
+      if (!inside({ x: x1 - room, y: y1 - room, w: r.at[2] + 2 * room, h: r.at[3] + 2 * room }, lx, ly)) continue;
+      if (room) { lx = Math.max(x1, Math.min(x1 + r.at[2] - 1, lx)); ly = Math.max(y1, Math.min(y1 + r.at[3] - 1, ly)); }
+      to = { x: x1, y: y1, x0: r.at[0], y0: r.at[1], k: 1 };
+      break;
+    }
+    if (to) dead = false; else dead ||= [...c.area, ...c.spot].some((r) => forPart(r, win.lookPart) && (r.hide || goes(r)) && inside({ x: r.at[0], y: r.at[1], w: r.at[2], h: r.at[3] }, lx, ly));
   }
   if (hold !== undefined) held = { win, x0: to?.x || 0, y0: to?.y || 0, dx: to?.x0 || 0, dy: to?.y0 || 0, k: to?.k || 1 };
   if (to) { lx = (lx - to.x) / to.k + to.x0; ly = (ly - to.y) / to.k + to.y0; }
@@ -280,17 +315,19 @@ export function onWindow(name, win, x, y) {
   if (!c) return null;
   const lx = (x - win.x) / c.k, ly = (y - win.y) / c.k;
   if (win.contains ? win.contains(win.x + lx, win.y + ly) : false) return true;
+  if (ownAt(name, win, x, y)) return true;
   return c.moved && (seen.get(win) || []).some((b) => b.r && !b.r.hide && inside(b, lx, ly));
 }
 /** Where a picture that window `name` draws at (x, y), from its corner, is on the screen: { x, y, k (how large it is drawn), gone }. */
 export function pictureAt(name, win, node, x, y) {
   const c = places?.get(name), w = node._w, h = node._h;
   if (!c) return { x: win.x + x, y: win.y + y, k: 1, gone: false };
+  c.edge = win.edge;
   const r = c.rules ? ruleFor(c, 'picture', node._canvas, x, y, w, h) : null, s = r?.size || 1;
   return { x: (win.tx ?? win.x) + (x + (r?.dx || 0) - (w * (s - 1)) / 2) * c.k, y: (win.ty ?? win.y) + (y + (r?.dy || 0) - (h * (s - 1)) / 2) * c.k, k: s * c.k, gone: !!r?.hide };
 }
 /** Lays out a window's text boxes when it isn't drawing. */
-export function withWindow(name, win, fn) { const was = cur, c = places?.get(name); if (c) { c.win = win; c.w = win.w; c.h = win.h; cur = c; } try { fn(); } finally { cur = was; } }
+export function withWindow(name, win, fn) { const was = cur, c = places?.get(name); if (c) { c.win = win; c.w = win.w; c.h = win.h; c.edge = win.edge; cur = c; } try { fn(); } finally { cur = was; } }
 /** Where a text box over the window being drawn goes, and how large: [x, y, size]. */
 export function fieldPlace(x, y) {
   const c = cur;

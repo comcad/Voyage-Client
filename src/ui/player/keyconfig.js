@@ -6,7 +6,7 @@ import { cloneControls, saveControls } from '../../input/controls.js';
 import { itemKeyType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { UI_W, UI_H } from '../../render/view.js';
-import { CODE_TO_SC, DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2, saveQuickKeys2 } from '../../input/keymap.js';
+import { CODE_TO_SC, DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2, DEFAULT_QUICKSLOTS3, saveQuickKeys2 } from '../../input/keymap.js';
 import { Win, allCanvases } from '../kit/win.js';
 
 // ==================================================================== Key config
@@ -79,10 +79,10 @@ class QuickSlotConfigWin extends Win {
     this.slots = this.quick.map((_, i) => this.button(Q.BtQuickSetting, ...qsPos(i), () => { this.focus = 0; this.slot = i; }));
     this.ok = this.button(mgr.W.KeyConfig.BtOK, 157, 208, () => this.finish(true));
     this.cancel = this.button(mgr.W.KeyConfig.BtCancel, 210, 208, () => this.finish(false));
-    this.prev = this.button(A.BtLeft, 44, 139, () => { this.page = 0; });
-    this.next = this.button(A.BtRight, 210, 139, () => { this.page = 1; });
+    this.prev = this.button(A.BtLeft, 44, 139, () => { this.page--; });
+    this.next = this.button(A.BtRight, 210, 139, () => { this.page++; });
   }
-  /** The set on show: the server's (page 0) or the second panel's. */
+  /** The set on show: the server's (page 0) or another panel's, as many as the bar has. */
   get quick() { return this.sets[this.page]; }
   frames() { return [...super.frames(), ...allCanvases(this.Q.key)]; }
   finish(ok) { if (this.answered) return; this.answered = true; this.mgr.close(this); this.done(ok ? this.sets : null); }
@@ -117,8 +117,8 @@ class QuickSlotConfigWin extends Win {
     // the chosen slot stays lit with the mouse on it
     this.slots.forEach((b, i) => { b.focused = this.focus === 0 && this.slot === i; b.forceState = b.focused ? 'keyFocused' : null; });
     this.ok.focused = this.focus === 1 && this.btn === 0; this.cancel.focused = this.focus === 1 && this.btn === 1;
-    this.prev.enabled = this.page === 1; this.next.enabled = this.page === 0;
-    this.text(ctx, `${this.page + 1}/2`, 237, 140, { color: '#fff', size: 11, align: 'center' });
+    this.prev.enabled = this.page > 0; this.next.enabled = this.page < this.sets.length - 1;
+    this.text(ctx, `${this.page + 1}/${this.sets.length}`, 237, 140, { color: '#fff', size: 11, align: 'center' });
     this.quick.forEach((sc, i) => {
       const [x, y] = qsPos(i), icon = this.iconFor(this.keymap?.[sc === 54 ? 42 : sc]);
       if (icon && m.image(icon)) m.drawIcon(ctx, icon, x, y); else if (icon) m.assets.preload([icon]);
@@ -142,7 +142,7 @@ export class KeyConfigWin extends Win {
     this.button(W.BtDefault, 112, 236, async () => {
       if (!(await this.ask(0))) return;
       if (this.tab !== 'keyboard') { this.tabs.reset(this.tab); return; }
-      this.draft = (await import('../../input/keymap.js')).defaultKeymap(); this.picked = null; this.setQuickKeys(DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2);
+      this.draft = (await import('../../input/keymap.js')).defaultKeymap(); this.picked = null; this.setQuickKeys(DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2, DEFAULT_QUICKSLOTS3.slice(0, 8), DEFAULT_QUICKSLOTS3.slice(8));
     });
     this.button(W.BtDelete, 177, 236, async () => {   // the art reads CLEAR ALL
       if (!(await this.ask(1))) return;
@@ -151,7 +151,7 @@ export class KeyConfigWin extends Win {
     });
     // CHANGE QUICK SLOTS: its OK puts the keys on the quick slots at once; they are kept with this window's OK
     this.button(W.BtQuickSlot, 260, 236, () => {
-      const w = new QuickSlotConfigWin(mgr, [this.g.quickKeys, this.g.quickKeys2], this.draft, (b) => this.iconFor(b), (sets) => { if (sets) this.setQuickKeys(...sets); });
+      const w = new QuickSlotConfigWin(mgr, [this.g.quickKeys, this.g.quickKeys2, ...(this.mgr.bar.look?.slots?.panels > 2 ? [this.g.quickKeys3.slice(0, 8), this.g.quickKeys3.slice(8)] : [])], this.draft, (b) => this.iconFor(b), (sets) => { if (sets) this.setQuickKeys(...sets); });
       mgr.assets.preload(w.frames()).then(() => mgr.show(w));
     });
   }
@@ -160,14 +160,14 @@ export class KeyConfigWin extends Win {
     this.draft = Object.fromEntries(Object.entries(this.g.keymap || {}).map(([k, v]) => [k, { ...v }])); this.picked = null;
     this.ctlDraft = cloneControls(this.g.controls); this.tabs.picked = null;
     this.g.touch?.suspend(true);
-    this.quickBefore = [[...this.g.quickKeys], [...this.g.quickKeys2]];
+    this.quickBefore = [[...this.g.quickKeys], [...this.g.quickKeys2], [...this.g.quickKeys3]];
   }
   /** Leaving without OK puts the quick slots back as well. */
   onClose() { this.g.touch?.suspend(false); if (this.quickChanged()) this.setQuickKeys(...this.quickBefore); }
-  setQuickKeys(keys, keys2 = this.g.quickKeys2) { this.g.quickKeys = [...keys]; this.g.quickKeys2 = [...keys2]; this.mgr.bar.render(); }
+  setQuickKeys(keys, keys2 = this.g.quickKeys2, keys3 = this.g.quickKeys3, keys4 = []) { this.g.quickKeys3 = [...keys3, ...keys4]; this.g.quickKeys = [...keys]; this.g.quickKeys2 = [...keys2]; this.mgr.bar.render(); }
   quickChanged() {
     const b = this.quickBefore, g = this.g;
-    return !!b && (g.quickKeys.some((k, i) => k !== b[0][i]) || g.quickKeys2.some((k, i) => k !== b[1][i]));
+    return !!b && (g.quickKeys.some((k, i) => k !== b[0][i]) || g.quickKeys2.some((k, i) => k !== b[1][i]) || g.quickKeys3.some((k, i) => k !== b[2][i]));
   }
 
   /** KeyConfig/notice/<n> (0 reset, 1 delete all, 2 save changes) with OK / Cancel: true for OK. */
@@ -190,8 +190,8 @@ export class KeyConfigWin extends Win {
     }
     if (changes.length) g.net?.changeKeymap(changes);
     g.net?.changeQuickslots(g.quickKeys);
-    if (g.stats?.name) saveQuickKeys2(g.stats.name, g.quickKeys2);
-    this.quickBefore = [[...g.quickKeys], [...g.quickKeys2]];
+    if (g.stats?.name) { saveQuickKeys2(g.stats.name, g.quickKeys2); saveQuickKeys2(g.stats.name, g.quickKeys3, 3); }
+    this.quickBefore = [[...g.quickKeys], [...g.quickKeys2], [...g.quickKeys3]];
     g.keymap = { ...this.draft };
     this.mgr.bar.render();
     g.controls = cloneControls(this.ctlDraft);

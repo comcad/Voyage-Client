@@ -201,6 +201,10 @@ export class SkillWin extends Win {
     g.lines.forEach((ln, i) => uiText(ctx, ln, x + w / 2, y + Math.round((h - g.lines.length * 15) / 2) + i * 15, { color: '#000', size: 12, align: 'center' }));
   }
   /** Your job's books (a GM's 900, a Super GM's 900 and 910, as ordinary tabs). */
+  /** Its tabs as a look's own have them (kit/lookplaces.js): the books, the first being 0. */
+  get tab() { return Math.max(0, this.books.indexOf(this.book)); }
+  get tabCount() { return this.books.length; }
+  setTab(i) { const b = this.books[i]; if (b !== undefined && b !== this.book) { this.book = b; this.first = 0; } }
   get books() { return this.g.skills?.jobBookIds || []; }
   get list() {
     const sb = this.g.skills;

@@ -13,6 +13,10 @@
  *   group: a name of GROUPS: a thing drawn as many that is one to a look (a character with all that goes with it)
  * and what becomes of them: move [right, down], hide, size (percent), see, flip (pictures), ink, edge (an outline), font
  * (pixels), bold, face, say (words in place of the game's, {} where the game's go), apart (a character's lamp stays).
+ * On the bar, hold: 'left' or 'right' keeps a thing at that edge of a screen wider than the bar.
+ * bar (the bar's only): { own: true (its background, gauges, name, level and buttons aren't drawn: only what the look
+ * puts there), slots: { at: [x, y], hold, step: [across, down], panels (1 to 4, of 4 by 2 slots, side by side) },
+ * chat: { at: [x, y], hold, w (how wide the log is), h (how tall, when it is first opened), back (its colour) } }.
  * layers: { 0: { put, over } } is the order things are drawn in, where it isn't the game's: `put` goes right over `over`,
  * or under everything (""), one after the other. Each is a picture's place, or "text:x,y", "box:x,y,w,h", "group:name" or
  * "own:0" (yours; "own:char:0" on a step of the login).
@@ -65,14 +69,30 @@ export function readPlaces(t, keysOf) {
     const r = t.pieces[n];
     if (!isObj(r)) continue;
     if (typeof r.group === 'string') c.groups.set(r.group, r);
-    else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); c.pics.get(k).push(r); }
+    else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); if (!c.pics.get(k).includes(r)) c.pics.get(k).push(r); }
     else if (['text', 'box', 'area', 'spot'].includes(r.kind) && Array.isArray(r.at)) c[r.kind].push(r); else continue;
-    if (r.hide || r.size || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
+    if (r.hide || r.size || r.hold || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
   }
   c.items = Object.keys(t.pictures || {}).sort((a, b) => a - b).filter((k) => isObj(t.pictures[k])).map((k) => ({ ...t.pictures[k], id: k }));
   for (const n of Object.keys(t.layers || {}).sort((a, b) => a - b)) { const l = t.layers[n]; if (typeof l?.put === 'string' && typeof l.over === 'string') c.layers.push({ put: layerRef(l.put, keysOf), over: l.over ? layerRef(l.over, keysOf) : null }); }
+  c.bar = readBar(t.bar);
   c.rules = c.groups.size + c.pics.size + c.text.length + c.box.length + c.area.length + c.spot.length;
-  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face ? c : null;
+  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face || c.bar ? c : null;
+}
+/** How far a thing kept at an edge of the screen is from where it is on a screen no wider than the bar; edge: { l, r }, how far the screen's ends are from the bar's. */
+export const heldBy = (hold, edge) => (edge && hold === 'left' ? edge.l : edge && hold === 'right' ? edge.r : 0);
+/** Where a rule moves a thing: [right, down]. */
+export const moveOf = (r, edge) => { const m = pair(r.move) ? r.move : [0, 0]; return [m[0] + heldBy(r.hold, edge), m[1]]; };
+const NUM = (v, lo, hi, or) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : or);
+/** The bar's own settings read; null: it is the game's. */
+export function readBar(b) {
+  if (!isObj(b)) return null;
+  const s = isObj(b.slots) ? b.slots : null, c = isObj(b.chat) ? b.chat : null;
+  return {
+    own: b.own === true,
+    slots: s && pair(s.at) ? { at: s.at, hold: s.hold, step: pair(s.step) ? s.step : [35, 33], panels: NUM(s.panels, 1, 4, 2) } : null,
+    chat: c && pair(c.at) ? { at: c.at, hold: c.hold, w: NUM(c.w, 300, 900, 580), h: NUM(c.h, 26, 507, null), back: typeof c.back === 'string' ? c.back : null } : null,
+  };
 }
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const holds = ([ax, ay, aw, ah], x, y, w, h) => x >= ax - 1 && y >= ay - 1 && x + w <= ax + aw + 1 && y + h <= ay + ah + 1;
@@ -93,11 +113,12 @@ export function ruleFor(c, kind, key, x, y, w = 0, h = 0, g = null) {
   let out = null;
   const add = (r) => {
     out ??= { dx: 0, dy: 0, size: 1, see: 1, hide: false };
-    if (pair(r.move)) { out.dx += r.move[0]; out.dy += r.move[1]; }
+    { const [mx, my] = moveOf(r, c.edge); out.dx += mx; out.dy += my; }
     if (r.hide) out.hide = true;
     if (r.size) out.size *= r.size / 100;
     if (typeof r.see === 'number') out.see *= r.see;
-    for (const k of ['flip', 'ink', 'edge', 'font', 'bold', 'face', 'say']) if (r[k] !== undefined && r.kind !== 'area' && r.kind !== 'spot') out[k] = r[k];
+    for (const k of ['flip', 'ink', 'edge', 'font', 'bold', 'face', 'say', 'align']) if (r[k] !== undefined && r.kind !== 'area' && r.kind !== 'spot') out[k] = r[k];
+    if (r.tint && r.kind === 'area') out.tint = { ...out.tint, ...r.tint };
     if (/\/Bt[^/]*$/.test(r.pic || '')) out.button = true;
   };
   if (kind === 'picture') { for (const r of c.pics.get(key) || []) add(r); } else for (const r of c[kind]) {

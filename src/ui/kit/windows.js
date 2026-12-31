@@ -1,4 +1,4 @@
-import { beginPlaces, endPlaces, onWindow, sizeOf, windowPoint } from './lookplaces.js';
+import { beginPlaces, endPlaces, lightOwn, onWindow, ownAt, sizeOf, windowPoint } from './lookplaces.js';
 import { itemIcon, itemName, itemInfo, invType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { nearButton } from './wzui.js';
@@ -285,6 +285,18 @@ export class WindowManager {
     if (type !== 'move' && type !== 'wheel') this.pressed = type === 'down';
     for (const o of this.order) for (const b of o.buttons) b.hover = false;
     if (p?.dead) { this.hovered = null; this.tip = null; if (type === 'down' && !this.carry) { this.raise(w); if ((sy - w.y) / sizeOf(w.lookName) < (w.dragH ?? 20) && !w.fixed) this.drag = { win: w, dx: sx - w.x, dy: sy - w.y }; return true; } if (type === 'down') { this.placeCarry(sx, sy); return true; } if (type === 'move') return true; }
+    // (one of a look's own that does something when it is pressed)
+    const own = w && !this.carry ? ownAt(w.lookName, w, sx, sy) : null;
+    if (type === 'down') this.ownDown = own;
+    if (own || this.ownLit) { lightOwn(own, !!own && this.ownDown?.id === own.id); if (own && own.id !== this.ownLit) sfx.play('UI/BtMouseOver'); this.ownLit = own?.id; }
+    if (own && type !== 'wheel') {
+      this.hovered = null; this.tip = null;
+      if (type === 'down') this.raise(w);
+      const press = type === 'up' && this.ownDown?.id === own.id;
+      if (type === 'up') { this.ownDown = null; for (const b of w.buttons) b.down = false; }
+      if (press) this.bar.doOwn(own, { x: sx, y: sy });
+      return true;
+    }
     let over = null;
     if (w) {
       // (MOBILE UI: a tap just off a button's art still takes the nearest one)
