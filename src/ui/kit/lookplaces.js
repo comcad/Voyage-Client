@@ -101,6 +101,7 @@ export function beginPlaces(name, ctx, win, more = false) {
   if (!c) return;
   if (win && c.k !== 1) { ctx.save(); ctx.translate(win.tx ?? win.x, win.ty ?? win.y); ctx.scale(c.k, c.k); ctx.translate(-win.x, -win.y); }
   cur = c; c.ctx = ctx; c.win = win; c.w = win?.w || 0; c.h = win?.h || 0; c.part = win?.lookPart; c.deep = win?.deep; c.edge = win?.edge; c.m = ctx.getTransform(); c.drawn = (more && seen.get(win)) || [];
+  c.page = win ? pageOf(win) : 0; c.shut = c.page && win.closeBtn ? new Set(win.closeBtn.frames().map((n) => n?._canvas)) : null;
   c.mine = !!win && c.layers.length > 0 && !queue;
   if (c.mine) beginLayers(ctx);
   c.wait = !!win && c.items.some((i) => layerOf(i) === 'back');
@@ -120,8 +121,10 @@ export function endPlaces() {
 let live = null, hot = null;
 /** Which of a window's tabs is open, the first being 1 (tabsFrom: what the window calls its first). */
 export const tabOf = (win) => (typeof win.tab === 'number' ? win.tab + 1 - (win.tabsFrom ?? 0) : undefined);
+/** The page of a look's own that is open on a window in place of one of its tabs, 0 for none; the window turning to another tab ends it. */
+export const pageOf = (win) => (win.ownPage && win.ownPage.tab === win.tab ? win.ownPage.n : 0);
 export const tellLooks = (from) => { live = from; };
-const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? tabOf(c.win) : undefined, tabs: c.win?.tabCount, on: live?.on, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? (pageOf(c.win) ? 0 : tabOf(c.win) ?? 1) : undefined, page: c.win ? pageOf(c.win) : 0, tabs: c.win?.tabCount, on: live?.on, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
 /** Whether a look has the pets' equipment on a page of the Equipment window, in place of a panel beside it. */
 export const petsOnPage = () => !!places?.get('EquipWin')?.petPage;
 /** Whether a look has tabs of its own on a window. */
@@ -213,6 +216,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
     if (!c.win) return null;
     const ground = kind === 'picture' && isGround(c, w, h);
     if (c.wait && !ground) { c.wait = false; items(c, 'back'); }
+    if (c.page && !ground && !(kind === 'picture' && c.shut?.has(key))) return { hide: true };   // (on a page of the look's own the window itself is only what it is on, and its close button)
     if (!c.rules && !queue) return null;
     const g = group, b = from(c, x, y, w, h), wx = b.x, wy = b.y, ox = g?.ox || 0, oy = g?.oy || 0;
     w = b.w; h = b.h;
@@ -291,7 +295,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
     if (queue?.ctx === ctx) queue.path?.rect(x, y, w, h);
     N.rect(x, y, w, h);
   };
-  for (const k of ['fill', 'stroke']) ctx[k] = (...a) => { const c = cur, v = queue?.ctx === ctx && queue.path && typeof a[0] !== 'object' ? [queue.path, ...a] : a, draw = () => N[k](...v); if (c && c.ctx === ctx && c.see !== 1) pens(c, null, draw); else put(draw); };
+  for (const k of ['fill', 'stroke']) ctx[k] = (...a) => { const c = cur; if (c?.page && c.ctx === ctx) return; const v = queue?.ctx === ctx && queue.path && typeof a[0] !== 'object' ? [queue.path, ...a] : a, draw = () => N[k](...v); if (c && c.ctx === ctx && c.see !== 1) pens(c, null, draw); else put(draw); };
   return ctx;
 }
 

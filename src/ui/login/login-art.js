@@ -16,12 +16,13 @@
  */
 export const W = 800, H = 600;
 export const WORDS = ['name', 'level', 'job', 'guild', 'alliance', 'fame', 'hp', 'maxhp', 'mp', 'maxmp', 'exp', 'maxexp', 'exp%', 'str', 'dex', 'int', 'luk', 'ap', 'mesos', 'channel', 'slots', 'maxslots'];
-export const DOES = ['inventory', 'equip', 'stat', 'skill', 'quest', 'questalarm', 'userlist', 'friends', 'party', 'guild', 'monsterbook', 'messenger', 'medal', 'worldmap', 'minimap', 'keyconfig', 'gameopt', 'sysopt', 'channel', 'cashshop', 'mts', 'report', 'menu', 'shortcut', 'slots', 'exp', 'quit', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'close', 'nothing'];
-export const WHEN = ['typing', 'log', 'slots', 'noslots', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'not-chat-all', 'not-chat-party', 'not-chat-buddy', 'not-chat-guild', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'not-tab-1', 'not-tab-2', 'not-tab-3', 'not-tab-4', 'not-tab-5', 'not-tab-6'];
+export const DOES = ['inventory', 'equip', 'stat', 'skill', 'quest', 'questalarm', 'userlist', 'friends', 'party', 'guild', 'monsterbook', 'messenger', 'medal', 'worldmap', 'minimap', 'keyconfig', 'gameopt', 'sysopt', 'channel', 'cashshop', 'mts', 'report', 'menu', 'shortcut', 'slots', 'exp', 'quit', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'chat-alliance', 'chat-whisper', 'chat-talk', 'chat-notice', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'page-0', 'page-1', 'page-2', 'page-3', 'page-4', 'close', 'nothing'];
+export const WHEN = ['typing', 'log', 'slots', 'noslots', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'not-chat-all', 'not-chat-party', 'not-chat-buddy', 'not-chat-guild', ...['alliance', 'whisper', 'talk', 'notice'].flatMap((k) => [`chat-${k}`, `not-chat-${k}`]), ...[0, 1, 2, 3, 4].flatMap((n) => [`page-${n}`, `not-page-${n}`]), 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'not-tab-1', 'not-tab-2', 'not-tab-3', 'not-tab-4', 'not-tab-5', 'not-tab-6'];
 /** Whether one of a look's own is there to see: V.part and V.tab are which way its window is and which of its tabs is open. */
 export function isShown(item, V) {
   if (item.hide || (item.part && V.part && item.part !== V.part) || (MENUS.includes(item.at) && !V.on?.[item.at])) return false;
-  const w = item.when, tab = /^(not-)?tab-(\d)$/.exec(w || '');
+  const w = item.when, tab = /^(not-)?tab-(\d)$/.exec(w || ''), page = /^(not-)?page-(\d)$/.exec(w || '');
+  if (page) return !V.live?.when || ((V.page || 0) === Number(page[2])) !== !!page[1];   // (a page of the look's own is open: none of the window's tabs is)
   if (tab && V.tabs && Number(tab[2]) > V.tabs) return false;   // (a tab this window hasn't got now)
   if (tab && V.live?.when) return (V.tab === Number(tab[2])) !== !!tab[1];
   return !w || !V.live?.when || V.live.when(w);

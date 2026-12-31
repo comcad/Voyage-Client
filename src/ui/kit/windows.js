@@ -1,4 +1,4 @@
-import { beginPlaces, doingOf, endPlaces, lightOwn, onWindow, ownAt, sizeOf, windowPoint } from './lookplaces.js';
+import { beginPlaces, doingOf, endPlaces, lightOwn, onWindow, ownAt, pageOf, sizeOf, windowPoint } from './lookplaces.js';
 import { itemIcon, itemName, itemInfo, invType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { nearButton } from './wzui.js';
@@ -286,14 +286,16 @@ export class WindowManager {
     for (const o of this.order) for (const b of o.buttons) b.hover = false;
     // (one of a look's own that does something when it is pressed: it comes before what the window has there)
     const own = w && !this.carry ? ownAt(w.lookName, w, sx, sy) : null;
-    if (p?.dead && !own) { this.hovered = null; this.tip = null; if (type === 'down' && !this.carry) { this.raise(w); if ((sy - w.y) / sizeOf(w.lookName) < (w.dragH ?? 20) && !w.fixed) this.drag = { win: w, dx: sx - w.x, dy: sy - w.y }; return true; } if (type === 'down') { this.placeCarry(sx, sy); return true; } if (type === 'move') return true; }
+    // (on a page of a look's own there is nothing of the window's but its close button)
+    const shut = w && pageOf(w) > 0 && !(w.closeBtn?.visible && w.closeBtn.hit(x - w.x, y - w.y));
+    if ((p?.dead || shut) && !own) { this.hovered = null; this.tip = null; if (type === 'down' && !this.carry) { this.raise(w); if ((sy - w.y) / sizeOf(w.lookName) < (w.dragH ?? 20) && !w.fixed) this.drag = { win: w, dx: sx - w.x, dy: sy - w.y }; return true; } if (type === 'down') { this.placeCarry(sx, sy); return true; } if (type === 'up') for (const o of this.order) if (typeof o.up === 'function') o.up(); if (type === 'move' || shut) return true; }
     if (type === 'down') this.ownDown = own;
     if (own || this.ownLit) { lightOwn(own, !!own && this.ownDown?.id === own.id); if (own && own.id !== this.ownLit) sfx.play('UI/BtMouseOver'); this.ownLit = own?.id; }
     if (own && type !== 'wheel') {
       this.hovered = null; this.tip = null;
       if (type === 'down') this.raise(w);
       // (a tab opens as it is pressed, as the game's do; a button as it is let go)
-      const tab = /^tab-/.test(own.does), press = tab ? type === 'down' : type === 'up' && this.ownDown?.id === own.id;
+      const tab = /^(tab|page)-/.test(own.does), press = tab ? type === 'down' : type === 'up' && this.ownDown?.id === own.id;
       if (type === 'up') { this.ownDown = null; for (const b of w.buttons) b.down = false; }
       if (press) this.bar.doOwn(own, { x: sx, y: sy });
       return true;
@@ -388,7 +390,7 @@ export class WindowManager {
     // text boxes sit over the canvas: under a question box they hide, let clicks through and let go of the keyboard
     const modal = this.modal, top = modal ? this.order.indexOf(modal) : -1;
     this.order.forEach((w, i) => {
-      const covered = i < top;
+      const covered = i < top || pageOf(w) > 0;
       dressFields(w.lookName, w.textFields?.() || []);
       for (const f of w.textFields?.() || []) {
         f.el.style.opacity = covered ? '0' : ''; f.el.style.pointerEvents = covered ? 'none' : '';

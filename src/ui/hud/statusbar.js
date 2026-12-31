@@ -48,7 +48,7 @@ const CHAT_H = { min: 26, max: 507, def: 70 };
 /** The chat laid out for a log `w` wide: where its scrollbar and buttons are, where its band ends, where its lines wrap. */
 const chatFor = (w, dx = 0, dy = 0, back = BAND) => ({ w, dx, dy, back, scroll: w - (CHAT_W - SCROLL_X), band: w - (CHAT_W - SCROLL_X) + 15, wrap: w - (CHAT_W - WRAP_W), mega: w - (CHAT_W - WRAP_MEGA), field: w - (CHAT_W - CHAT.w), emoji: w - (CHAT_W - EMOJI.x), size: w - (CHAT_W - 536) });
 /** The lines a look's chat tabs have, by their colour. */
-const TAB_LINES = { party: ['#FF99CC'], buddy: ['#FF9900'], guild: ['#E1ACFE', '#A6FF7F'] };
+const TAB_LINES = { alliance: ['#A6FF7F'], whisper: ['#00FF00'], talk: ['#FFFFFF'], notice: ['#BBBBBB', '#FFFF00', '#FFF080', '#60CEFF', '#FFAFAF'], party: ['#FF99CC'], buddy: ['#FF9900'], guild: ['#E1ACFE', '#A6FF7F'] };
 /** The windows and menus one of a look's own can open, by the key setting's own way to each. */
 const OPENS = { inventory: 'ITEMS', equip: 'EQUIP', stat: 'STATS', skill: 'SKILLS', quest: 'QUESTS', questalarm: 'QUEST_HELPER', userlist: 'BUDDY', friends: 'BUDDY', party: 'PARTY', guild: 'GUILD', monsterbook: 'MONSTERBOOK', messenger: 'MESSENGER', medal: 'MEDAL', worldmap: 'WORLDMAP', minimap: 'MINIMAP', keyconfig: 'KEYS', cashshop: 'CASHSHOP' };
 // line colours by kind
@@ -752,7 +752,8 @@ export class StatusBar {
     if (k !== 'menu' && k !== 'shortcut') sfx.play('UI/BtMouseClick');
     if (k === 'close') { if (item.win?.buttons) g.windows.close(item.win); return; }
     if (m !== undefined) { this.blinks?.delete(['equip', 'inventory', 'stat', 'skill'].indexOf(k)); g.toggleMenu(m); return; }
-    if (k.startsWith('tab-')) { const w = item.win, n = Number(k.slice(4)); if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
+    if (k.startsWith('page-')) { const w = item.win; if (w) w.ownPage = { n: Number(k.slice(5)), tab: w.tab }; return; }
+    if (k.startsWith('tab-')) { const w = item.win, n = Number(k.slice(4)); if (w) w.ownPage = null; if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
     if (k.startsWith('chat-')) { this.chatShow = k.slice(5); this.toBottom(); return; }
     // (its menu stands over it, or over where it was pressed in a window)
     const here = item.name === this.lookName ? { x: item.box.x + item.box.w / 2 - 27, top: this.y - 529 + item.box.y } : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
