@@ -39,7 +39,7 @@ Voyage is made up of five projects that work together, all reading one assets fo
 |---|---|
 | **Voyage-Client** (this one) | The web client: serves the game to browsers and relays them to the game server |
 | [Voyage-Server](https://github.com/comcad/Voyage-Server) | The game server: reads the same assets, with an admin page |
-| [Voyage-Editor](https://github.com/comcad/Voyage-Editor) | The map, item, NPC, monster and quest editor: publishes what you make into the assets' `customs` folder |
+| [Voyage-Editor](https://github.com/comcad/Voyage-Editor) | The editor for maps, items, NPCs, monsters, quests, classes, skills, looks, the UI and the Cash Shop: publishes what you make into the assets' `customs` folder |
 | [Voyage-Wz-Extractor](https://github.com/comcad/Voyage-Wz-Extractor) | Turns your own `.wz` files into the assets folder the others read |
 | [Voyage-Bots](https://github.com/comcad/Voyage-Bots) | Bots that play on the server like real players, run from a page of their own |
 
@@ -54,14 +54,16 @@ Voyage-Client/  Voyage-Server/  Voyage-Editor/  Voyage-Bots/    # each pointed a
 
 | | Area | What's included |
 |---|---|---|
-| 🔐 | **Login & account** | v83 login scene, PIN, PIC soft keyboard, world / channel / character select, server-ban and client-update notices |
+| 🔐 | **Login & account** | v83 login scene, PIN, PIC soft keyboard, world / channel / character select, server-ban and client-update notices; deleting a character asks for its name, and for a PIC where the server uses them |
 | 🗺️ | **Maps** | Full map rendering from the extracted WZ files, NPCs, portals, ladders and ropes, reactors, weather, ranking statues, forced map equipment, obstacles and traps |
 | ⚔️ | **Combat** | Monster spawns, deaths, statuses and immunities, auto-aggro and banishing monsters, damage and hit rules, multi-line attacks, buffs and curses |
 | 🪄 | **Skills** | Every class line, including the full Pirate line (Pirate → Corsair, Brawler → Outlaw, Marauder → Gunslinger) and Thunder Breaker skills, plus the skill macro editor and quick slots |
-| 👹 | **Bosses** | Boss HP bar, plus Horntail and Zakum parts (order, boxes, icons, and hits landing on the part struck) |
+| 👹 | **Bosses** | Boss HP bar, plus Horntail and Zakum parts (order, boxes, icons, and hits landing on the part struck), and bosses that speak on the screen |
+| 🎪 | **Party quests & events** | The banners, clocks, gates and scenes of the party quests, Monster Carnival with its own window, Ariant, the Dojo and the Pyramid, Snowball and Coconut |
 | 🪟 | **Windows** | Inventory, stats, trade, Maker, Dojo, Pyramid, Transform, Cash Shop, Player Shop (MTS), guild (alliance invitations), party, messenger and world map |
-| 💬 | **Social** | Give and take fame from other players |
+| 💬 | **Social** | Chat with emojis and speech balloons, whispers, buddies, parties, guilds, families, messenger, weddings, and fame given and taken |
 | 🌊 | **Aran** | Energy charge and combo count |
+| 🧰 | **Made in the editor** | Classes, skills, monsters, pets, mounts, chairs, effects, hair, faces, hit numbers, whole UI looks and login screens from [Voyage-Editor](https://github.com/comcad/Voyage-Editor), played like the game's own |
 | 📱 | **Touch & gamepad** | Play on phones and touch screens with drag-arrangeable touch controls, plus gamepad support |
 | 🎛️ | **Settings** | Server and quality-of-life options in `conf/client.conf` (see [Settings](#%EF%B8%8F-settings)) |
 
@@ -123,12 +125,20 @@ the three repos; `Server.AssetsDir` in `conf/client.conf`). Its `customs` folder
 
 <br />
 
-Builds the image (installs dependencies and bundles the client), then runs it with the assets folder mounted in. It uses **host networking**, so it reaches the game server on your machine or LAN and binds `Server.Port` directly.
+Builds the image (installs dependencies and bundles the client), then runs it with the assets folder mounted in, on port 3000. (For another port, change it both in `docker-compose.yml` and in `Server.Port`.)
 
 ```sh
 cd Voyage-Client
 docker compose up --build -d
 # → http://<your-host-ip>:3000
+```
+
+The first start makes `conf/client.conf`. Tell it there where the game server is, then `docker compose restart`:
+
+```toml
+# Voyage-Server on this same machine (127.0.0.1 would be the container itself)
+Relay.Servers = "voyage=host.docker.internal"
+# on another machine it is that one's address: "voyage=192.168.1.10"
 ```
 
 Manage it with `docker compose logs -f`, `docker compose restart` and `docker compose down`. Settings live in `conf/client.conf`, mounted into the container (see [Settings](#%EF%B8%8F-settings)); the assets folder is `../voyage-assets` unless `VOYAGE_ASSETS` says otherwise (a `.env` file beside `docker-compose.yml` will do).
@@ -172,7 +182,9 @@ Other `conf/*.conf` files are read too (each key in only one file), and `node se
 | `Server.AssetsDir` | `"../voyage-assets"` | The assets folder the extractor made, shared with Voyage-Server and Voyage-Editor, relative to `server.js`; its `customs` folder is served in front of it |
 | `Server.Sheets` | `true` | Pack the images of characters, NPCs, monsters, maps, skills, effects, reactors, morphs, pets and windows into sheets (made from your assets on start) |
 | `Server.CacheDir` | `"cache"` | Where the server keeps the sheets it makes, relative to `server.js` |
-| `Relay.Servers` | `"gameserver=127.0.0.1"` | `name=host` pairs, comma-separated; the first is the default |
+| `Server.AuthenticatedClient` | `false` | Send `Server.ClientKey` to the game server first on every connection, for a Voyage-Server that only lets its own client in (its `AUTHENTICATED_CLIENT`) |
+| `Server.ClientKey` | `""` | That key: the same as `CLIENT_KEY` in Voyage-Server's `config.yaml`, long and random. Players never see it |
+| `Relay.Servers` | `"gameserver=127.0.0.1"` | `name=host` pairs, comma-separated; the first is the default. In Docker, a server on the same machine is `host.docker.internal` |
 | `Build.Obfuscate` | `false` | Minify and obfuscate the bundle |
 | `Account.SkipBirthdayCode` | `false` | Send `Account.BirthdayCode` instead of asking for the birthday code |
 | `Account.BirthdayCode` | `20050511` | The code sent when the prompt is skipped (`YYYYMMDD`) |
@@ -207,7 +219,7 @@ most), and players get a changed file the next time they change maps; restarting
 Classes and skills made in the editor come the same way (`customs/Etc/CustomJobs.img.json` and `customs/Skill/`); restart
 the client after publishing those. A UI look is the same: changed UI files and pictures in `customs/UI/`, and in
 `customs/UI/CustomUI.img.json` the colours the client writes text in and what is moved or added in its windows. A login
-screen of your own is in `customs/UI/CustomLogin.img.json`. The assets folder itself is only ever read. Delete a file from `customs` and the game is as the assets have it again.
+screen of your own is in `customs/UI/CustomLogin.img.json`. The assets folder itself is only ever read. What was made there can also be a changed one of the game's own, under its own number: it takes the original's place for as long as it is published. Unpublish it (or delete a file you put in `customs` yourself) and the game is as the assets have it again.
 
 ## 📁 Project Layout
 
