@@ -92,7 +92,9 @@ class TryLogin extends LoginScene {
   async worldSelect(server) {
     const at = this.from;
     this.from = 'title';
-    return at === 'char' ? (await this.charSelect(server, this.worlds[0], this.worlds[0].channels[0])) ?? 'again' : super.worldSelect(server);
+    if (at !== 'char') return super.worldSelect(server);
+    await this.charSelect(server, this.worlds[0], this.worlds[0].channels[0]);
+    return 'again';
   }
 }
 
