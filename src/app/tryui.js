@@ -80,6 +80,9 @@ function entered() {
     },
   };
 }
+/** The others who come up in the windows (as PEOPLE), and what they look like. */
+const mates = [];
+const MATES = [{ skin: 0, face: 21000, hair: 31000, gender: 1, equips: [1041046, 1061039, 1072001, 1332000] }, { skin: 1, face: 20001, hair: 30020, gender: 0, equips: [1040002, 1060002, 1072005, 1372005] }, { skin: 0, face: 20002, hair: 30030, gender: 0, equips: [1040013, 1060006, 1072001, 1452002] }];
 const KEYS = { 2: [4, 10], 3: [4, 12], 4: [4, 13], 5: [4, 18], 6: [4, 24], 16: [4, 8], 17: [4, 5], 18: [4, 0], 19: [4, 4], 23: [4, 1], 25: [4, 19], 26: [4, 14], 27: [4, 15], 29: [5, 52], 31: [4, 2], 34: [4, 17], 35: [4, 11], 37: [4, 3], 38: [4, 20], 41: [4, 23], 44: [5, 50], 45: [5, 51], 46: [4, 6], 50: [4, 7], 56: [5, 53], 57: [5, 54] };
 const PEOPLE = [['Friend', 112, 98], ['Mapler', 212, 77], ['Archer', 311, 64]].map(([name, job, level], i) => ({ id: 10 + i, name, job, level, rank: i + 1, online: i < 2, allianceRank: 3, channel: i < 2 ? i : -1, mapId: MAP }));
 
@@ -134,9 +137,11 @@ async function outOfShop(g) {
 }
 /** What the editor's list of windows calls each, and how it comes up here; the ones not here are opened by their own name. */
 function screens(g, wm) {
-  const look = g.player.look, me = { slot: 0, name: 'Player', look }, npc = (d) => new NpcDialog(wm, { npc: 9010000, speaker: 0, ...d }, nothing), box = (k, text, o = {}) => new UtilBox(wm, k, text, nothing, { def: '1', min: 1, max: 10, names: [], ...o });
+  const look = Object.assign(g.look, { ready: true }), me = { slot: 0, name: 'Player', look }, mate = (slot, k = 0) => ({ slot, name: PEOPLE[k].name, look: mates[k] }), set = (w, more) => Object.assign(w, more), some = (ids) => Object.fromEntries(ids.map(([id, n], i) => [i + 1, item(id, i + 1, n)])),
+    lines = (w) => { w.say?.('Friend : Hello! Is this what you were after?', '#000'); w.say?.('Player : Yes, thank you.', '#000'); return w; }, traded = (w) => { w.partner = { name: 'Friend', look: mates[0] }; w.items = [some([[2000000, 40], [4000019, 12], [2030000, 3]]), some([[2070000, 500], [4010000, 8], [2000003, 25], [4000001, 71]])]; w.meso = [15000, 250000]; return lines(w); },
+    sold = [[2000000, 20], [2000001, 15], [2000003, 30], [2040000, 1], [4010000, 10], [2070000, 1]].map(([id, n], i) => ({ item: item(id, i + 1, n), bundles: n, perBundle: 1, price: 1200 * (i + 1) })), npc = (d) => new NpcDialog(wm, { npc: 9010000, speaker: 0, ...d }, nothing), box = (k, text, o = {}) => new UtilBox(wm, k, text, nothing, { def: '1', min: 1, max: 10, names: [], ...o });
   const tab = (name, n) => () => { const w = wm.open(name); if (w?.setTab) w.setTab(n); else if (w) w.tab = n; return w; };
-  const room = (type) => ({ type, capacity: 2, mySlot: 0, users: [me], records: { 0: { wins: 1, ties: 0, losses: 0, points: 2000 } }, title: 'Come play', piece: 0, tournament: false });
+  const room = (type) => ({ type, capacity: 2, mySlot: 0, users: [me, mate(1)], records: { 0: { wins: 1, ties: 0, losses: 0, points: 2000 }, 1: { wins: 4, ties: 1, losses: 2, points: 2150 } }, title: 'Come play', piece: 0, tournament: false });
   const goods = (id) => ({ ...item(id, 1), itemId: id, price: 50, max: 100 }), bar = g.statusBar;
   // (a look's own button for the menu is where it opens, else the game's)
   const plain = () => { bar.menu = null; bar.targetMenu = false; bar.setChatState(3); if (!bar.look?.slots) bar.setQuickLevel(0); else if (!bar.quickLevel) bar.setQuickLevel(1); };
@@ -154,10 +159,10 @@ function screens(g, wm) {
     cashshop: () => { g.openCashShop({ account: 'player', available: 1 }); return null; }, mts: () => { g.openCashShop({ account: 'player', mesoFee: 5000, pct: 7, flat: 100, minHours: 24, maxHours: 168 }, true); return null; },
     guildcontract: () => new GuildContractWin(wm, 'Player', 'Voyagers', nothing), newyear: () => new NewYearCardWin(wm, 1, 2160101), ProposalWaitWin: () => new ProposalWaitWin(wm), mapletv: () => new MapleTVWin(wm, 1, 5075000),
     owl: () => new OwlWin(wm, null), karma: () => new KarmaWin(wm, 1, 5520000), itemguard: () => new ItemGuardWin(wm, 5060001, 0, nothing), book: () => new BookWin(wm, ['Once upon a time...']),
-    guildmark: () => new GuildMarkWin(wm, {}, nothing), invitation: () => new InvitationWin(wm, 'Groom', 'Bride', 0), wedgift: () => new WeddingGiftWin(wm, true, { items: [], wishes: [] }), teleport: () => new TeleportWin(wm, 1, 2320000),
+    guildmark: () => new GuildMarkWin(wm, {}, nothing), invitation: () => new InvitationWin(wm, 'Groom', 'Bride', 0), wedgift: () => new WeddingGiftWin(wm, true, { names: ['A white scroll', 'Red potions'], items: [item(2000000, 1, 50), item(4010000, 2, 3)], wishes: [] }), teleport: () => new TeleportWin(wm, 1, 2320000),
     memosend: () => new MemoSendWin(wm, 'Friend', nothing), incubator: () => new IncubatorWin(wm, 1, 5060002), vega: () => new VegaWin(wm, 1, 5610000, []), megaphone: () => new MegaphoneWin(wm, 1, 5072000),
     kite: () => new KiteInputWin(wm, 'Write a message', nothing), hammer: () => new HammerWin(wm, 1, 5570000), apreset: () => new ApResetWin(wm, nothing, 1, nothing), claim: () => new ClaimForm(wm, ['Friend'], [], nothing),
-    claimnotice: () => new ClaimNotice(wm, nothing), cashtrade: () => new CashTradeWin(wm), LegendaryWin: () => new LegendaryWin(wm), carnival: () => new CarnivalWin(wm),
+    claimnotice: () => new ClaimNotice(wm, nothing), cashtrade: () => traded(new CashTradeWin(wm)), LegendaryWin: () => new LegendaryWin(wm), carnival: () => new CarnivalWin(wm),
     'npc.next': () => npc({ type: 0, text: HELLO, prev: true, next: true }), 'npc.ok': () => npc({ type: 0, text: HELLO }), 'npc.yesno': () => npc({ type: 1, text: HELLO }), 'npc.accept': () => npc({ type: 12, text: HELLO }),
     'npc.menu': () => npc({ type: 4, text: 'Where to?\r\n#L0#Henesys#l\r\n#L1#Ellinia#l\r\n#L2#Perion#l' }), 'npc.text': () => npc({ type: 2, text: 'What is your name?', def: '' }),
     'npc.style': () => new AvatarStyleDialog(wm, { npc: 9010000, text: 'Pick a hairstyle.', styles: [30000, 30020, 30030] }, nothing),
@@ -165,11 +170,12 @@ function screens(g, wm) {
     'box.whisper': () => box('whisper', 'Please enter the person you want to whisper to.', { def: '' }), 'box.buddy': () => box('buddy', 'Enter the name of your buddy.', { groups: ['Default Group'], max: 12, def: '' }), 'box.group': () => box('group', 'Please select a group to whisper.', { groups: ['Default Group'], def: 'Default Group' }),
     death: () => new DeathNotice(wm, 0, nothing), skillup: () => new SkillUpNotice(wm),
     shop: () => (g.shopWin = new ShopWin(wm, { npc: 1012004, items: [2000000, 2000001, 2000002, 2000003, 2010000, 2060000, 2070000, 2120000].map(goods) })),
-    storage: () => new StorageWin(wm, { npc: 1012009, slots: 16, meso: 12345, items: [item(2000000, 1, 5), item(2000003, 2, 9), item(4000019, 3, 40)] }), fredrick: () => new FredrickWin(wm, { npc: 9030000, slots: 16, mesos: 5000, items: [] }), 'duey.receive': () => new DueyWin(wm, [], 0),
-    trade: () => new TradeWin(wm), playershop: () => new PlayerShopWin(wm, { slot: 0, title: 'Cheap potions', items: [], people: [me], merchant: false }), merchant: () => new PlayerShopWin(wm, { slot: 0, title: 'Cheap potions', items: [], people: [], merchant: true, owner: 'Player', sold: [], received: 0 }),
-    charinfo: () => new CharInfoWin(wm, { id: 10, level: 98, job: 112, fame: 5, guild: 'Voyagers', alliance: '', pets: [], wishlist: [], medal: 0, medals: [], married: false, look, name: 'Friend' }), playermenu: () => new PlayerMenu(wm, { id: 10, name: 'Friend' }, 300, 200),
-    memo: () => new MemoWin(wm, [{ id: 1, from: 'Friend', text: 'See you at the party quest!', time: Date.now(), fame: 0 }]), messenger: () => new MessengerWin(wm), maker: () => new MakerWin(wm), rps: () => new RpsWin(wm, 9000019), guildrank: () => new GuildRankWin(wm, [{ name: 'Voyagers', points: 500, emblem: {} }]),
-    'omok.create': () => new MinigameCreateWin(wm, false, nothing), 'cards.create': () => new MinigameCreateWin(wm, true, nothing), omok: () => new MinigameRoomWin(wm, room(1)), cards: () => new MinigameRoomWin(wm, room(2)),
+    storage: () => new StorageWin(wm, { npc: 1012009, slots: 16, meso: 12345, items: [item(2000000, 1, 5), item(2000003, 2, 9), item(4000019, 3, 40)] }), fredrick: () => new FredrickWin(wm, { npc: 9030000, slots: 16, mesos: 5000, items: [item(2000000, 1, 30), item(4000019, 2, 12), item(2070000, 3, 500)] }), 'duey.receive': () => set(new DueyWin(wm, [{ id: 1, sender: 'Friend', mesos: 50000, item: item(2000003, 1, 20), msg: 'A present for you', sent: BigInt(Date.now() + 9 * 864e5) * 10000n + 116444736000000000n }, { id: 2, sender: 'Mapler', mesos: 0, item: item(4010000, 1, 5), msg: '', sent: BigInt(Date.now() + 9 * 864e5) * 10000n + 116444736000000000n }], 0), { sel: 0 }),
+    trade: () => traded(new TradeWin(wm)), playershop: () => lines(new PlayerShopWin(wm, { slot: 0, title: 'Cheap potions', items: sold, people: [me, mate(1), mate(2, 1), mate(3, 2)], merchant: false })), merchant: () => lines(new PlayerShopWin(wm, { slot: 1, title: 'Cheap potions', items: sold, people: [me, mate(2, 1), mate(3, 2)].map((p, i) => ({ ...p, slot: i + 1 })), merchant: true, owner: 'Friend', ownerName: 'Friend', sold: [], received: 0 })),
+    charinfo: () => set(new CharInfoWin(wm, { id: 10, level: 98, job: 112, fame: 5, guild: 'Voyagers', alliance: 'Union', pets: [], wishlist: [], medal: 0, medals: [], married: false, look: mates[0], name: 'Friend' }), { who: { name: 'Friend', look: mates[0], lookData: null } }), playermenu: () => new PlayerMenu(wm, { id: 10, name: 'Friend' }, 300, 200),
+    memo: () => new MemoWin(wm, [{ id: 1, from: 'Friend', text: 'See you at the party quest!', time: Date.now(), fame: 0 }]), messenger: () => { const w = wm.wins.messenger || new MessengerWin(wm); w.tryAfter = () => { w.members = [{ ...me, me: true }, mate(1), mate(2, 1)]; w.myPos = 0; w.seated = true; lines(w); }; return w; }, maker: () => new MakerWin(wm), rps: () => new RpsWin(wm, 9000019), guildrank: () => new GuildRankWin(wm, [{ name: 'Voyagers', points: 500, emblem: {} }]),
+    'omok.create': () => new MinigameCreateWin(wm, false, nothing), 'cards.create': () => new MinigameCreateWin(wm, true, nothing), omok: () => { const w = lines(new MinigameRoomWin(wm, room(1))); w.stones = [[7, 7, 1], [7, 8, 2], [8, 7, 1], [6, 7, 2]].map(([x, y, color]) => ({ x, y, color, anim: w.stoneAnim(color) })); return w; }, cards: () => { const w = lines(new MinigameRoomWin(wm, room(2))); w.cards = Array.from({ length: w.table.cols * (w.table.rows || 3) }, (_, i) => ({ id: i % 6, up: i % 5 === 0, flipAt: 0, pressed: false })); w.everTurn = true; return w; },
+    family: () => { g.family ||= { name: 'Voyagers', message: 'Be kind to each other.', leader: 1, juniors: 1, maxJuniors: 2, rep: 1250, totalRep: 5400, todayRep: 30, used: {} }; if (!g.familyPrivileges?.length) g.familyPrivileges = [{ name: 'Family Reunion', cost: 300, limit: 1, desc: '[Target] Me\nTeleports you directly to a Family member.' }]; return wm.open('family'); },
   };
 }
 async function open(g, id) {
@@ -184,6 +190,7 @@ async function open(g, id) {
     if (wm.order.includes(own)) { wm.raise(own); return true; }
     await g.assets.preload(own.frames?.() || []);
     wm.show(own, null);
+    own.tryAfter?.();
     return true;
   } catch (e) { console.error(`${id} didn't open`, e); return false; }
 }
@@ -310,7 +317,9 @@ export async function tryUi(from, preload, hooks) {
   if (MAPS) { e.mapId = s.mapId = Number(m?.id) || MAP; mapServer(net, assets, () => game, tell); }
   const look = new CharacterLook(assets, { skin: s.skin, face: s.face, hair: s.hair, gender: s.gender, equips: equippedIds(e.info.inventory.equipped) });
   await look.load();
-  await assets.preload(lookCanvases(look, preload));
+  if (!MAPS) mates.push(...MATES.map((o) => Object.assign(new CharacterLook(assets, o), { ready: true })));
+  await Promise.all(mates.map((l) => l.load()));
+  await assets.preload([look, ...mates].flatMap((l) => lookCanvases(l, l === look ? preload : ['stand1', 'stand2'])));
   noteDrawings();
   game = window.game = new Game(document.getElementById('game-canvas'), assets, look, hooks, net);
   Object.assign(game, { server: location.hostname, worldId: 0, channel: 0, channelCount: 3, channelNames: [], gm: false, admin: 0, leave: nothing, account: { nexonCredit: 0, maplePoint: 0, prepaid: 0 } });

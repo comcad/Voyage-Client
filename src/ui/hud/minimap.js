@@ -3,6 +3,7 @@
  */
 import { uiText } from '../kit/wzui.js';
 import { Win, allCanvases } from '../kit/win.js';
+import { figure } from '../kit/lookplaces.js';
 
 // ==================================================================== Minimap
 /**
@@ -119,7 +120,6 @@ export class MiniMapWin extends Win {
     if (v) { ctx.beginPath(); ctx.rect(0, 0, this.w, this.h); ctx.rect(this.left, this.top, v.vw, v.vh); ctx.clip('evenodd'); }
     nineSlice(ctx, m, F, this.w, this.h);
     ctx.restore();
-    if (v) { ctx.fillStyle = 'rgba(0,0,0,0.667)'; ctx.fillRect(this.left, this.top, v.vw, v.vh); }
     const t = im(this.W.title);
     if (t) ctx.drawImage(t, 8, 10);
     if (st === 0) {
@@ -131,8 +131,12 @@ export class MiniMapWin extends Win {
         uiText(ctx, text, x0, y, { color: '#fff', size: 12, bold: true });
       }
     }
-    if (!v) return;
-    const img = im(v.c);
+    if (v) figure('minimap.map', () => this.drawMap(ctx, v), { box: [this.left, this.top, v.vw, v.vh], foot: [this.left + v.vw / 2, this.top + v.vh / 2] });
+  }
+  drawMap(ctx, v) {
+    const m = this.mgr;
+    ctx.fillStyle = 'rgba(0,0,0,0.667)'; ctx.fillRect(this.left, this.top, v.vw, v.vh);
+    const img = m.image(v.c);
     if (!img) { m.assets.preload([v.c]); return; }
     const sc = this.scroll(v);
     ctx.save();

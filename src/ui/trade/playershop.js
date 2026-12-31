@@ -7,6 +7,7 @@ import { Win, allCanvases } from '../kit/win.js';
 import { npcTalk } from '../npc/dialogs.js';
 import { UI_W } from '../../render/view.js';
 import { config } from '../../app/config.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * A personal shop or a Hired Merchant's room: UIWindow.img/PersonalShop/backgrnd6 (525x553, fee table included), the
@@ -363,11 +364,11 @@ export class PlayerShopWin extends Win {
       if (h >= 0 && h < 24) uiText(ctx, `Store Closed / ${String(h).padStart(2, '0')} : ${String(left % 60).padStart(2, '0')}`, 380, 11, { color: '#000', size: 12, bold: true });
     }
     // the owner and the visitors on their spots
-    const spot = (p, x) => {
+    const spot = (p, x, i) => {
       if (!p) return;
       // the server sends raw looks: draw the one already built for that character on the map
-      const look = p.slot === this.slot ? g.look : [...g.others.values()].find((o) => o.name === p.name)?.look;
-      if (look?.compose) { ctx.save(); ctx.beginPath(); ctx.rect(x - 45, 32, 90, 100); ctx.clip(); drawParts(ctx, g.assets, look.compose(look.standAction(), 0), x, 128, false); ctx.restore(); }
+      const look = p.look?.compose ? p.look : p.slot === this.slot ? g.look : [...g.others.values()].find((o) => o.name === p.name)?.look;
+      if (look?.compose) figure(`playershop.${i}`, () => { ctx.save(); ctx.beginPath(); ctx.rect(x - 45, 32, 90, 100); ctx.clip(); drawParts(ctx, g.assets, look.compose(look.standAction(), 0), x, 128, false); ctx.restore(); });
     };
     const name = (text, slot) => {
       if (!text) return;
@@ -377,10 +378,10 @@ export class PlayerShopWin extends Win {
     };
     if (this.merchant && !this.people[0]) {
       const e = this.employee, ei = e && m.image(e);
-      if (ei) { const o = e.origin || [ei.width / 2, ei.height]; ctx.drawImage(ei, 55 - o[0], 128 - o[1]); }
+      if (ei) { const o = e.origin || [ei.width / 2, ei.height]; figure('playershop.0', () => ctx.drawImage(ei, 55 - o[0], 128 - o[1])); }
       name(this.merchant.ownerName, 0);
-    } else { spot(this.people[0], 55); name(this.people[0]?.name, 0); }
-    SPOTS.forEach((x, i) => { spot(this.people[i + 1], x); name(this.people[i + 1]?.name, i + 1); });
+    } else { spot(this.people[0], 55, 0); name(this.people[0]?.name, 0); }
+    SPOTS.forEach((x, i) => { spot(this.people[i + 1], x, i + 1); name(this.people[i + 1]?.name, i + 1); });
     this.text(ctx, ((this.ownMerchant ? this.mesos : g.meso) || 0).toLocaleString('en-US'), 218, 135, { align: 'right', size: 12 });
     // the stock
     for (let i = 0; i < ROWS; i++) {

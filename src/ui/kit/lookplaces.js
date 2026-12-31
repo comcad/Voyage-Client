@@ -86,6 +86,14 @@ export function beginGroup(name, ox = 0, oy = 0, box = null) { if (places) group
 /** Which part of the group comes next: 'body', 'lamp' or none. */
 export function groupPart(part = null) { if (group) { group.body = part === 'body'; group.lamp = part === 'lamp'; } }
 export function endGroup() { group = null; }
+/** One who stands in a window, drawn as one thing: `at` (box, foot) where it isn't always in the same place (else lookrules.js has it). */
+export function figure(name, draw, at = null) {
+  const was = group;
+  beginGroup(name, 0, 0, at?.box || GROUPS[name].box);
+  if (at && group) Object.assign(group, at);
+  groupPart('body');
+  try { draw(); } finally { group = was; }
+}
 /** While one of a look's own is drawn: `id` (its number, on the login after its step), on window `name`. */
 export function asOwn(name, id, draw) { const was = own; own = { name, id }; try { draw(); } finally { own = was; } }
 
@@ -222,7 +230,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
     w = b.w; h = b.h;
     const r = c.rules ? ruleFor(c, kind, key, wx - ox, wy - oy, w, h, g) : null;
     last = { kind, key, x: wx - ox, y: wy - oy, w, h, group: g?.name, m: b.m };
-    if (c.moved && !ground) {
+    if (c.moved && (!ground || g)) {
       const tw = kind === 'text' && r ? ctx.measureText(key).width : w, th = kind === 'text' ? 14 : h, al = r?.align || ctx.textAlign, tx = kind !== 'text' ? wx : al === 'center' ? wx - tw / 2 : al === 'right' || al === 'end' ? wx - tw : wx;
       // (of a group only the body is there for the mouse: a scroll or a light over another character isn't in its way)
       if ((kind !== 'text' || r) && (!g || g.body)) c.drawn.push(last.hit = { x: tx + (r?.dx || 0) - (tw * ((r?.size || 1) - 1)) / 2, y: wy + (r?.dy || 0) - (th * ((r?.size || 1) - 1)) / 2, w: tw * (r?.size || 1), h: th * (r?.size || 1), x0: tx, y0: wy, w0: tw, h0: th, k: r?.size || 1, r, text: kind === 'text' });
@@ -291,7 +299,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
   // (a part of a window drawn within a frame of its own, a list: the frame goes with it)
   ctx.rect = function (x, y, w, h) {
     const c = cur;
-    if (c?.win && c.ctx === ctx && (c.area.length || c.spot.length)) { const b = from(c, x, y, w, h), r = ruleFor({ ...c, box: [] }, 'box', null, b.x, b.y, b.w, b.h); if (r) { x += r.dx / b.fx; y += r.dy / b.fy; } }
+    if (c?.win && c.ctx === ctx && (c.area.length || c.spot.length || group)) { const b = from(c, x, y, w, h), r = ruleFor({ ...c, box: [] }, 'box', null, b.x, b.y, b.w, b.h, group); if (r) { x += r.dx / b.fx - (w * (r.size - 1)) / 2; y += r.dy / b.fy - (h * (r.size - 1)) / 2; w *= r.size; h *= r.size; } }
     if (queue?.ctx === ctx) queue.path?.rect(x, y, w, h);
     N.rect(x, y, w, h);
   };

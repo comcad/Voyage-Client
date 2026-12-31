@@ -4,6 +4,7 @@ import { Win } from '../kit/win.js';
 import { textRef } from '../npc/dialogs.js';
 import { richText, drawRich } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 const JOB_ART = ['Warrior', 'Magician', 'Archer', 'Thief', 'Pirate'];
 const SP_HP = [0, 72, 144, 212, 280, 348, 412, 476, 540, 600, 660], SP_MP = [0, 40, 80, 118, 156, 194, 230, 266, 302, 336, 370];
@@ -165,7 +166,7 @@ export class MapleLifeWin extends Win {
       uiText(ctx, spText(this.job, this.sp), 212, 195, { color: '#000', size: 12 });
     }
     if (s === 6) this.rich(ctx, this.S.Finish_Desc, 195, 70, 12, 15);
-    if (s >= 4 && this.look) drawParts(ctx, this.g.assets, this.look.compose(this.look.standAction(), 0), 95, 200, false);
+    if (s >= 4 && this.look) figure('maplelife.me', () => drawParts(ctx, this.g.assets, this.look.compose(this.look.standAction(), 0), 95, 200, false));
     const name = String(cls.Class || '');
     ctx.save(); ctx.font = '12px Arial'; const w = ctx.measureText(name).width; ctx.restore();
     uiText(ctx, name, Math.round(100 - w / 2), 239, { color: '#000', size: 12 });

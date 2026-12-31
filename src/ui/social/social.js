@@ -6,6 +6,7 @@ import { drawParts } from '../../characters/character.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { ExcSearchWin } from '../player/excsearch.js';
 import { UI_W, UI_H, snapPx } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 // ==================================================================== guild emblems
 const MARK_KIND = { 2: 'Animal', 3: 'Plant', 4: 'Pattern', 5: 'Letter', 9: 'Etc' };
@@ -385,7 +386,7 @@ export class CharInfoWin extends Win {
       const f = look.nextFrame(act, a.frame, a.back); a.frame = f.frame; a.back = f.back;
     }
     if (a.frame >= look.frameCount(act)) a.frame = 0;
-    drawParts(ctx, g.assets, look.compose(act, a.frame), 52, 133, false);
+    figure('charinfo.me', () => drawParts(ctx, g.assets, look.compose(act, a.frame), 52, 133, false));
   }
   /** Name over a rule, a smaller line under it: the rows of every list here. */
   listRow(ctx, x, y, id, sub) {

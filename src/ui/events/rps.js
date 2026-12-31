@@ -4,6 +4,7 @@ import { drawParts } from '../../characters/character.js';
 import { uiText } from '../kit/wzui.js';
 import { sfx } from '../../data/audio.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * Rock-Paper-Scissors (UI/UIWindow.img/RpsGame, 310x358, centred), opened by RPS_GAME 8 after the NPC's notice.
@@ -180,10 +181,10 @@ export class RpsWin extends Win {
       a.t += now - a.at; a.at = now;
       while (a.t >= look.delay(action, a.frame)) { a.t -= look.delay(action, a.frame); a.frame = look.nextFrame(action, a.frame, false).frame; }
       const expr = FACES[this.face] ? { name: FACES[this.face], frame: 0 } : null;
-      drawParts(ctx, this.g.assets, look.compose(action, a.frame, expr), ME[0], ME[1], true);
+      figure('rps.me', () => drawParts(ctx, this.g.assets, look.compose(action, a.frame, expr), ME[0], ME[1], true), { box: [ME[0] - 30, ME[1] - 70, 60, 70], foot: ME });
     }
     const n = this.npcAnim?.node, ni = n && im(n);
-    if (ni) ctx.drawImage(ni, NPC_AT[0] - (n.origin?.[0] || 0), NPC_AT[1] - (n.origin?.[1] || 0));
+    if (ni) figure('rps.npc', () => ctx.drawImage(ni, NPC_AT[0] - (n.origin?.[0] || 0), NPC_AT[1] - (n.origin?.[1] || 0)), { box: [NPC_AT[0] - 40, NPC_AT[1] - 80, 80, 80], foot: NPC_AT });
     const s = this.show, ri = s?.shown && im(s.img);
     if (ri) ctx.drawImage(ri, RESULT_AT[0], RESULT_AT[1]);
     // the status line: centred, or scrolling when wider than its 270px

@@ -8,6 +8,7 @@ import { Anim } from '../../world/anim.js';
 import { richText, drawRich, optionAt, LIGHT_COLORS, QUEST_STATES } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { isMadeJob, jobWears, madeClasses } from '../../data/jobs.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * Stage 3 of the v83 in-game UI, drawn on the canvas through the WindowManager:
@@ -242,6 +243,9 @@ export class NpcDialog extends Win {
     const total = h + 23;
     const top = this.bodyH >= total ? Math.trunc((this.bodyH - total) / 2) + 28 : this.h - total - 62;
     const barY = this.bodyH >= total ? top + h : this.h - total - 52 + h;
+    figure('npc.face', () => this.faceAt(ctx, bar, top, barY, draw), { box: [this.faceX - 60, top, 121, barY - top + 23], foot: [this.faceX, barY] });
+  }
+  faceAt(ctx, bar, top, barY, draw) {
     draw?.(top);
     if (!this.name) return;
     const bx = this.faceX - 60;
@@ -538,7 +542,7 @@ export class AvatarStyleDialog extends Win {
       let tt = performance.now() % total, f = this.face[0];
       for (const x of this.face) { f = x; if ((tt -= Number(x.delay) || 180) < 0) break; }
       const img = m.image(f), o = f?.origin || [img?.width / 2, img?.height];
-      if (img) ctx.drawImage(img, Math.round(55 - o[0]), Math.round(106 - o[1]));
+      if (img) figure('style.npc', () => ctx.drawImage(img, Math.round(55 - o[0]), Math.round(106 - o[1])));
     }
     if (this.name) {
       const bar = m.image(this.U.bar);
@@ -547,7 +551,7 @@ export class AvatarStyleDialog extends Win {
     }
     const sh = m.image(this.A.shadow);
     if (sh) ctx.drawImage(sh, 182, 241);
-    if (this.look) drawParts(ctx, m.assets, this.look.compose(this.look.standAction(), 0), 207, 245, false);
+    if (this.look) figure('style.me', () => drawParts(ctx, m.assets, this.look.compose(this.look.standAction(), 0), 207, 245, false));
     if (this.kind !== 'skin') {
       const tag = m.image(this.A.nameTag);
       if (tag) ctx.drawImage(tag, 123, 246);
@@ -998,10 +1002,10 @@ export class ShopWin extends Win {
       const f = this.npc.node, img = m.image(f);
       if (img) {
         const o = f.origin || [img.width / 2, img.height];
-        ctx.save(); ctx.translate(56, 76); ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); ctx.restore();
+        figure('shop.npc', () => { ctx.save(); ctx.translate(56, 76); ctx.scale(-1, 1); ctx.drawImage(img, -o[0], -o[1]); ctx.restore(); });
       }
     }
-    if (g.look) drawParts(ctx, m.assets, g.look.compose(...this.standFrame(g.look, dt)), 285, 76, false);
+    if (g.look) figure('shop.me', () => drawParts(ctx, m.assets, g.look.compose(...this.standFrame(g.look, dt)), 285, 76, false));
     this.rowText(ctx, commas(g.meso || 0), 447, 64, 'right');
     // tab strips (Basic.img Tab2): All (and Must) at a fixed 50px over the goods, Equip .. Cash over yours
     ctx.save(); ctx.translate(2, 0);

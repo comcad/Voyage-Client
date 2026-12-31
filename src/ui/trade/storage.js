@@ -7,6 +7,7 @@ import { isRechargeable } from '../../net/proto.js';
 import { permanent } from './itemguard.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * The storage (UI/UIWindow.img/Trunk, 463x318), as the client draws it. The left panel is the storage: 5 rows 40px
@@ -237,9 +238,9 @@ export class StorageWin extends Win {
     if (this.keeper) {
       this.keeper.update(dt);
       const f = this.keeper.node, img = im(f);
-      if (img) { const o = f.origin || [img.width / 2, img.height]; ctx.drawImage(img, Math.round(53 - o[0]), Math.round(76 - o[1])); }
+      if (img) { const o = f.origin || [img.width / 2, img.height]; figure('storage.npc', () => ctx.drawImage(img, Math.round(53 - o[0]), Math.round(76 - o[1]))); }
     }
-    if (g.look) drawParts(ctx, m.assets, g.look.compose(g.look.standAction(), 0), 288, 75, false);
+    if (g.look) figure('storage.me', () => drawParts(ctx, m.assets, g.look.compose(g.look.standAction(), 0), 288, 75, false));
     // your tabs: Equip / Use / Set-up / Etc / Cash
     this.tabRects = drawTabs(ctx, m, m.B.Tab3, this.T.Tab, TABS.length, TABS.indexOf(this.tab), TAB_X, TAB_Y, TAB_W);
     this.storageRows(ctx);

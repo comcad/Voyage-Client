@@ -3,6 +3,7 @@ import { TextField, uiText } from '../kit/wzui.js';
 import { Win, allCanvases, cutText } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 import { fontFor, glyphs } from '../../social/emoji.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * Maple Messenger (UIWindow.img/Messenger): up to three people chatting from anywhere in the world. It always opens
@@ -269,11 +270,11 @@ export class MessengerWin extends Win {
       uiText(ctx, m.name, x + PLATE_DX + 45, py + 3, { color: '#fff', bold: true, size: 11, align: 'center' });
       if (n !== 0) continue;
       const look = m.look;
-      if (look?.compose) {
+      if (look?.compose) figure(`messenger.${pos}`, () => {
         ctx.save(); ctx.beginPath(); ctx.rect(x - 48, 26, 92, 96); ctx.clip();
         drawParts(ctx, this.g.assets, look.compose(look.standAction(), 0), x, FEET, false);
         ctx.restore();
-      }
+      }, { box: [x - 48, 26, 92, 96], foot: [x, FEET] });
       // the balloon: empty, its dots going while they type
       const fr = this.M.chatBalloon[this.typing[pos] ? Math.floor(now / 120) % 5 : 0], b = im(fr);
       if (b) ctx.drawImage(b, x + 2, 28);

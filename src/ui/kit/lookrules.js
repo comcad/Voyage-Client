@@ -34,6 +34,20 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), pair = (
 export const GROUPS = {
   player1: { box: [232, 306, 40, 64], foot: [252, 370] }, player2: { box: [357, 306, 40, 64], foot: [377, 370] }, player3: { box: [482, 306, 40, 64], foot: [502, 370] },
   info: { box: [132, 135, 217, 158], foot: [240, 214] },
+  // (who stands in the windows)
+  'trade.them': { box: [11, 8, 100, 98], foot: [61, 100] }, 'trade.me': { box: [168, 8, 100, 98], foot: [218, 100] },
+  'cashtrade.them': { box: [4, 8, 120, 96], foot: [64, 101] }, 'cashtrade.me': { box: [275, 8, 120, 96], foot: [335, 101] },
+  'shop.npc': { box: [16, 4, 80, 72], foot: [56, 76] }, 'shop.me': { box: [255, 6, 60, 70], foot: [285, 76] },
+  'storage.npc': { box: [13, 4, 80, 72], foot: [53, 76] }, 'storage.me': { box: [258, 5, 60, 70], foot: [288, 75] },
+  'fredrick.npc': { box: [13, 4, 80, 72], foot: [53, 76] },
+  'playershop.0': { box: [10, 32, 90, 100], foot: [55, 128] }, 'playershop.1': { box: [240, 32, 90, 100], foot: [285, 128] }, 'playershop.2': { box: [333, 32, 90, 100], foot: [378, 128] }, 'playershop.3': { box: [427, 32, 90, 100], foot: [472, 128] },
+  'game.0': { box: [408, 71, 60, 70], foot: [438, 141] }, 'game.1': { box: [504, 71, 60, 70], foot: [534, 141] },
+  'rps.me': { box: [22, 191, 60, 70], foot: [52, 261] }, 'rps.npc': { box: [216, 181, 80, 80], foot: [256, 261] },
+  'messenger.0': { box: [6, 26, 92, 96], foot: [54, 118] }, 'messenger.1': { box: [100, 26, 92, 96], foot: [148, 118] }, 'messenger.2': { box: [194, 26, 92, 96], foot: [242, 118] },
+  'npc.face': { box: [20, 42, 121, 92], foot: [80, 111] }, 'style.npc': { box: [10, 26, 90, 80], foot: [55, 106] }, 'style.me': { box: [177, 170, 60, 75], foot: [207, 245] },
+  'charinfo.me': { box: [12, 50, 80, 83], foot: [52, 133] }, 'maplelife.me': { box: [55, 125, 80, 75], foot: [95, 200] },
+  'minimap.map': { box: [6, 29, 172, 97], foot: [92, 78] }, 'worldmap.map': { box: [7, 33, 640, 470], foot: [327, 268] }, 'skill.book': { box: [10, 57, 32, 32], foot: [26, 87] }, 'game.cards': { box: [33, 39, 330, 330], foot: [200, 205] },
+  'cashshop.me': { box: [47, 103, 60, 70], foot: [77, 173] }, 'mts.me': { box: [23, 34, 60, 89], foot: [51, 123] },
 };
 /** A layer's name read: what it is of. */
 function layerRef(name, keysOf) {

@@ -1,6 +1,7 @@
 import { sfx } from '../../data/audio.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * The world map. UI/UIWindow.img/WorldMap is only a frame: Border 0-7 (corners 7px, a 33px title
@@ -100,9 +101,10 @@ export class WorldMapWin extends Win {
       ctx.drawImage(b(5), 0, H - 18); ctx.drawImage(b(6), 7, H - 18, W - 14, 18); ctx.drawImage(b(7), W - 7, H - 18);
     }
     if (im(this.F.title)) ctx.drawImage(im(this.F.title), 10, 10);
-    const d = this.data;
-    if (!d) return;
-    const [cx, cy] = this.centre;
+    if (this.data) figure('worldmap.map', () => this.drawMap(ctx, this.data));
+  }
+  drawMap(ctx, d) {
+    const im = (n) => this.mgr.image(n), [cx, cy] = this.centre;
     const draw = (node, x, y) => { const i = im(node); if (i) ctx.drawImage(i, ...this.at(node, x, y)); };
     draw(d.BaseImg?.[0], cx, cy);
     if (this.hover?.link) draw(this.hover.link.link.linkImg, cx, cy);

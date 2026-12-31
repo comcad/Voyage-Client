@@ -8,6 +8,7 @@ import { config } from '../../app/config.js';
 import { nameTag } from '../../render/nametags.js';
 import { ftMs } from '../../net/proto.js';
 import { maskId } from './cashshop/shared.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * The MTS (UI/ITC.img), a full 800x600 screen. Its parts, by their top-left corner:
@@ -365,7 +366,7 @@ export class MtsWin extends Win {
     if (this.look) {
       ctx.save(); ctx.beginPath(); ctx.rect(23, 34, 213, 109); ctx.clip();
       // standing at the preview's left with its name tag under it, as the client shows it
-      drawParts(ctx, this.mgr.assets, this.look.compose(this.look.standAction(), 0), 51, 123, false);
+      figure('mts.me', () => drawParts(ctx, this.mgr.assets, this.look.compose(this.look.standAction(), 0), 51, 123, false));
       nameTag(ctx, this.g.player?.name || '', 51, 125);
       ctx.restore();
     }

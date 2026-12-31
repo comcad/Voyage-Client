@@ -2,6 +2,7 @@ import { Win, allCanvases, cutText } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { invType } from '../../data/data.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * Fredrick's store bank (UIWindow.img/StoreBank, 233x318), from FREDRICK 0x23: what a closed Hired Merchant left
@@ -82,7 +83,7 @@ export class FredrickWin extends Win {
       const now = performance.now();
       this.anim.update(now - this.t); this.t = now;
       const n = this.anim.node, i = n && im(n), o = n?.origin || [0, 0];
-      if (i) ctx.drawImage(i, NPC_AT[0] - o[0], NPC_AT[1] - o[1]);
+      if (i) figure('fredrick.npc', () => ctx.drawImage(i, NPC_AT[0] - o[0], NPC_AT[1] - o[1]));
     }
     const en = im(this.S.en);
     for (let k = 0; k < ROWS; k++) {

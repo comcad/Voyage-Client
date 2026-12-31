@@ -5,6 +5,7 @@ import { Win } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
 import { RESULTS, karma } from '../trade/trade.js';
 import { ftMs } from '../../net/proto.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * The cash trade room (UI/UIWindow.img/CashTradingRoom, 646x382), where Cash Shop items change hands. From the
@@ -162,10 +163,10 @@ export class CashTradeWin extends Win {
     const partnerEnt = this.partner && [...g.others.values()].find((o) => o.name === this.partner.name);
     const pLook = this.partner?.look?.ready ? this.partner.look : partnerEnt?.look;
     for (const [look, name, x] of [[pLook, this.partner?.name, 64], [g.look, g.player.name, 335]]) {
-      if (look) {
+      if (look) figure(x === 64 ? 'cashtrade.them' : 'cashtrade.me', () => {
         ctx.save(); ctx.beginPath(); ctx.rect(x - 60, 8, 120, 96); ctx.clip();
         drawParts(ctx, g.assets, look.compose(look.standAction(), 0), x, 101, false); ctx.restore();
-      }
+      });
       if (name) uiText(ctx, name, x - 2, 108, { color: '#fff', bold: true, align: 'center', size: 11 });
     }
     for (const side of [0, 1]) {

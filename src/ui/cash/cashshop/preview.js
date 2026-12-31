@@ -17,6 +17,7 @@ import { uiText } from '../../kit/wzui.js';
 import { allCanvases } from '../../kit/win.js';
 import { UI_W } from '../../../render/view.js';
 import { PV_MAP, isPetAcc, maskId } from './shared.js';
+import { figure } from '../../kit/lookplaces.js';
 
 const PREVIEW = { x: 24, y: 40, w: 212, h: 165 };
 
@@ -261,7 +262,7 @@ export class CsPreview {
       this.drawPet(ctx);
       if (fx) this.g.drawItemFx?.(ctx, cam, fx, parts, false);
       this.g.drawEquipFx?.(ctx, cam, eq, parts, false);
-      drawParts(ctx, m.assets, parts, x, y, a.right);
+      figure('cashshop.me', () => drawParts(ctx, m.assets, parts, x, y, a.right), { box: [x - 30, y - 70, 60, 70], foot: [x, y] });
       if (fx) this.g.drawItemFx?.(ctx, cam, fx, parts, true);
       this.g.drawEquipFx?.(ctx, cam, eq, parts, true);
       this.drawNumbers(ctx, dt, x, y);

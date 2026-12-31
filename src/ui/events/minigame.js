@@ -4,6 +4,7 @@ import { Anim } from '../../world/anim.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
 import { Win, centred } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 const play = (name) => sfx.play(`MiniGame/${name}`);
 // text at a client (x, y): y is the top of the line, the baseline the font's ascent below it
@@ -358,7 +359,7 @@ export class MinigameRoomWin extends Win {
       let t = n.name, w = width(ctx, t);
       if (w + 5 > 73) { t = cut(ctx, t, 73); w = width(ctx, t); }
       say(ctx, t, cx - Math.floor((w + 5) / 2), this.omok ? 152 : 150, black);
-      if (n.look?.ready) drawParts(ctx, this.g.assets, n.look.compose(n.look.standAction(), 0), slot ? 534 : 438, 141, this.omok ? slot === 0 : true);
+      if (n.look?.ready) figure(`game.${slot}`, () => drawParts(ctx, this.g.assets, n.look.compose(n.look.standAction(), 0), slot ? 534 : 438, 141, this.omok ? slot === 0 : true));
       const r = this.records[slot];
       if (!r) return;
       const [pE, wE] = this.omok ? (slot ? [536, 546] : [450, 460]) : (slot ? [538, 551] : [452, 465]), dy = this.omok ? 0 : 1;
@@ -396,7 +397,7 @@ export class MinigameRoomWin extends Win {
   }
   drawTable(ctx) {
     const G = this.M.MemoryGame, t = this.table, im = (n) => this.mgr.image(n), now = performance.now();
-    this.cards.forEach((c, i) => {
+    figure('game.cards', () => this.cards.forEach((c, i) => {
       const x = t.left + 56 * (i % t.cols), y = t.top + 67 * Math.floor(i / t.cols), press = this.pressed?.card === i ? 2 : 0;
       const showing = c.up || c.taken;
       const k = Math.min(1, (now - c.flipAt) / 600), face = showing ? k >= 0.5 : k < 0.5;
@@ -404,7 +405,7 @@ export class MinigameRoomWin extends Win {
       if (!img) return;
       const sx = Math.abs(1 - 2 * Math.min(1, k));
       ctx.save(); ctx.translate(x + press + 24.5, y + press); ctx.scale(k < 1 ? Math.max(0.05, sx) : 1, 1); ctx.drawImage(img, -24.5, 0); ctx.restore();
-    });
+    }));
     for (const f of this.fx) {
       const k = Math.floor((now - f.at) / 300);
       if (k >= 5) continue;

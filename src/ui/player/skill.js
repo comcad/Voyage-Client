@@ -6,6 +6,7 @@ import { TextField, uiText } from '../kit/wzui.js';
 import { UI_W } from '../../render/view.js';
 import { drawTabStrip, tabAt, Win, cutText, lineTip, allCanvases } from '../kit/win.js';
 import { isMadeJob } from '../../data/jobs.js';
+import { figure } from '../kit/lookplaces.js';
 
 // ==================================================================== Skill inventory
 /**
@@ -272,7 +273,7 @@ export class SkillWin extends Win {
     const bookId = this.book;
     const book = sb.books[bookId], bi = book && !(book instanceof Promise) ? book.info?.icon : null;
     const bim = m.image(bi);
-    if (bim) ctx.drawImage(bim, 10, 57);
+    if (bim) figure('skill.book', () => ctx.drawImage(bim, 10, 57));
     else if (bi) m.assets.preload([bi]);
     // the book's name centred on x 105, or from x 45 cut to 125px when it is 126px or wider
     ctx.save(); ctx.font = '11px Tahoma, Arial, "Segoe UI", sans-serif';

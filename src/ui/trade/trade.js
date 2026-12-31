@@ -6,6 +6,7 @@ import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
 import { Win } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';
+import { figure } from '../kit/lookplaces.js';
 
 /**
  * The trade room (UI/UIWindow.img/TradingRoom, 565x474). Measured from backgrnd:
@@ -170,10 +171,10 @@ export class TradeWin extends Win {
     const pLook = this.partner?.look?.ready ? this.partner.look : partnerEnt?.look;
     const people = [[pLook, this.partner?.name, 61], [g.look, g.player.name, 218]];
     for (const [look, name, x] of people) {
-      if (look) {
+      if (look) figure(x === 61 ? 'trade.them' : 'trade.me', () => {
         ctx.save(); ctx.beginPath(); ctx.rect(x - 50, 8, 100, 98); ctx.clip();
         drawParts(ctx, g.assets, look.compose(look.standAction(), 0), x, 100, false); ctx.restore();
-      }
+      });
       if (name) uiText(ctx, name, x, 108, { color: '#fff', bold: true, align: 'center', size: 11 });
     }
     // grids: partner's items on the left, yours on the right
