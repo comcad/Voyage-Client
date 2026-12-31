@@ -364,7 +364,7 @@ export class GamePlayers {
         // which of the skill's hit art this monster gets, and its hitAfter: the art starts that far ahead of the blow
         // (Meteor Shower's 1800ms...), as the client's hit queue has it for everyone's attacks
         if (looks[i] == null) looks[i] = this.hitIndex(a.skill, rp, a.skillLevel || null);
-        const cash = a.kind === 'ranged' && [5020, 5021].includes(Math.floor(a.projectile / 1000)) ? a.projectile : 0;
+        const cash = a.kind === 'ranged' && [5020, 5021, 5022].includes(Math.floor(a.projectile / 1000)) ? a.projectile : 0;
         const planned = plan?.targets.find((p) => p.mob === e);
         const at = planned ? delay + planned.delay : shoots ? null : delay + hitWave(i, a.kind, a.skill, true);
         const lead = at !== null && a.skill ? this.hitLead(a.skill, looks[i] ?? null, rp, a.skillLevel || null) : 0;

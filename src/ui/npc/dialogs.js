@@ -1,5 +1,6 @@
 import { pad, frames } from '../../data/assets.js';
 import { invType, itemInfo, madeTool } from '../../data/data.js';
+import { isRechargeable, unitPrice } from '../../items/recharge.js';
 import { drawParts, CharacterLook, lookCanvases } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
@@ -762,7 +763,6 @@ const SHOP_RESULTS = {
   1: STOCK, 5: STOCK, 9: STOCK, 2: NO_MESOS, 10: NO_MESOS, 3: 'Please check if your inventory is full or not.', 0x0D: 'You need more items',
   0x10: 'Players that are Level 15 and below \nmay only trade 1 million mesos per day. \nYou have reached the limit today,\nplease try again tomorrow.',
 };
-const isRechargeable = (id) => [207, 233].includes(Math.floor(id / 10000));
 // Use / Set-up / Etc items other than stars and bullets: these ask how many
 const isStackable = (id) => [2, 3, 4].includes(invType(id)) && !isRechargeable(id);
 const commas = (n) => n.toLocaleString('en-US');
@@ -860,7 +860,7 @@ export class ShopWin extends Win {
       const info = this.mgr.info(it.id);
       if (!info || Number(info.quest) || Number(info.notSale) || Number(info.cash) || it.cash) continue;
       const qty = it.quantity ?? 1, s = isRechargeable(it.id) && this.shop.items.find((x) => x.id === it.id && x.recharge);
-      out.push({ pos: Number(pos), it, qty, price: (info.price || 0) + Math.ceil(qty * (info.unitPrice || 0)), recharge: s ? Math.ceil((s.max - qty) * s.unitPrice) : 0 });
+      out.push({ pos: Number(pos), it, qty, price: (info.price || 0) + (isRechargeable(it.id) ? Math.ceil(qty * (info.unitPrice || 0)) : 0), recharge: s ? Math.ceil((s.max - qty) * (s.unitPrice ?? unitPrice(info))) : 0 });
     }
     return out;
   }

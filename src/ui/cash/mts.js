@@ -7,6 +7,7 @@ import { UI_W, UI_H } from '../../render/view.js';
 import { config } from '../../app/config.js';
 import { nameTag } from '../../render/nametags.js';
 import { ftMs } from '../../net/proto.js';
+import { isRechargeable } from '../../items/recharge.js';
 import { maskId } from './cashshop/shared.js';
 import { figure } from '../kit/lookplaces.js';
 
@@ -60,7 +61,7 @@ const SAY = {
 };
 const typeOf = (id) => Math.floor(id / 1000000);
 /** Throwing stars and bullets are counted one by one, like equips: their quantity can't be split. */
-const oneByOne = (id) => { const t = typeOf(id), k = Math.floor(id / 10000); return t < 2 || t > 4 || k === 207 || k === 233; };
+const oneByOne = (id) => { const t = typeOf(id); return t < 2 || t > 4 || isRechargeable(id); };
 
 export class MtsWin extends Win {
   constructor(mgr, d) {

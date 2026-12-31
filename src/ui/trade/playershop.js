@@ -1,5 +1,6 @@
 import { invType, itemInfo } from '../../data/data.js';
 import { pad, frames } from '../../data/assets.js';
+import { isRechargeable } from '../../items/recharge.js';
 import { drawParts } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';
 import { TextField, uiText, wrapText } from '../kit/wzui.js';
@@ -40,10 +41,10 @@ const FT_PERMANENT = 150842304000000000n, FT_EPOCH = 116444736000000000n;
 const ftMs = (ft) => Number((BigInt(ft ?? 0) - FT_EPOCH) / 10000n);
 /** Unlocked by a Scissors of Karma (tradeable once more): an equip's flag 0x10, another item's 0x02. */
 const karmaed = (it) => !!((it.flag || 0) & (invType(it.id) === 1 ? 0x10 : 0x02));
-/** Sold one at a time: anything but Use / Set-up / Etc, stars and bullets (207 / 233), and anything with a time limit. */
+/** Sold one at a time: anything but Use / Set-up / Etc, what is recharged (stars, bullets), and anything with a time limit. */
 const singleUnit = (it) => {
-  const t = Math.floor(it.id / 1000000), k = Math.floor(it.id / 10000), exp = BigInt(it.expiration ?? 0);
-  return ![2, 3, 4].includes(t) || k === 207 || k === 233 || (exp > 0n && exp < FT_PERMANENT);
+  const t = Math.floor(it.id / 1000000), exp = BigInt(it.expiration ?? 0);
+  return ![2, 3, 4].includes(t) || isRechargeable(it.id) || (exp > 0n && exp < FT_PERMANENT);
 };
 const CASH_BUY_WARNING = 'Cash Items become untradable\r\nonce they have been traded and \r\nMaple Points cannot be accumulated\r\nusing Item Deletions in the Cash Shop.\r\n\r\nDo you really want to buy?';
 const LOW_LEVEL_LIMIT = 'Players that are Level 15 and below \r\nmay only trade 1 million mesos per day. \r\nYou have reached the limit today,\r\nplease try again tomorrow.';
@@ -264,7 +265,7 @@ export class PlayerShopWin extends Win {
     if (this.open && !this.merchant) { this.mgr.notice("You can't sell it anymore."); return; }
     if (!g.canExclusive(500)) return;
     if (this.merchant && Number(info.only) && this.items.some((r) => r.item.id === it.id)) { this.mgr.notice('You may only sell one of this item.'); return; }
-    const single = singleUnit(it), max = [207, 233].includes(Math.floor(it.id / 10000)) ? 1 : it.quantity || 1;
+    const single = singleUnit(it), max = isRechargeable(it.id) ? 1 : it.quantity || 1;
     const r = await new Promise((done) => { const w = new PutBoxWin(this.mgr, max, single, cash, done); this.mgr.assets.preload(w.frames()).then(() => this.mgr.show(w)); });
     if (!r) return;
     let bundles = r.qty / r.per, per = r.per;

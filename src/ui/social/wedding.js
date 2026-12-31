@@ -1,4 +1,5 @@
 import { invType } from '../../data/data.js';
+import { isRechargeable } from '../../items/recharge.js';
 import { uiText, TextField } from '../kit/wzui.js';
 import { Win, drawTabStrip } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';
@@ -112,9 +113,9 @@ export class WeddingGiftWin extends Win {
     const e = this.mine[idx];
     if (!e || this.pending) return;
     if (this.items.length) { this.mgr.notice('You cannot give more than one present for each wishlist.'); return; }
-    const it = e.item, k = Math.floor(it.id / 10000);
+    const it = e.item;
     let qty = 1;
-    if ([2, 3, 4].includes(invType(it.id)) && k !== 207 && k !== 233 && !it.expiration) {
+    if ([2, 3, 4].includes(invType(it.id)) && !isRechargeable(it.id) && !it.expiration) {
       qty = await this.mgr.askNumber('How many will you store?', it.quantity || 1, 1, it.quantity || 1);
       if (!qty || qty < 1 || qty > (it.quantity || 1)) return;
     }

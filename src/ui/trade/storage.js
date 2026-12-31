@@ -3,7 +3,7 @@ import { invType, itemInfo } from '../../data/data.js';
 import { drawParts } from '../../characters/character.js';
 import { Anim } from '../../world/anim.js';
 import { sfx } from '../../data/audio.js';
-import { isRechargeable } from '../../net/proto.js';
+import { isRechargeable } from '../../items/recharge.js';
 import { permanent } from './itemguard.js';
 import { Win, allCanvases } from '../kit/win.js';
 import { UI_W } from '../../render/view.js';

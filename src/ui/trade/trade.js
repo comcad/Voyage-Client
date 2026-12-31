@@ -1,5 +1,5 @@
 import { invType, itemInfo } from '../../data/data.js';
-import { isRechargeable } from '../../net/proto.js';
+import { isRechargeable } from '../../items/recharge.js';
 import { permanent } from './itemguard.js';
 import { drawParts } from '../../characters/character.js';
 import { sfx } from '../../data/audio.js';

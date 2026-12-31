@@ -1,5 +1,5 @@
 import { invType, itemInfo } from '../../data/data.js';
-import { isRechargeable } from '../../net/proto.js';
+import { isRechargeable } from '../../items/recharge.js';
 import { TextField, uiText } from '../kit/wzui.js';
 import { Win, drawTabStrip } from '../kit/win.js';
 import { UI_W, UI_H } from '../../render/view.js';

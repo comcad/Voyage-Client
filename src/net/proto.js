@@ -2,6 +2,7 @@
  * Decoders for the game server's composite structures (tools/PacketCreator.java).
  * Each function mirrors the writer of the same name on the server.
  */
+import { hasRechargeBlock } from '../items/recharge.js';
 
 export function readCharStats(r) {
   const s = {
@@ -90,7 +91,7 @@ export function writeItemSlot(w, item) {
     w.long(150842304000000000n).int(0);
   } else {
     w.short(item.quantity ?? 1).string(item.owner ?? '').short(item.flag ?? 0);
-    if (isRechargeable(item.id)) w.zero(8);
+    if (hasRechargeBlock(item.id)) w.zero(8);
   }
   return w;
 }
@@ -109,7 +110,7 @@ export function readItem(r, withPosition = true, equipSlotShort = false) {
   }
   if (item.type !== 1) {
     item.quantity = r.short(); item.owner = r.string(); item.flag = r.short();
-    if (isRechargeable(item.id)) r.skip(8);
+    if (hasRechargeBlock(item.id)) r.skip(8);
     return item;
   }
   const e = item;
@@ -121,8 +122,6 @@ export function readItem(r, withPosition = true, equipSlotShort = false) {
   r.long(); r.int();
   return e;
 }
-
-export const isRechargeable = (id) => Math.floor(id / 10000) === 207 || Math.floor(id / 10000) === 233;
 
 export const INV = { EQUIPPED: -1, EQUIP: 1, USE: 2, SETUP: 3, ETC: 4, CASH: 5 };
 

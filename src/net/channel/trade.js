@@ -6,7 +6,8 @@
  */
 import { PacketWriter } from '../packet.js';
 import { C, S } from '../opcodes.js';
-import { readCharLook, readItem, isRechargeable, readBox } from '../proto.js';
+import { readCharLook, readItem, readBox } from '../proto.js';
+import { hasRechargeBlock, isRechargeable } from '../../items/recharge.js';
 
 /** A game record: an unused int, wins, ties, losses, points. */
 function readGameRecord(r) { r.int(); return { wins: r.int(), ties: r.int(), losses: r.int(), points: r.int() }; }
@@ -195,7 +196,7 @@ export class ChannelTrade {
       for (let n = r.short(); n > 0; n--) {
         const it = { id: r.int(), price: r.int(), token: r.int(), period: r.int(), levelLimit: r.int() };
         it.recharge = isRechargeable(it.id);
-        if (it.recharge) { it.unitPrice = r.v.getFloat64(r.pos, true); r.skip(8); it.quantity = 0; }
+        if (hasRechargeBlock(it.id)) { it.unitPrice = r.v.getFloat64(r.pos, true); r.skip(8); it.quantity = 0; }
         else it.quantity = r.short();
         it.max = r.short();
         items.push(it);

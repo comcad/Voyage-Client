@@ -11,6 +11,7 @@ import { localTalk } from '../ui/npc/dialogs.js';
 import { NO_AMMO_SHOTS } from '../combat/skills.js';
 import { madeTakes } from '../combat/made-skills.js';
 import { pad } from '../data/assets.js';
+import { isRechargeable, readRecharge } from './recharge.js';
 import { jobWears } from '../data/jobs.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
@@ -523,7 +524,7 @@ export class GameInventory {
     if (it.type !== 3 && it.flag & 1) { W.notice('Sealed items cannot be\r\nsold, traded, or dropped.'); return; }
     if (Math.floor(id / 10000) === 430 && !(await W.confirm('Would you like to throw\r\naway this card?'))) return;
     let qty = 1;
-    if ([2, 3, 4].includes(invType(id)) && ![207, 233].includes(Math.floor(id / 10000)) && permanent(it.expiration) && it.quantity > 1) {
+    if ([2, 3, 4].includes(invType(id)) && !isRechargeable(id) && permanent(it.expiration) && it.quantity > 1) {
       qty = await W.askNumber('How many will you drop?', it.quantity, 1, it.quantity);
       if (!(qty >= 1)) return;
     }
@@ -758,8 +759,9 @@ export class GameInventory {
     this.hud.message(text, CHAT_COLOR.error);
   }
 
-  /** Load the item data of every arrow, star, bullet and capsule you carry, so a shot counts its attack from the first. */
+  /** Load the item data of every arrow, star, bullet and capsule you carry, so a shot counts its attack from the first; and which of them can be recharged. */
   warmAmmoInfo() {
+    readRecharge(this.assets);
     for (const it of Object.values(this.inventory?.[2] || {})) if ([206, 207, 233].includes(Math.floor(it.id / 10000))) this.windows?.info(it.id);
   }
   /**
