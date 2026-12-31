@@ -1,3 +1,4 @@
+import { word } from '../../data/locale.js';
 import { jobName } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { Win, allCanvases } from '../kit/win.js';
@@ -164,7 +165,7 @@ export class UserListWin extends Win {
     let y = 0;
     for (const grp of this.buddyGroups()) {
       const open = !this.closedGroups.has(grp.name), on = grp.list.filter((b) => b.channel >= 0).length;
-      rows.push({ y, h: ROW, kind: 'group', key: `g:${grp.name}`, item: grp, open, label: `${grp.name}(${on}/${grp.list.length})`, draw: this.drawGroupRow,
+      rows.push({ y, h: ROW, kind: 'group', key: `g:${grp.name}`, item: grp, open, label: `${grp.name === DEFAULT_GROUP ? word(DEFAULT_GROUP) : grp.name}(${on}/${grp.list.length})`, draw: this.drawGroupRow,
         click: (x) => { if (x < 14) this.toggleGroup(grp.name); return false; } });
       y += ROW;
       if (!open) continue;

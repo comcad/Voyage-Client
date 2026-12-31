@@ -148,6 +148,7 @@ export const word = (text) => (locale.client ? locale.client.say(text) : text);
 const SAYS = {
   notice: ([n, ...rest]) => ([0, 1, 4, 5, 6, 7].includes(n?.type) ? [{ ...n, msg: said(n.msg) }, ...rest] : [n, ...rest]),
   npcTalk: ([d, ...rest]) => [{ ...d, text: said(d.text) }, ...rest],
+  family: ([d, ...rest]) => [d?.op === 'privileges' ? { ...d, list: d.list.map((p) => ({ ...p, name: said(p.name), desc: said(p.desc) })) } : d, ...rest],
   serverNotice: (a) => a.map(said), yellowTip: (a) => a.map(said), police: (a) => a.map(said), scriptProgress: (a) => a.map(said), guideSay: (a) => a.map(said),
   hint: (a) => a.map((v) => (v && typeof v === 'object' ? { ...v, text: said(v.text) } : said(v))), weather: (a) => a.map(said),
 };
