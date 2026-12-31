@@ -30,7 +30,8 @@ const people = () => [
   person('Archer', 0, 8, { gender: 0, face: 20001, hair: 30020 }, { 5: 1040002, 6: 1060002, 7: 1072001, 11: 1302000 }),
 ];
 const WORLDS = [['Scania', 0], ['Bera', 1], ['Broa', 2]].map(([name, id]) => ({
-  id, name, flag: id === 1 ? 2 : 0, event: '', expRate: 100, dropRate: 100, blockCreate: false,
+  id, name, flag: id === 1 ? 2 : 0, event: 'Welcome to the world!',   // (as in the editor's own picture of this screen: the Events scroll shows it)
+  expRate: 100, dropRate: 100, blockCreate: false,
   channels: Array.from({ length: id ? 8 : 15 }, (_, i) => ({ name: `${name}-${i + 1}`, load: (i * 173) % 800, world: id, id: i })),
 }));
 
