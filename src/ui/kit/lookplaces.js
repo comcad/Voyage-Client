@@ -7,7 +7,7 @@
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
 import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, moveOf, GROUPS } from './lookrules.js';
-import { drawItem, boxOf, isShown, DOES, MENUS, menuMore, layerOf } from '../login/login-art.js';
+import { drawItem, boxOf, isShown, DOES, MENUS, menuMore, menuBy, layerOf } from '../login/login-art.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
 let places = null, cur = null, held = null;
@@ -33,7 +33,7 @@ export async function loadPlaces(all, assets) {
       keys.set(pic, canvasesIn(n));
     }
     const c = readPlaces(t, (pic) => keys.get(pic) || []);
-    if (c) { c.name = name; c.assets = assets; made.set(name, c); }
+    if (c) { c.name = name; c.menuBy = { menu: menuBy(t.pieces, 'menu'), shortcut: menuBy(t.pieces, 'shortcut') }; c.assets = assets; made.set(name, c); }
   }
   for (const c of made.values()) c.shown = (when) => isShown({ when }, viewOn(c));
   places = made.size ? made : null;
@@ -148,7 +148,7 @@ export function ownDoing(name, win, does) {
   return null;
 }
 /** How much taller one of the bar's menus is for what a look has in it. */
-export const moreOf = (name, at, h) => { const c = places?.get(name); return c?.items.some((i) => i.at === at) ? menuMore(pen(), c.items, at, h) : 0; };
+export const moreOf = (name, at, h) => { const c = places?.get(name); return c?.items.some((i) => i.at === at) ? menuMore(pen(), c.items, at, h, c.menuBy[at]) : 0; };
 /** What a look has one of the game's own buttons do instead of what it is for: { does, win }, or null. */
 export function doingOf(name, win, button) {
   const key = button?.anims.normal?.node?._canvas, r = key && places?.get(name)?.pics.get(key)?.find((x) => x.does && forPart(x, win?.lookPart));

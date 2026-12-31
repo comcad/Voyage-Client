@@ -140,10 +140,12 @@ export const layerOf = (i) => (i.at === 'front' || i.at === 'sky' || MENUS.inclu
 /** The bar's menus: what is at one of them is counted from its corner, and there while it is open (V.on: { menu: [x, y] }). */
 export const MENUS = ['menu', 'shortcut'];
 const FOOT = 12, ROW = 26;   // (what is under a menu's last row, and from one row to the next)
-/** How much taller a menu h high gets for what a look has in it. */
-export function menuMore(ctx, items, at, h, V = PLAIN) {
+/** How far down a look (its rules for the bar) has moved a menu. */
+export const menuBy = (pieces, at) => Object.values(pieces || {}).find((r) => r.move && r.pic?.endsWith(at === 'menu' ? '/GameMenu/backgrnd' : '/ShortCut/backgrnd'))?.move[1] || 0;
+/** How much taller a menu h high gets for what a look has in it; `by`: how far down the look has moved the menu. */
+export function menuMore(ctx, items, at, h, by = 0, V = PLAIN) {
   const low = Math.max(0, ...items.filter((i) => i.at === at && !i.hide).map((i) => { const b = boxOf(ctx, i, 0, { ...V, on: null }); return b ? b.y + b.h : 0; }));
-  return Math.max(0, Math.ceil((low - (h - FOOT)) / ROW)) * ROW;
+  return Math.max(0, Math.ceil((low - by - (h - FOOT)) / ROW)) * ROW;
 }
 const taller = new WeakMap();
 /** A menu's background that much taller: its last row over again. */
