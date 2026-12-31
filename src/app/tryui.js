@@ -251,6 +251,18 @@ function picker(game) {
 }
 
 /** The frame put away by the editor (another tab, or Edit): nothing is drawn then, and nothing sounds. */
+/** Told to by the editor, when it isn't looked at (it is still on the page then): no frame is drawn till it is again. */
+function restWhenTold() {
+  const next = requestAnimationFrame.bind(globalThis), stop = cancelAnimationFrame.bind(globalThis), held = new Map();
+  let resting = false, n = 0;
+  globalThis.requestAnimationFrame = (fn) => { if (!resting) return next(fn); held.set(--n, fn); return n; };
+  globalThis.cancelAnimationFrame = (id) => { if (!held.delete(id)) stop(id); };
+  addEventListener('message', (e) => {
+    if (e.source !== parent || e.data?.ui !== 'rest') return;
+    resting = !!e.data.on;
+    if (!resting) { const all = [...held.values()]; held.clear(); all.forEach((fn) => next(fn)); }
+  });
+}
 function quietWhenHidden() {
   let last = performance.now(), was = null;
   (function beat() { last = performance.now(); if (was) { music.setMuted(was[0]); sfx.setMuted(was[1]); was = null; } requestAnimationFrame(beat); })();
@@ -258,6 +270,7 @@ function quietWhenHidden() {
 }
 // ---------------------------------------------------------------- the page
 export async function tryUi(from, preload, hooks) {
+  restWhenTold();
   assets = from;
   if (LOGIN) { quietWhenHidden(); await tryLogin(assets, hooks, { wear, tell, noteDrawings, pickOn }); return; }
   hooks.onLoading(true, MAPS ? 'Loading the map...' : 'Loading the interface...');
@@ -267,6 +280,7 @@ export async function tryUi(from, preload, hooks) {
   addEventListener('message', async (e) => {
     if (e.source !== parent || !e.data?.ui) return;
     const m = e.data;
+    if (m.ui === 'rest') return;
     if (m.ui === 'file') { files?.answer(m); return; }
     if (m.ui === (MAPS ? 'map' : 'look') && given) { given(m); given = null; return; }
     if (!game) { waiting.push(m); return; }
