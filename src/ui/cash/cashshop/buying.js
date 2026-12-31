@@ -14,7 +14,7 @@ import { UI_W, UI_H } from '../../../render/view.js';
 import { config } from '../../../app/config.js';
 import { WISH, ERRORS, INV_SHORT, isMesoSN } from './shared.js';
 import { CsWishGiftDialog, CsPartnerDialog, CouponDialog, CsRulesNotice, CsNameDialog, CsWorldDialog, CsGiftDialog } from './dialogs.js';
-import { beginnerOf } from '../../../data/jobs.js';
+import { beginnerOf, isMadeJob, jobWears } from '../../../data/jobs.js';
 
 /** Wallets: 1 NX Credit, 2 Maple Points, 4 NX Prepaid. */
 const WALLET_KEY = { 1: 'credit', 2: 'maplePoint', 4: 'prepaid' };
@@ -159,7 +159,7 @@ export class CsBuying {
       }
       if (Math.floor(id / 1000000) === 1) {
         const info = (await itemInfo(a, id)) || {}, job = s.job || 0, cls = Math.floor((job % 1000) / 100), req = Number(info.reqJob) || 0;
-        if (req && !(cls && req & (1 << (cls - 1)))) return `Your job limit does not allow\nyou to use this item. ${sure}`;
+        if (req && !(isMadeJob(job) ? jobWears(info, job) : cls && req & (1 << (cls - 1)))) return `Your job limit does not allow\nyou to use this item. ${sure}`;
         if ((s.level || 0) < (Number(info.reqLevel) || 0)) return `Your level limit does not allow\nyou to use this item.${sure}`;
         if (Number(info.reqPOP) && (s.fame || 0) < Number(info.reqPOP)) return `Your fame limit does not allow\nyou to use this item.${sure}`;
         const weapon = this.g.inventory?.equipped?.[-11]?.id;

@@ -7,6 +7,7 @@ import { Win, allCanvases, drawTabStrip, tipFrame } from '../kit/win.js';
 import { Anim } from '../../world/anim.js';
 import { richText, drawRich, optionAt, LIGHT_COLORS, QUEST_STATES } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';
+import { isMadeJob, jobWears, madeClasses } from '../../data/jobs.js';
 
 /**
  * Stage 3 of the v83 in-game UI, drawn on the canvas through the WindowManager:
@@ -836,7 +837,7 @@ export class ShopWin extends Win {
     if (!s || !info || invType(it.id) !== 1 || it.token) return false;
     if (Math.abs(s.level - (info.reqLevel || 0)) > 5) return false;
     const job = info.reqJob || 0, branch = Math.floor((s.job % 1000) / 100);
-    if (job && !(branch && (job & (1 << (branch - 1))))) return false;
+    if (job && !(isMadeJob(s.job) ? jobWears(info, s.job) : branch && (job & (1 << (branch - 1))))) return false;
     const g = Math.floor(it.id / 1000) % 10, gender = g < 2 ? g : 2;
     return s.gender === 2 || gender === 2 || gender === s.gender;
   }
@@ -1583,6 +1584,37 @@ export function drawSkillTip(ctx, mgr, id, mx, my, noLevels = false) {
 }
 
 const tipIsCanvas = (n) => !!n && typeof n === 'object' && '_canvas' in n;
+/**
+ * The classes made in Voyage-Editor, under the game's own in an equip's tooltip: labels like those (UIWindow.img/ToolTip/
+ * Equip/Can, Cannot), in their letters. A-I, M-P, R, T and W are the art's; the others are drawn to go with them.
+ */
+const JOB_ROW = 15, JOB_LETTERS = { A: '.XX.X..XX..XXXXXX..XX..XX..X', B: 'XXX.X..XX..XXXX.X..XX..XXXX.', C: '.XX.X..XX...X...X...X..X.XX.', D: 'XXX.X..XX..XX..XX..XX..XXXX.', E: 'XXXXX...X...XXX.X...X...XXXX', F: 'XXXXX...X...XXX.X...X...X...',
+  G: '.XX.X..XX...X.XXX..XX..X.XX.', H: 'X..XX..XX..XXXXXX..XX..XX..X', I: 'XXXXXXX', J: '...X...X...X...X...XX..X.XX.', K: 'X..XX..XX.X.XX..X.X.X..XX..X', L: 'X...X...X...X...X...X...XXXX', M: 'X...XXX.XXX.X.XX...XX...XX...XX...X', N: 'X..XX..XXX.XX.XXX..XX..XX..X',
+  O: '.XX.X..XX..XX..XX..XX..X.XX.', P: 'XXX.X..XX..XXXX.X...X...X...', Q: '.XX.X..XX..XX..XX..XX.X..X.X', R: 'XXX.X..XX..XXXX.X..XX..XX..X', S: '.XX.X..XX....XX....XX..X.XX.', T: 'XXX.X..X..X..X..X..X.', U: 'X..XX..XX..XX..XX..XX..X.XX.', V: 'X...XX...XX...XX...X.X.X..X.X...X..',
+  W: 'X..X..XX..X..XX..X..XX..X..XX..X..XX..X..X.XX.XX.', X: 'X..XX..X.XX..XX..XX.X..XX..X', Y: 'X...XX...X.X.X...X....X....X....X..', Z: 'XXXX...X..X..X..X...X...XXXX', 0: '.XX.X..XX..XX..XX..XX..X.XX.', 1: '.X.XX..X..X..X..X.XXX', 2: '.XX.X..X...X..X..X..X...XXXX', 3: 'XXX....X...X.XX....X...XXXX.',
+  4: 'X..XX..XX..XXXXX...X...X...X', 5: 'XXXXX...XXX....X...XX..X.XX.', 6: '.XX.X...X...XXX.X..XX..X.XX.', 7: 'XXXX...X...X..X..X...X...X..', 8: '.XX.X..XX..X.XX.X..XX..X.XX.', 9: '.XX.X..XX..X.XXX...X...X.XX.', '-': '.........XXX.........', "'": 'XX.....', '&': '.X..X.X.X.X..X..X.XXX..X.XX.' };
+const letterW = (c) => (c === ' ' ? 2 : JOB_LETTERS[c] ? JOB_LETTERS[c].length / 7 | 0 : 0), jobPics = new Map();
+/** A label drawn once for each class and state: a picture; a name in other letters is written small. */
+function jobPic(name, can) {
+  const k = `${can ? 1 : 0}${name}`;
+  if (jobPics.has(k)) return jobPics.get(k);
+  const says = String(name).toUpperCase().slice(0, 34), own = [...says].every((c) => c === ' ' || JOB_LETTERS[c]), c = document.createElement('canvas'), g = c.getContext('2d'), font = '9px Arial, sans-serif';
+  if (!own) g.font = font;
+  c.width = own ? [...says].reduce((n, l) => n + letterW(l) + 1, 3) : Math.ceil(g.measureText(says).width) + 5; c.height = 13;
+  g.fillStyle = 'rgba(0,0,0,0.533)'; g.fillRect(1, 0, c.width - 2, 13); g.fillRect(0, 1, 1, 11); g.fillRect(c.width - 1, 1, 1, 11);
+  g.fillStyle = can ? '#ff6600' : '#776655';
+  if (own) { let x = 2; for (const l of says) { const w = letterW(l), bits = JOB_LETTERS[l] || ''; for (let i = 0; i < bits.length; i++) if (bits[i] === 'X') g.fillRect(x + (i % w), 3 + ((i / w) | 0), 1, 1); x += w + 1; } } else { g.font = font; g.textBaseline = 'middle'; g.fillText(says, 2, 7); }
+  jobPics.set(k, c);
+  return c;
+}
+const jobLabel = (ctx, name, can, x, y) => ctx.drawImage(jobPic(name, can), x, y);
+/** The labels in rows no wider than `room`: [[[class, x], ...], ...]. */
+function jobRows(room) {
+  const rows = [];
+  let x = Infinity;
+  for (const c of madeClasses()) { const w = jobPic(c.name, true).width; if (x > 10 && x + w > room + 10) { rows.push([]); x = 10; } rows[rows.length - 1].push([c, x]); x += w + 2; }
+  return rows;
+}
 function equipTip(ctx, mgr, it, info, mx, my) {
   const g = mgr.game, T = mgr.W.ToolTip?.Equip || {}, id = it.id, cat = Math.floor(id / 10000);
   const cs = !!it.cs || it.period > 0 || it.periodHours > 0, full = it.str !== undefined, f = tipNum(it.flag);
@@ -1630,7 +1662,8 @@ function equipTip(ctx, mgr, it, info, mx, my) {
   // the Cash Shop's tooltip shows the item's sample picture (info/sample) centred above the description
   const sample = cs && tipIsCanvas(info.sample) ? info.sample : null, sImg = sample && mgr.image(sample);
   const sampleH = sample ? (sImg?.height || sample._h || 0) + 5 : 0;
-  const H0 = base + 166 + rows.length * 13 + descH + (sale ? 35 : 0) + sampleH, H = H0 + tipLimitedH(it);
+  const made = jobRows(W - 20);
+  const H0 = base + 166 + made.length * JOB_ROW + rows.length * 13 + descH + (sale ? 35 : 0) + sampleH, H = H0 + tipLimitedH(it);
   const [x, y] = tipPlace(mx, my, W, H);
 
   tipFrame(ctx, x, y, W, H);
@@ -1640,7 +1673,7 @@ function equipTip(ctx, mgr, it, info, mx, my) {
   else if (tags[0]) tipDrawWrap(ctx, tipWrap(ctx, tags[0], 178), x + 25, y + ownH + 31, TIP_ORANGE);
   if (tags[1]) tipCentre(ctx, tags[1], x, y + ownH + 48, W, TIP_FONT.body, TIP_ORANGE);
   lines.forEach((s, i) => tipDotLine(ctx, mgr, T.Dot, s, x, y + ownH + tagH + 29 + 16 * i));
-  const by = y + base;
+  let by = y + base;
   tipIcon(ctx, mgr, id, x + 10, by + 32);
   // requirements against the stats the character would have with it on
   const have = g.equipStats?.(id) || g.stats || {};
@@ -1656,12 +1689,14 @@ function equipTip(ctx, mgr, it, info, mx, my) {
   if (growth && it.itemLevel) tipDigits(ctx, mgr, G, it.itemLevel, x + 148, by + 104);
   else tipSprite(ctx, mgr, G?.none, x + 148, by + 104);
   tipSprite(ctx, mgr, G?.none, x + 148, by + 116);
-  // jobs: reqJob 0 lets everyone, -1 beginners only, else a bit per branch
+  // jobs: reqJob 0 lets everyone, -1 beginners only, else a bit per branch (32: beginners among others, data/jobs.js)
   const req = tipNum(info.reqJob);
   for (const [job, bit, jx] of JOBS) {
-    const ok = bit ? req === 0 || (req > 0 && (req & bit)) : req <= 0;
+    const ok = bit ? req === 0 || (req > 0 && (req & bit)) : req <= 0 || (req & 32);
     tipSprite(ctx, mgr, (ok ? T.Can : T.Cannot)?.[job], x + jx, by + 133);
   }
+  made.forEach((row, i) => { for (const [c, cx] of row) jobLabel(ctx, c.name, jobWears(info, c.id), x + cx, by + 133 + JOB_ROW * (i + 1)); });
+  by += made.length * JOB_ROW;
   ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 10, by + 152, W - 20, 1);
   rows.forEach(([l, v, fo], i) => {
     const ry = by + 159 + 13 * i;

@@ -11,6 +11,7 @@ import { localTalk } from '../ui/npc/dialogs.js';
 import { NO_AMMO_SHOTS } from '../combat/skills.js';
 import { madeTakes } from '../combat/made-skills.js';
 import { pad } from '../data/assets.js';
+import { jobWears } from '../data/jobs.js';
 import { sfx } from '../data/audio.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
 import { permanent } from '../ui/trade/itemguard.js';
@@ -384,8 +385,7 @@ export class GameInventory {
   }
   /**
    * Whether you can wear an item: its gender, its level (plus equipLevelBonus), STR, DEX, INT, LUK and fame (when not 0)
-   * requirements (against equipStats) and its jobs (reqJob: 0 anyone, -1 beginners, else a bit per branch: 1 warrior, 2 magician, 4 bowman,
-   * 8 thief, 16 pirate). A GM (jobs 800 / 900) can wear anything.
+   * requirements (against equipStats) and its jobs (data/jobs.js: jobWears). A GM (jobs 800 / 900) can wear anything.
    */
   canEquip(id, level) {
     const s = this.stats, info = this.windows?.info(id);
@@ -399,8 +399,7 @@ export class GameInventory {
     const reqs = [['reqLevel', 'level'], ['reqSTR', 'str'], ['reqDEX', 'dex'], ['reqINT', 'int'], ['reqLUK', 'luk']];
     if (reqs.some(([k, stat]) => (info[k] || 0) > have[stat])) return false;
     if (Number(info.reqPOP) && info.reqPOP > have.fame) return false;
-    const job = info.reqJob || 0, bit = branch ? 1 << (branch - 1) : 0;
-    return job === 0 || (job === -1 && !bit) || (job > 0 && (job & bit) !== 0);
+    return jobWears(info, s.job);
   }
 
   /**
