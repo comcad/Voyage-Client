@@ -58,6 +58,9 @@ function plain(c) {
 /** A colour as window `name` has it. */
 export function colourIn(name, c) { return (look && mapOf(name)?.get(plain(c))) || c; }
 
+/** The colour of what is typed in window `name`'s text boxes ("typed" in its colours): `c`, or what the look writes that in, when it says none. */
+export function typedIn(name, c) { return (look && mapOf(name)?.get('typed')) || colourIn(name, c); }
+
 /** Makes a canvas swap the colours it is given for the look's. */
 export function dress(ctx) {
   if (!look || ctx.dressed) return ctx;
@@ -75,7 +78,7 @@ export function dress(ctx) {
 /** The text boxes over a window, in its colours. */
 export function dressFields(name, fields) {
   if (!look) return;
-  for (const f of fields) if (f.wears !== name) { f.wears = name; const c = colourIn(name, f.el.style.color); f.el.style.color = c; f.el.style.caretColor = c; }
+  for (const f of fields) if (f.wears !== name) { f.wears = name; const c = typedIn(name, f.el.style.color); f.el.style.color = c; f.el.style.caretColor = c; }
 }
 
 // ---------------------------------------------------------------- MOBILE UI

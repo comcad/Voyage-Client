@@ -102,7 +102,7 @@ export function endPlaces() {
   const c = cur;
   group = null;
   if (!c) return;
-  if (c.win) { if (c.wait) { c.wait = false; items(c, 'back'); } items(c, 'front'); seen.set(c.win, c.drawn); }
+  if (c.win) { if (c.wait) { c.wait = false; items(c, 'back'); } items(c, 'front'); c.win.last?.(c.ctx); seen.set(c.win, c.drawn); }
   if (c.win && queue) queue.wins.add(c.win);
   cur = null;
   if (c.mine) endLayers();

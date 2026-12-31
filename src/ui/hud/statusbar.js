@@ -1,7 +1,7 @@
 import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, lightOwn, tabOf } from '../kit/lookplaces.js';
 import { heldBy } from '../kit/lookrules.js';
 import { drawParts } from '../../characters/character.js';
-import { colourIn } from '../kit/look.js';
+import { typedIn } from '../kit/look.js';
 import { isCanvas } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
 import { EXP, jobName, itemIcon, itemKeyType } from '../../data/data.js';
@@ -128,7 +128,7 @@ export class StatusBar {
     // size (20x19, its own frame drawn over the cell's); the pencil keeps the right one
     this.claimBtn = this.btn(S.BtClaim, NOTICE_BOX.x, () => y() + NOTICE_BOX.y, () => g.openReport());
 
-    this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: colourIn('StatusBar', '#000'), font: `12px Arial, ${EMOJI_FONTS}` });
+    this.chat = new TextField(this.layer, CHAT.x, 0, CHAT.w, CHAT.h, { max: 70, color: typedIn('StatusBar', '#000'), font: `12px Arial, ${EMOJI_FONTS}` });
     this.chat.el.classList.add('chatinput');
     const smiley = config.chatEmojis && (await a.json(EMOJI_FILE))?.BtEmoji;
     if (smiley) {
@@ -486,7 +486,9 @@ export class StatusBar {
     if (this.menu?.name === name) { this.menu = null; return; }
     const W = this.W[name], bg = W.backgrnd;
     // the frame's pointer (bottom centre) touches the top of the button that opened it
-    const x = Math.round(from.x + 27 - bg._w / 2), y = (from.top ?? this.y + 36) - bg._h;
+    let x = Math.round(from.x + 27 - bg._w / 2);
+    const y = (from.top ?? this.y + 36) - bg._h, e = this.look?.own && this.edges();
+    if (e) x = Math.max(e.l, Math.min(BAR_W + e.r - bg._w, x));   // (what opens it can be anywhere on a look's own bar: the menu stays on the screen)
     const [bx, by] = [6, 24];
     const buttons = MENU_ITEMS[name].map((b, i) => new WzButton(W[b], x + bx, y + by + i * 26, () => {
       sfx.play('UI/BtMouseClick'); this.menu = null; this.menuAction(b);
@@ -625,7 +627,7 @@ export class StatusBar {
   /** Canvas-space pointer events from Game. Returns true when the UI took the event. */
   pointer(type, x, y) {
     if (settings.mobileUi) return false;   // hidden for MOBILE UI
-    const own = this.menu && this.inMenu(...this.lookAt(x, y)) ? null : this.ownAt(x, y), at = { x, y };
+    const own = this.menuOver(...this.lookAt(x, y)) ? null : this.ownAt(x, y), at = { x, y };
     [x, y] = this.lookAt(x, y, type !== 'down' && !!this.pressed);
     if (type !== 'move') this.pressed = type === 'down';
     this.mouse = { x, y };
@@ -725,6 +727,9 @@ export class StatusBar {
     return !!m && x >= m.x && x < m.x + m.bg._w && y >= m.y && y < m.y + m.bg._h;
   }
 
+  /** Whether a menu that is open is over a point: it comes before what a look has there. */
+  menuOver(x, y) { return this.inMenu(x, y) || (this.targetMenu && this.targetRowAt(x - this.cg.dx, y - this.cg.dy) >= 0); }
+
   contains(x, y) { return !settings.mobileUi && (!!this.ownAt(x, y) || this.hit(...this.lookAt(x, y))); }
   /** The look's own thing to press at a point of the screen, or null. */
   ownAt(x, y) { return this.hidden ? null : ownAt(this.lookName, this.lookWin, x, y); }
@@ -783,7 +788,7 @@ export class StatusBar {
     ctx.restore();
   }
   /** Where the bar is on the screen, for a look that moved things on it (its places are those of an 800x600 screen). */
-  get lookWin() { const b = (this.lookBox ??= { w: 800, h: 600, deep: BAR_H }); b.x = this.ox; b.y = this.y - 529; b.tx = b.x * this.k; b.ty = b.y * this.k; const e = this.edges(), c = this.cg; e.log = [c.dx, this.logBox().top - this.y + 529 + c.dy]; e.line = [c.dx, 536 + c.dy]; b.edge = e; return b; }
+  get lookWin() { const b = (this.lookBox ??= { w: 800, h: 600, deep: BAR_H }); b.x = this.ox; b.y = this.y - 529; b.tx = b.x * this.k; b.ty = b.y * this.k; const e = this.edges(), c = this.cg; e.log = [c.dx, this.logBox().top - this.y + 529 + c.dy]; e.line = [c.dx, 536 + c.dy]; b.edge = e; b.last = this.look?.own ? this.drawLast : null; return b; }
   /** A point on the screen as the bar has it: [x, y], from its left end. */
   lookAt(x, y, hold) { const p = windowPoint(this.lookName, this.lookWin, x, y, hold); return p.dead ? [-9999, -9999] : [p.x - this.ox, p.y]; }
   hit(x, y) {
@@ -887,6 +892,11 @@ export class StatusBar {
   /** The quick slots and the menus, over the rest of the bar. */
   drawOver(ctx) {
     if (this.quickOpen) this.drawQuickSlots(ctx);
+    this.drawMenus(ctx);
+  }
+  /** The menus of a look's own bar, over all that is its own. */
+  drawLast = (ctx) => { if (this.hidden || settings.mobileUi || !this.S || !this.game.stats) return; ctx.save(); ctx.translate(this.ox, 0); this.drawMenus(ctx); ctx.restore(); };
+  drawMenus(ctx) {
     if (this.targetMenu) this.drawTargetMenu(ctx);
     if (this.menu) {
       const m = this.menu, mbg = this.assets.image(m.bg);
@@ -894,12 +904,12 @@ export class StatusBar {
       for (const b of m.buttons) b.draw(ctx, this.assets);
     }
   }
-  /** A bar that is all a look's own: the chat, the quick slots and the menus are all there is of the game's. */
+  /** A bar that is all a look's own: the chat, the quick slots and the menus (drawLast) are all there is of the game's. */
   drawOwnBar(ctx) {
     this.drawChatLog(ctx);
     if (this.chatState !== 1) this.drawTarget(ctx);
     for (const b of this.allButtons()) if (!this.menu?.buttons.includes(b)) b.draw(ctx, this.assets);
-    this.drawOver(ctx);
+    if (this.quickOpen) this.drawQuickSlots(ctx);
   }
 
   /**
