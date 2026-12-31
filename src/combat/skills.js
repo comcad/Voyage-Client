@@ -1,3 +1,4 @@
+import { skillTabs } from '../ui/kit/lookplaces.js';
 import { pad, frames } from '../data/assets.js';
 import { meetMadeSkills, madeKind, madeWeaponOk, onMadeSkill } from './made-skills.js';
 import { beginnerOf } from '../data/jobs.js';
@@ -118,7 +119,7 @@ export class SkillBook {
   async loadJob(job) {
     this.job = job;
     this.jobBookIds = jobBooks(job);
-    await Promise.all(this.jobBookIds.map((b) => this.book(b)));
+    await Promise.all([...this.jobBookIds, ...(skillTabs(job) || []).map((r) => r.job)].map((b) => this.book(b)));
   }
 
   async book(b) {
@@ -253,7 +254,7 @@ export class SkillBook {
   /** The levels of your job's made passives that count with the weapon held (its item number). */
   madePassives(weaponId) {
     const cat = weaponId ? Math.floor(weaponId / 10000) % 100 : 0, out = [];
-    for (const b of this.jobBookIds || []) {
+    for (const b of new Set([...(this.jobBookIds || []), ...(skillTabs(this.job) || []).map((r) => r.job)])) {
       const book = this.books[b];
       if (!book || book instanceof Promise) continue;
       const made = (book.madePassives ??= Object.entries(book.skill || {}).filter(([, n]) => n?.own?.type === 'passive').map(([k]) => Number(k)));

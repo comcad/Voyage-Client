@@ -6,7 +6,7 @@ import { TextField, uiText } from '../kit/wzui.js';
 import { UI_W } from '../../render/view.js';
 import { drawTabStrip, tabAt, Win, cutText, lineTip, allCanvases } from '../kit/win.js';
 import { isMadeJob } from '../../data/jobs.js';
-import { figure } from '../kit/lookplaces.js';
+import { figure, skillTabs, ownTabs } from '../kit/lookplaces.js';
 
 // ==================================================================== Skill inventory
 /**
@@ -206,7 +206,21 @@ export class SkillWin extends Win {
   get tab() { return Math.max(0, this.books.indexOf(this.book)); }
   get tabCount() { return this.books.length; }
   setTab(i) { const b = this.books[i]; if (b !== undefined && b !== this.book) { this.book = b; this.first = 0; } }
-  get books() { return this.g.skills?.jobBookIds || []; }
+  /** The jobs whose skills it has: your own line's, or those a look gives your class. */
+  get books() {
+    const sb = this.g.skills, own = this.line, all = this.rows?.map((r) => r.job) || own;
+    for (const b of all) if (sb && !(b in sb.books)) sb.book(b);
+    if (this.book !== undefined && this.book !== null && all.length && !all.includes(this.book) && own.length) this.book = all[all.length - 1];
+    return all;
+  }
+  get line() { return this.g.skills?.jobBookIds || []; }
+  get rows() { return skillTabs(this.g.skills?.job); }
+  /** What is on the game's own tabs: a job's by its place in your line, wherever its tab is. */
+  labels(books) {
+    const at = books.map((b) => this.line.indexOf(b)), T = this.W.Tab;
+    if (at.every((n, i) => n === i)) return T;
+    return Object.fromEntries(['enabled', 'disabled'].map((k) => [k, at.map((n) => (n < 0 ? null : T[k]?.[n]))]));
+  }
   get list() {
     const sb = this.g.skills;
     return (sb?.bookSkills(this.book) || []).filter((id) => sb.maxLevel(id));
@@ -236,7 +250,7 @@ export class SkillWin extends Win {
     if (!id || !this.canRaise(id)) return;
     const book = Math.floor(id / 10000), step = book % 10, L = g.stats.level;
     // (a made class's jobs come at levels of their own: the server alone counts their points)
-    if (book % 100 !== 0 && book !== 2001 && step <= 2 && !isMadeJob(g.stats.job)) {
+    if (book % 100 !== 0 && book !== 2001 && step <= 2 && !isMadeJob(g.stats.job) && !isMadeJob(book)) {
       let spent = 0;
       for (const [k, s] of Object.entries(sb.levels)) {
         const kb = Math.floor(k / 10000);
@@ -267,7 +281,7 @@ export class SkillWin extends Win {
     if (!sb || !g.stats) return;
     if (this.macroOpen) this.drawMacros(ctx);
     const books = this.books, sel = books.indexOf(this.book);
-    this.tabRects = drawTabStrip(ctx, m, this.W.Tab, books.length, sel, 34 * books.length);
+    this.tabRects = drawTabStrip(ctx, m, this.labels(books), books.length, sel, 34 * Math.min(5, books.length), 23, 0, (i) => (this.line.includes(books[i]) || ownTabs('SkillWin') ? null : this.rows?.[i]?.says));
     const job = g.stats.job || 0, aran = Math.floor(job / 1000) === 2 && Math.floor((job % 1000) / 100) === 1;
     this.aranBtns.forEach((b, k) => { if (b) b.visible = aran && k + 1 >= books.length; });
     const bookId = this.book;

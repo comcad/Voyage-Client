@@ -15,7 +15,7 @@ import { UI_W, UI_H } from '../../render/view.js';
  * Tab/enabled|disabled label is centred on its tab. `fixed` gives every tab that width (edge included) when they
  * fit. Returns each tab's [x, width] for hit testing.
  */
-export function drawTabStrip(ctx, mgr, labels, count, selected, span, y = 23, fixed = 0) {
+export function drawTabStrip(ctx, mgr, labels, count, selected, span, y = 23, fixed = 0, says = null) {
   const T = mgr.B.Tab2, im = (n) => mgr.image(n), rects = [];
   if (!T || !count) return rects;
   if (fixed * count > span) fixed = 0;
@@ -31,6 +31,7 @@ export function drawTabStrip(ctx, mgr, labels, count, selected, span, y = 23, fi
     if (edge) ctx.drawImage(edge, x + size, y);
     const label = im(labels?.[on ? 'enabled' : 'disabled']?.[i]);
     if (label) ctx.drawImage(label, x + Math.trunc(size / 2) - Math.trunc(label.width / 2), y + 11 - Math.trunc(label.height / 2));
+    else if (says?.(i)) { ctx.save(); ctx.font = 'bold 11px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = on ? '#ffffff' : '#666666'; ctx.fillText(says(i), x + size / 2, y + 11, size + 6); ctx.restore(); }
     rects.push([x, size + 8, y]);
     x += size + 8;
   }

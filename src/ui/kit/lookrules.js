@@ -78,6 +78,29 @@ export function inLayers(layers, draws, mine = () => true) {
   return all;
 }
 
+/** The jobs someone goes through to become `job`, itself the last: a Bishop's 0, 200, 230, 231 and 232. */
+export function jobLine(job) {
+  const kind = Math.floor(job / 100), out = [job >= 4000 ? 0 : kind === 22 || job === 2001 ? 2001 : Math.floor(job / 1000) * 1000];
+  if (job % 1000 >= 100) out.push(kind * 100);
+  if (job % 100 >= 10) out.push(Math.floor(job / 10) * 10);
+  for (let j = Math.floor(job / 10) * 10 + 1; j <= job; j++) out.push(j);
+  return [...new Set(out)];
+}
+/** A class's tabs on the Skills window as a look has them (places / SkillWin / jobs, by the class's last job), or null: [{ job, says }]. */
+export const rowsOf = (jobs, last) => (isObj(jobs?.[last]) ? Object.keys(jobs[last]).sort((a, b) => a - b).map((k) => jobs[last][k]).filter((r) => isObj(r) && Number.isInteger(r.job)) : null);
+/**
+ * The tabs someone of `job` has, or null for the game's own. Every class has a set of its own. One of the class's jobs is there once
+ * they have it, one a look added once they have the class's job before it. (An Explorer's 1st job isn't of one class yet.)
+ */
+export function tabsFor(jobs, job) {
+  const last = Object.keys(jobs || {}).map(Number).find((k) => jobLine(k).includes(job) && job % 1000 !== 0 && (k === job || job % 100 >= 10 || [1, 2].includes(Math.floor(job / 1000)))), rows = last === undefined ? null : rowsOf(jobs, last);
+  if (!rows?.length) return null;
+  const line = jobLine(last), had = jobLine(job), out = [];
+  let there = true;
+  for (const r of rows) { if (line.includes(r.job)) there = had.includes(r.job); if (there && !out.some((o) => o.job === r.job)) out.push(r); }
+  return out.length ? out : null;
+}
+
 /** A window's rules made ready; `keysOf(pic)`: what its pictures are told by. Null when there is nothing to do. */
 export function readPlaces(t, keysOf) {
   if (!isObj(t)) return null;
@@ -94,8 +117,9 @@ export function readPlaces(t, keysOf) {
   for (const n of Object.keys(t.layers || {}).sort((a, b) => a - b)) { const l = t.layers[n]; if (typeof l?.put === 'string' && typeof l.over === 'string') c.layers.push({ put: layerRef(l.put, keysOf), over: l.over ? layerRef(l.over, keysOf) : null }); }
   c.bar = readBar(t.bar);
   c.petPage = t.pets === 'page';   // (the Equipment window: the pets' equipment on a page of the window, not beside it)
+  c.jobs = isObj(t.jobs) ? t.jobs : null;   // (the Skills window: each class's tabs)
   c.rules = c.groups.size + c.pics.size + c.text.length + c.box.length + c.area.length + c.spot.length;
-  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face || c.bar || c.petPage ? c : null;
+  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face || c.bar || c.petPage || c.jobs ? c : null;
 }
 /** How far a thing kept at an edge of the screen is from where it is on a screen no wider than the bar; edge: { l, r }, how far the screen's ends are from the bar's. */
 export const heldBy = (hold, edge) => (edge && hold === 'left' ? edge.l : edge && hold === 'right' ? edge.r : 0);

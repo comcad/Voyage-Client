@@ -14,18 +14,37 @@
  * {name}, {level}, {job}... (WORDS) or any of the game's values by its name, {party.1.name}, which `shows` can have too for a bar, or
  * after 'icon:' for its picture (32 across); glyphs: { 0: a picture... } with gap, a text written with pictures (GLYPHS); does: what a click on it
  * does (DOES), with over and down, its pictures under the mouse and pressed; when: only shown while that is so (WHEN); and part: 'small' or 'full', only while its window is that way.
+ * jobs: [4200], a tab of the Skills window that is for that job (placeOfTab).
  */
 export const W = 800, H = 600;
 export const WORDS = ['name', 'level', 'job', 'guild', 'alliance', 'fame', 'hp', 'maxhp', 'mp', 'maxmp', 'exp', 'maxexp', 'exp%', 'str', 'dex', 'int', 'luk', 'ap', 'mesos', 'channel', 'slots', 'maxslots'];
-export const DOES = ['inventory', 'equip', 'stat', 'skill', 'quest', 'questalarm', 'userlist', 'friends', 'party', 'guild', 'monsterbook', 'messenger', 'medal', 'worldmap', 'minimap', 'keyconfig', 'gameopt', 'sysopt', 'channel', 'cashshop', 'mts', 'report', 'menu', 'shortcut', 'slots', 'exp', 'quit', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'chat-alliance', 'chat-whisper', 'chat-talk', 'chat-notice', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'page-0', 'page-1', 'page-2', 'page-3', 'page-4', 'close', 'nothing'];
-export const WHEN = ['typing', 'log', 'slots', 'noslots', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'not-chat-all', 'not-chat-party', 'not-chat-buddy', 'not-chat-guild', ...['alliance', 'whisper', 'talk', 'notice'].flatMap((k) => [`chat-${k}`, `not-chat-${k}`]), ...[0, 1, 2, 3, 4].flatMap((n) => [`page-${n}`, `not-page-${n}`]), 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'not-tab-1', 'not-tab-2', 'not-tab-3', 'not-tab-4', 'not-tab-5', 'not-tab-6'];
+export const DOES = ['inventory', 'equip', 'stat', 'skill', 'quest', 'questalarm', 'userlist', 'friends', 'party', 'guild', 'monsterbook', 'messenger', 'medal', 'worldmap', 'minimap', 'keyconfig', 'gameopt', 'sysopt', 'channel', 'cashshop', 'mts', 'report', 'menu', 'shortcut', 'slots', 'exp', 'quit', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'chat-alliance', 'chat-whisper', 'chat-talk', 'chat-notice', ...Array.from({ length: 24 }, (_, i) => `tab-${i + 1}`), 'page-0', 'page-1', 'page-2', 'page-3', 'page-4', 'close', 'nothing'];
+export const WHEN = ['typing', 'log', 'slots', 'noslots', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'not-chat-all', 'not-chat-party', 'not-chat-buddy', 'not-chat-guild', ...['alliance', 'whisper', 'talk', 'notice'].flatMap((k) => [`chat-${k}`, `not-chat-${k}`]), ...[0, 1, 2, 3, 4].flatMap((n) => [`page-${n}`, `not-page-${n}`]), ...['', 'not-'].flatMap((k) => Array.from({ length: 24 }, (_, i) => `${k}tab-${i + 1}`))];
+/**
+ * Which of the Skills window's tabs one of a look's own is for: [the number it was made with, the one it has now], null when it is no
+ * tab there. The game's own (tab-1...) are for the jobs of the character's line by number, those with `jobs` for that job; either goes
+ * where that job is among the tabs (V.books), and has no place (0) when it isn't. V.line: the line's own jobs.
+ */
+export function placeOfTab(item, V) {
+  const m = V.books && /^(?:not-)?tab-(\d+)$/.exec(item.when || item.does || '');
+  if (!m) return null;
+  const n = Number(m[1]), job = item.jobs?.length ? item.jobs.find((j) => V.books.includes(j)) : V.line?.[n - 1];
+  return [n, job === undefined ? 0 : V.books.indexOf(job) + 1];
+}
+/** How far one tab of a look's own is from the next. */
+export function tabStep(items) {
+  const x = [1, 2].map((n) => items.find((i) => i.when === `tab-${n}` && !i.jobs)?.x);
+  return x[0] === undefined || x[1] === undefined ? 0 : x[1] - x[0];
+}
 /** Whether one of a look's own is there to see: V.part and V.tab are which way its window is and which of its tabs is open. */
 export function isShown(item, V) {
   if (item.hide || (item.part && V.part && item.part !== V.part) || (MENUS.includes(item.at) && !V.on?.[item.at])) return false;
-  const w = item.when, tab = /^(not-)?tab-(\d)$/.exec(w || ''), page = /^(not-)?page-(\d)$/.exec(w || '');
+  const w = item.when, tab = /^(not-)?tab-(\d+)$/.exec(w || ''), page = /^(not-)?page-(\d)$/.exec(w || '');
+  const place = placeOfTab(item, V), n = place ? place[1] : tab && Number(tab[2]);
+  if (place && !n) return false;
   if (page) return !V.live?.when || ((V.page || 0) === Number(page[2])) !== !!page[1];   // (a page of the look's own is open: none of the window's tabs is)
-  if (tab && V.tabs && Number(tab[2]) > V.tabs) return false;   // (a tab this window hasn't got now)
-  if (tab && V.live?.when) return (V.tab === Number(tab[2])) !== !!tab[1];
+  if (tab && V.tabs && n > V.tabs) return false;   // (a tab this window hasn't got now)
+  if (tab && V.live?.when) return (V.tab === n) !== !!tab[1];
   return !w || !V.live?.when || V.live.when(w);
 }
 /** The names of glyphs in a look for the signs that can't be one there. */
@@ -98,6 +117,8 @@ export function boxOf(ctx, item, t, V = PLAIN) {
     w = Math.max(1, ...lines.map((l) => ctx.measureText(l).width)) * k; h = lines.length * (item.font || 14) * 1.25 * k;
     ctx.restore();
   } else { const f = frameOf(item, t); if (!f) return null; w = f._w * k; h = f._h * k; }
+  const place = V.step ? placeOfTab(item, V) : null;
+  if (place?.[1]) x += (place[1] - place[0]) * V.step;   // (the tabs before it aren't all there, or there are more)
   if (item.align === 'center') x -= w / 2; else if (item.align === 'right') x -= w;
   const on = V.on?.[item.at], e = on ? null : V.edge;
   if (on) { x += on[0]; y += on[1]; }

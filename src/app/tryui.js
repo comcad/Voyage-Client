@@ -305,7 +305,12 @@ export async function tryUi(from, preload, hooks) {
     else if (m.ui === 'look') {
       if (await wear(m)) { const typed = game.statusBar.chat.el.style; typed.color = typed.caretColor = typedIn('StatusBar', '#000'); for (const w of game.windows.order) { for (const f of w.textFields?.() || []) f.wears = null; game.windows.fit(w); } tell({ ui: 'worn' }); } else tell({ ui: 'again', open: opened() });
     } else if (m.ui === 'open') tell({ ui: 'opened', id: m.id, ok: await open(game, m.id) });
-    else if (m.ui === 'pick') picks.set(!!m.on);
+    else if (m.ui === 'class') {
+      // (the Skills window as someone of that job has it)
+      const w = game.windows.wins.skill;
+      game.stats.job = m.job; await game.skills.loadJob(m.job); w.book = null;
+      if (game.windows.order.includes(w)) w.onOpen();
+    } else if (m.ui === 'pick') picks.set(!!m.on);
     else if (m.ui === 'top') tell({ ui: 'top', ...picks.state([...game.windows.order].reverse().find((w) => w !== game.windows.wins.minimap && w.constructor.name !== 'QuestAlarmWin') || null) });
     else if (m.ui === 'close') for (const w of [...game.windows.order]) if (w !== game.windows.wins.minimap) game.windows.close(w);
   }

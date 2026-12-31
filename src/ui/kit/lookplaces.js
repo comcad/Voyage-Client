@@ -6,8 +6,9 @@
  * What was drawn where is kept from one frame to the next, so that a point on a moved thing is told to the window as the
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
-import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, moveOf, GROUPS } from './lookrules.js';
-import { drawItem, boxOf, isShown, DOES, MENUS, menuMore, menuGone, layerOf } from '../login/login-art.js';
+import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, moveOf, GROUPS, tabsFor } from './lookrules.js';
+import { drawItem, boxOf, isShown, tabStep, DOES, MENUS, menuMore, menuGone, layerOf } from '../login/login-art.js';
+import { isMadeJob, madeJobs } from '../../data/jobs.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
 let places = null, cur = null, held = null;
@@ -132,7 +133,12 @@ export const tabOf = (win) => (typeof win.tab === 'number' ? win.tab + 1 - (win.
 /** The page of a look's own that is open on a window in place of one of its tabs, 0 for none; the window turning to another tab ends it. */
 export const pageOf = (win) => (win.ownPage && win.ownPage.tab === win.tab ? win.ownPage.n : 0);
 export const tellLooks = (from) => { live = from; };
-const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? (pageOf(c.win) ? 0 : tabOf(c.win) ?? 1) : undefined, page: c.win ? pageOf(c.win) : 0, tabs: c.win?.tabCount, on: live?.on, live: live && { words: live.words, parts: live.parts, value: live.value, part: live.part, icon: live.icon, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? (pageOf(c.win) ? 0 : tabOf(c.win) ?? 1) : undefined, page: c.win ? pageOf(c.win) : 0, tabs: c.win?.tabCount, books: c.win?.books, line: c.win?.line, step: c.win?.books ? (c.step ??= tabStep(c.items)) : 0, on: live?.on, live: live && { words: live.words, parts: live.parts, value: live.value, part: live.part, icon: live.icon, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+/** The tabs a look gives someone of `job` on the Skills window, or null for the game's own: [{ job, says }]. */
+export function skillTabs(job) {
+  const jobs = places?.get('SkillWin')?.jobs, all = jobs ? tabsFor(jobs, job)?.filter((r) => !isMadeJob(r.job) || madeJobs[r.job]) : null;   // (one that isn't published has no skills to show)
+  return all?.length ? all : null;
+}
 /** Whether a look has the pets' equipment on a page of the Equipment window, in place of a panel beside it. */
 export const petsOnPage = () => !!places?.get('EquipWin')?.petPage;
 /** Whether a look has tabs of its own on a window. */

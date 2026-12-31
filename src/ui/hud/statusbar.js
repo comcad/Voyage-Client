@@ -1,6 +1,6 @@
 import { valueOf, partOf, iconOf } from '../kit/lookvalues.js';
 import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, moreOf, lightOwn, tabOf } from '../kit/lookplaces.js';
-import { MENUS, menuGrown } from '../login/login-art.js';
+import { MENUS, menuGrown, placeOfTab } from '../login/login-art.js';
 import { heldBy } from '../kit/lookrules.js';
 import { drawParts } from '../../characters/character.js';
 import { typedIn } from '../kit/look.js';
@@ -755,7 +755,7 @@ export class StatusBar {
     if (k === 'close') { if (item.win?.buttons) g.windows.close(item.win); return; }
     if (m !== undefined) { this.blinks?.delete(['equip', 'inventory', 'stat', 'skill'].indexOf(k)); g.toggleMenu(m); return; }
     if (k.startsWith('page-')) { const w = item.win; if (w) w.ownPage = { n: Number(k.slice(5)), tab: w.tab }; return; }
-    if (k.startsWith('tab-')) { const w = item.win, n = Number(k.slice(4)); if (w) w.ownPage = null; if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
+    if (k.startsWith('tab-')) { const w = item.win, n = (w?.books && placeOfTab(item, w)?.[1]) || Number(k.slice(4)); if (w) w.ownPage = null; if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
     if (k.startsWith('chat-')) { this.chatShow = k.slice(5); this.toBottom(); return; }
     // (its menu stands over it, or over where it was pressed in a window)
     const here = item.name === this.lookName ? { x: item.box.x + item.box.w / 2 - 27, top: this.y - 529 + item.box.y } : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
