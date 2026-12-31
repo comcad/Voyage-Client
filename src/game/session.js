@@ -134,14 +134,15 @@ export class GameSession {
   /**
    * Back to the login screen, without the leave-page warning. After the server was restarted with a new build, a plain
    * reload could come back with the page and script the browser had kept (Safari, three builds running), so: wait
-   * until the server answers again (up to 30s), then go to the page by an address the browser has never had (?b=),
+   * until the server answers again (up to 30s; a proxy's "502" for it is no answer), then go to the page by an address the browser has never had (?b=),
    * which it has to ask the server for.
    */
   async leave() {
     if (this.leaving === 'now') return;
     this.leaving = 'now';
     for (let i = 0; i < 60; i++) {
-      try { await fetch('/build.json', { cache: 'no-store' }); break; } catch { await new Promise((res) => setTimeout(res, 500)); }   // (any answer: it is up)
+      try { if ((await fetch('/build.json', { cache: 'no-store' })).ok) break; } catch { /* not yet */ }
+      await new Promise((res) => setTimeout(res, 500));
     }
     const to = new URL(location.href);
     to.searchParams.set('b', Date.now().toString(36));
