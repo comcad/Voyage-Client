@@ -5,12 +5,14 @@
  *
  * What the editor sends (postMessage): { ui: 'look', tree: the UI's files as the look has them, pictures: name -> Blob },
  * { ui: 'open', id }, { ui: 'pick', on }. What it is told: { ui: 'waiting' }, { ui: 'ready' }, { ui: 'again', open } (the
- * look can't be put on as it runs: load the page anew and send it again), { ui: 'picked', ... }, { ui: 'open', wins }.
+ * look can't be put on as it runs: load the page anew and send it again), { ui: 'picked', ... }, { ui: 'open', wins }. A map by itself (?ui=map): trymap.js.
  */
 import { prepare } from '../data/assets.js';
 import { config } from './config.js';
 import { settings } from './settings.js';
 import { tryLogin } from './trylogin.js';
+import { filesFrom, mapServer, goTo } from './trymap.js';
+import { music, sfx } from '../data/audio.js';
 import { UI_W, UI_H, setWholeScreen } from '../render/view.js';
 import { loadLook } from '../ui/kit/look.js';
 import { ownDoing } from '../ui/kit/lookplaces.js';
@@ -48,8 +50,8 @@ import { GuildContractWin, GuildMarkWin } from '../ui/social/userlist.js';
 import { ProposalWaitWin, InvitationWin, WeddingGiftWin } from '../ui/social/wedding.js';
 import { ItemGuardWin } from '../ui/trade/itemguard.js';
 
-// (?ui=login is the login by itself: trylogin.js)
-const LOGIN = new URLSearchParams(location.search).get('ui') === 'login', LOOK_FILE = LOGIN ? 'UI/CustomLogin.img' : 'UI/CustomUI.img', MAP = 100000100, FOREVER = 150842304000000000n;
+// (?ui=login is the login by itself: trylogin.js; ?ui=map a map: trymap.js)
+const LOGIN = new URLSearchParams(location.search).get('ui') === 'login', MAPS = new URLSearchParams(location.search).get('ui') === 'map', LOOK_FILE = LOGIN ? 'UI/CustomLogin.img' : 'UI/CustomUI.img', MAP = 100000100, FOREVER = 150842304000000000n;
 const tell = (o, move) => { if (parent !== window) parent.postMessage(o, '*', move); };
 
 // ---------------------------------------------------------------- the character
@@ -60,7 +62,7 @@ const inTab = (list) => Object.fromEntries(list.map((it) => [it.pos, it]));
 const put = (list) => inTab(list.map(([id, n], i) => item(id, i + 1, n)));
 /** What a player has as they come in (as ChannelSession.enter gives it). */
 function entered() {
-  const worn = [[1002357, -1], [1040002, -5], [1060002, -6], [1072001, -7], [1082002, -8], [1102000, -9], [1302007, -11], [1092003, -10]].map(([id, pos]) => equip(id, pos));
+  const worn = [[1002357, -1], [1040002, -5], [1060002, -6], [1072001, -7], [1082002, -8], [1102000, -9], [1302007, -11], [1092003, -10]].map(([id, pos]) => equip(id, pos, !MAPS ? {} : pos === -11 ? { watk: 100, acc: 60 } : { wdef: 60, mdef: 40 }));   // (on a map there is fighting to do)
   const skills = {};
   for (const [id, level] of [[1000, 3], [1001, 3], [1002, 3], [1004, 1], [1000000, 10], [1000001, 5], [1000002, 3], [1001003, 12], [1001004, 20], [1001005, 20], [1100000, 10], [1100002, 15], [1101004, 20], [1101006, 9], [1111002, 30], [1110000, 5], [1121008, 15], [1120004, 10]]) skills[id] = { id, level, expiration: FOREVER, master: 30 };
   return {
@@ -248,22 +250,35 @@ function picker(game) {
   return { ...on, state };
 }
 
+/** The frame put away by the editor (another tab, or Edit): nothing is drawn then, and nothing sounds. */
+function quietWhenHidden() {
+  let last = performance.now(), was = null;
+  (function beat() { last = performance.now(); if (was) { music.setMuted(was[0]); sfx.setMuted(was[1]); was = null; } requestAnimationFrame(beat); })();
+  setInterval(() => { if (!was && performance.now() - last > 1200) { was = [music.muted, sfx.muted]; music.setMuted(true); sfx.setMuted(true); } }, 400);
+}
 // ---------------------------------------------------------------- the page
 export async function tryUi(from, preload, hooks) {
   assets = from;
-  if (LOGIN) { await tryLogin(assets, hooks, { wear, tell, noteDrawings, pickOn }); return; }
-  hooks.onLoading(true, 'Loading the interface...');
+  if (LOGIN) { quietWhenHidden(); await tryLogin(assets, hooks, { wear, tell, noteDrawings, pickOn }); return; }
+  hooks.onLoading(true, MAPS ? 'Loading the map...' : 'Loading the interface...');
+  const files = MAPS ? filesFrom(assets, tell) : null;
   let given = null, game = null, picks = null;
   const waiting = [];
   addEventListener('message', async (e) => {
     if (e.source !== parent || !e.data?.ui) return;
     const m = e.data;
-    if (m.ui === 'look' && given) { given(m); given = null; return; }
+    if (m.ui === 'file') { files?.answer(m); return; }
+    if (m.ui === (MAPS ? 'map' : 'look') && given) { given(m); given = null; return; }
     if (!game) { waiting.push(m); return; }
     act(m);
   });
   async function act(m) {
-    if (m.ui === 'look') {
+    if (m.ui === 'map') {
+      files?.forget(); files?.name(m.id, m.name);
+      const ok = await goTo(game, Number(m.id), m.at, m.again);
+      tell({ ui: 'went', id: m.id, ok });
+    } else if (m.ui === 'where') tell({ ui: 'where', id: game.map?.id, x: game.player.x, y: game.player.y, cam: { x: game.cam.x, y: game.cam.y, w: game.cam.w, h: game.cam.h } });
+    else if (m.ui === 'look') {
       if (await wear(m)) { for (const w of game.windows.order) game.windows.fit(w); tell({ ui: 'worn' }); } else tell({ ui: 'again', open: opened() });
     } else if (m.ui === 'open') tell({ ui: 'opened', id: m.id, ok: await open(game, m.id) });
     else if (m.ui === 'pick') picks.set(!!m.on);
@@ -274,9 +289,11 @@ export async function tryUi(from, preload, hooks) {
   // the look from the editor, or after a while (or by itself) the one that is published
   const m = parent === window ? null : await new Promise((r) => { given = r; tell({ ui: 'waiting', custom: Object.keys(config.custom).filter((k) => k.startsWith('UI/')) }); setTimeout(() => r(null), 20000); });
   given = null;
-  if (m) await wear(m); else await loadLook(assets);
+  if (m && !MAPS) await wear(m); else await loadLook(assets);
+  if (MAPS && m) files.name(m.id, m.name);
   settings.fps = 'vsync'; settings.mobileUi = new URLSearchParams(location.search).has('phone');
   const e = entered(), s = e.info.stats, net = alone();
+  if (MAPS) { e.mapId = s.mapId = Number(m?.id) || MAP; mapServer(net, assets, () => game, tell); }
   const look = new CharacterLook(assets, { skin: s.skin, face: s.face, hair: s.hair, gender: s.gender, equips: equippedIds(e.info.inventory.equipped) });
   await look.load();
   await assets.preload(lookCanvases(look, preload));
@@ -286,6 +303,7 @@ export async function tryUi(from, preload, hooks) {
   game.hop = async (request, label, refused, fromShop) => { if (fromShop) await outOfShop(game); else game.windows.notice('There is one channel here: this is the interface by itself.'); };
   await game.goOnline(e, document.getElementById('ui-root'), 0);
   game.start();
+  quietWhenHidden();
   net.emit('keymap', Object.fromEntries(Object.entries(KEYS).map(([k, [type, action]]) => [k, { type, action }])));
   net.emit('macros', [{ name: 'Rush', shout: false, skills: [1001004, 1001005, 0] }]);
   net.emit('buddies', PEOPLE.map((p) => ({ id: p.id, name: p.name, pending: false, channel: p.channel, group: 'Default Group', inShop: false })));
