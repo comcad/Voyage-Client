@@ -7,7 +7,7 @@
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
 import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, moveOf, GROUPS } from './lookrules.js';
-import { drawItem, boxOf, isShown, layerOf } from '../login/login-art.js';
+import { drawItem, boxOf, isShown, DOES, layerOf } from '../login/login-art.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
 let places = null, cur = null, held = null;
@@ -35,6 +35,7 @@ export async function loadPlaces(all, assets) {
     const c = readPlaces(t, (pic) => keys.get(pic) || []);
     if (c) { c.name = name; c.assets = assets; made.set(name, c); }
   }
+  for (const c of made.values()) c.shown = (when) => isShown({ when }, viewOn(c));
   places = made.size ? made : null;
   versions = Object.keys(all || {}).some((n) => n.includes('@')) ? Object.keys(all) : null;
 }
@@ -145,6 +146,11 @@ export function ownDoing(name, win, does) {
   const c = places?.get(name), V = c && viewOn({ ...c, name, win, w: win.w, h: win.h, edge: win.edge });
   for (const i of c?.items || []) if (i.does === does && isShown(i, V)) { const box = boxOf(c.ctx || pen(), i, performance.now() - t0, V); if (box) return { ...i, name, box, win }; }
   return null;
+}
+/** What a look has one of the game's own buttons do instead of what it is for: { does, win }, or null. */
+export function doingOf(name, win, button) {
+  const key = button?.anims.normal?.node?._canvas, r = key && places?.get(name)?.pics.get(key)?.find((x) => x.does && forPart(x, win?.lookPart));
+  return r && DOES.includes(r.does) ? { does: r.does, win } : null;
 }
 let spare = null;
 const pen = () => (spare ??= document.createElement('canvas').getContext('2d'));

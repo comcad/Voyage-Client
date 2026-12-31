@@ -13,6 +13,8 @@
  *   group: a name of GROUPS: a thing drawn as many that is one to a look (a character with all that goes with it)
  * and what becomes of them: move [right, down], hide, size (percent), see, flip (pictures), ink, edge (an outline), font
  * (pixels), bold, face, say (words in place of the game's, {} where the game's go), apart (a character's lamp stays).
+ * does (a pic that is a button's): what a click on it does in place of what the game has it do (DOES), and when: only then is it
+ * there (WHEN; c.shown says whether it is so now).
  * On the bar, hold: 'left' or 'right' keeps a thing at that edge of a screen wider than the bar.
  * bar (the bar's only): { own: true (its background, gauges, name, level and buttons aren't drawn: only what the look
  * puts there), slots: { at: [x, y], hold, step: [across, down], panels (1 to 4, of 4 by 2 slots, side by side) },
@@ -71,7 +73,7 @@ export function readPlaces(t, keysOf) {
     if (typeof r.group === 'string') c.groups.set(r.group, r);
     else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); if (!c.pics.get(k).length) c.pics.get(k).push(r); }   // (one picture used for two things goes by the first rule there is for it, not by both)
     else if (['text', 'box', 'area', 'spot'].includes(r.kind) && Array.isArray(r.at)) c[r.kind].push(r); else continue;
-    if (r.hide || r.size || r.hold || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
+    if (r.hide || r.when || r.size || r.hold || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
   }
   c.items = Object.keys(t.pictures || {}).sort((a, b) => a - b).filter((k) => isObj(t.pictures[k])).map((k) => ({ ...t.pictures[k], id: k }));
   for (const n of Object.keys(t.layers || {}).sort((a, b) => a - b)) { const l = t.layers[n]; if (typeof l?.put === 'string' && typeof l.over === 'string') c.layers.push({ put: layerRef(l.put, keysOf), over: l.over ? layerRef(l.over, keysOf) : null }); }
@@ -115,7 +117,7 @@ export function ruleFor(c, kind, key, x, y, w = 0, h = 0, g = null) {
   const add = (r) => {
     out ??= { dx: 0, dy: 0, size: 1, see: 1, hide: false };
     { const [mx, my] = moveOf(r, c.edge); out.dx += mx; out.dy += my; }
-    if (r.hide) out.hide = true;
+    if (r.hide || (r.when && c.shown && !c.shown(r.when))) out.hide = true;
     if (r.size) out.size *= r.size / 100;
     if (typeof r.see === 'number') out.see *= r.see;
     for (const k of ['flip', 'ink', 'edge', 'font', 'bold', 'face', 'say', 'align']) if (r[k] !== undefined && r.kind !== 'area' && r.kind !== 'spot') out[k] = r[k];

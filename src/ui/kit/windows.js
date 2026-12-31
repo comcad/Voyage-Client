@@ -1,4 +1,4 @@
-import { beginPlaces, endPlaces, lightOwn, onWindow, ownAt, sizeOf, windowPoint } from './lookplaces.js';
+import { beginPlaces, doingOf, endPlaces, lightOwn, onWindow, ownAt, sizeOf, windowPoint } from './lookplaces.js';
 import { itemIcon, itemName, itemInfo, invType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { nearButton } from './wzui.js';
@@ -349,7 +349,8 @@ export class WindowManager {
       if (!w) return false;
       const target = w.buttons.find((b) => b.down && b === over);
       for (const b of w.buttons) b.down = false;
-      if (target?.enabled) target.onClick();
+      const instead = target && doingOf(w.lookName, w, target);   // (a look may have it do something else)
+      if (instead) this.bar.doOwn(instead, { x: sx, y: sy }); else if (target?.enabled) target.onClick();
       return true;
     }
     if (type === 'wheel') {

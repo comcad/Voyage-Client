@@ -1,4 +1,4 @@
-import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, lightOwn, tabOf } from '../kit/lookplaces.js';
+import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, lightOwn, tabOf } from '../kit/lookplaces.js';
 import { heldBy } from '../kit/lookrules.js';
 import { drawParts } from '../../characters/character.js';
 import { typedIn } from '../kit/look.js';
@@ -668,7 +668,8 @@ export class StatusBar {
     if (type === 'up') {
       const target = buttons.find((b) => b.down && b === over);
       for (const b of buttons) b.down = false;
-      target?.onClick();
+      const instead = target && doingOf(this.lookName, this.lookWin, target);   // (a look may have it do something else)
+      if (instead) this.doOwn(instead, at); else target?.onClick();
     }
     const inside = this.hit(x, y);
     if (type === 'down' && this.menu && !inside) this.menu = null;   // clicking elsewhere closes a menu
@@ -733,10 +734,12 @@ export class StatusBar {
   contains(x, y) { return !settings.mobileUi && (!!this.ownAt(x, y) || this.hit(...this.lookAt(x, y))); }
   /** The look's own thing to press at a point of the screen, or null. */
   ownAt(x, y) { return this.hidden ? null : ownAt(this.lookName, this.lookWin, x, y); }
-  /** Does what one of a look's own is for (login-art.js, DOES), on the bar or in a window; at: where it was pressed. */
+  /** Does what one of a look's own, or a button of the game it gave something else to do, is for (login-art.js, DOES), on the bar or in a window; at: where it was pressed. */
   doOwn(item, at = null) {
     const g = this.game, k = item.does, m = MENU[OPENS[k]];
+    if (k === 'nothing') return;
     if (k !== 'menu' && k !== 'shortcut') sfx.play('UI/BtMouseClick');
+    if (k === 'close') { if (item.win?.buttons) g.windows.close(item.win); return; }
     if (m !== undefined) { this.blinks?.delete(['equip', 'inventory', 'stat', 'skill'].indexOf(k)); g.toggleMenu(m); return; }
     if (k.startsWith('tab-')) { const w = item.win, n = Number(k.slice(4)); if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
     if (k.startsWith('chat-')) { this.chatShow = k.slice(5); this.toBottom(); return; }
