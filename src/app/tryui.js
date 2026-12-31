@@ -235,7 +235,7 @@ function pickOn(o) {
 function picker(game) {
   function state(w) {
     const sb = game.statusBar, wm = game.windows;
-    if (!w) return { cls: 'StatusBar', menu: sb.menu?.name || (typeof sb.menu === 'string' ? sb.menu : null), target: !!sb.targetMenu, chat: sb.chatState, x: 0, y: 0 };
+    if (!w) return { cls: 'StatusBar', menu: sb.menu?.name || (typeof sb.menu === 'string' ? sb.menu : null), target: !!sb.targetMenu, chat: sb.chatState, size: [UI_W, UI_H], x: 0, y: 0 };
     return { cls: w.lookName || w.constructor.name, look: w.lookName, id: w.tryId || Object.keys(wm.wins).find((k) => wm.wins[k] === w) || null, tab: typeof w.tab === 'number' ? w.tab : null, part: w.lookPart || (w.petOpen ? 'pet' : null), detail: !!w.detail, macro: !!w.macroOpen, full: !!w.full, x: w.x, y: w.y };
   }
   const on = pickOn({
