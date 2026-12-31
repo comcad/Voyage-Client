@@ -68,8 +68,10 @@ function whileHidden(ms, still, fn) {
     const out = document.hidden || still();
     if (out && !beat) {
       const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: 'text/javascript' }));
-      try { beat = new Worker(url); beat.onmessage = () => { if (document.hidden || still()) fn(); }; } catch { /* no workers: it waits, as before */ }
-      URL.revokeObjectURL(url);
+      // (its address goes once it beats, not at once: Safari reads it only after this, and then had no worker at all)
+      let kept = true;
+      const drop = () => { if (kept) { kept = false; URL.revokeObjectURL(url); } };
+      try { beat = new Worker(url); beat.onmessage = () => { drop(); if (document.hidden || still()) fn(); }; beat.onerror = drop; } catch { drop(); /* no workers: it waits, as before */ }
     } else if (!out && beat) { beat.terminate(); beat = null; }
   };
   document.addEventListener('visibilitychange', set);

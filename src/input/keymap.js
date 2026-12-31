@@ -14,9 +14,9 @@ export const CODE_TO_SC = {
   Home: 71, PageUp: 73, End: 79, PageDown: 81, Insert: 82, Delete: 83,
 };
 export const SC_LABEL = Object.fromEntries(Object.entries(CODE_TO_SC).map(([code, sc]) => [sc,
-  code.replace(/^Key|^Digit/, '').replace(/Left$|Right$/, '').replace('Control', 'Ctrl').replace('Backquote', '`')
+  code.replace('BracketLeft', '[').replace('BracketRight', ']').replace(/^Key|^Digit/, '').replace(/Left$|Right$/, '').replace('Control', 'Ctrl').replace('Backquote', '`')
     .replace('Semicolon', ';').replace('Quote', "'").replace('Comma', ',').replace('Period', '.').replace('Slash', '/')
-    .replace('Backslash', '\\').replace('BracketLeft', '[').replace('BracketRight', ']').replace('Minus', '-').replace('Equal', '=')
+    .replace('Backslash', '\\').replace('Minus', '-').replace('Equal', '=')
     .replace('PageUp', 'PgUp').replace('PageDown', 'PgDn').replace('Insert', 'Ins').replace('Delete', 'Del').replace('Escape', 'Esc')]));
 
 // GameConstants.DEFAULT_KEY / DEFAULT_TYPE / DEFAULT_ACTION in the game server (used offline / before KEYMAP arrives)
