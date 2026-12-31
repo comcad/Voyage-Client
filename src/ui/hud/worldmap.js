@@ -9,6 +9,7 @@ import { figure } from '../kit/lookplaces.js';
  *   BaseImg/0 (640x470, origin at its centre), placed at (7, 33)
  *   MapList: spot (relative to the centre), type (Map/MapHelper.img/worldMap/mapImage/<type>), mapNo[],
  *     title / desc, and a path image shown while the spot is hovered
+ *     (a page changed in the editor may give a spot a picture of its own: icon)
  *   MapLink: linkImg, a highlight over a region that opens linkMap; info/parentMap is one level up
  * Everything is drawn at centre + spot (or centre - origin). Right-click goes back up a level.
  */
@@ -110,7 +111,7 @@ export class WorldMapWin extends Win {
     if (this.hover?.link) draw(this.hover.link.link.linkImg, cx, cy);
     if (this.hover?.spot?.path) draw(this.hover.spot.path, cx, cy);
     const H2 = this.helper || {};
-    for (const s of Object.values(d.MapList || {})) if (s?.spot) draw(H2.mapImage?.[s.type], cx + s.spot[0], cy + s.spot[1]);
+    for (const s of Object.values(d.MapList || {})) if (s?.spot) draw(s.icon || H2.mapImage?.[s.type], cx + s.spot[0], cy + s.spot[1]);
     // one mark per spot (each bobs through 4 frames): curPos where you are; else partyPos or lovePos, whichever of
     // your party members elsewhere on this channel and your spouse (NOTIFY_MARRIED_PARTNER_MAP_TRANSFER) comes last
     const now = performance.now();
