@@ -192,6 +192,7 @@ export class CharInfoWin extends Win {
     if (info.wish?.length) commodities(mgr.assets).then((c) => { this.commodity = c; });
     this.layout();
   }
+  get lookPart() { return this.panel; }
   frames() {
     const U = this.U;
     return [...super.frames(), U.backgrnd, U.backgrnd2, U.backgrnd3, U.backgrnd4, U.backgrnd5, U.backgrnd7, U.ReqLv, U.bossPetCrown, ...allCanvases(U.Marry)];
@@ -447,7 +448,7 @@ export class CharInfoWin extends Win {
       const i = this.petFrame(art);
       for (const f of [art.body[i], art.acc[i]]) {
         const img = f && m.image(f);
-        if (img) { const o = f.origin || [img.width / 2, img.height]; ctx.drawImage(img, Math.round(53 - o[0]), Math.round(299 - o[1])); }
+        if (img) { const o = f.origin || [img.width / 2, img.height]; figure('charinfo.pet', () => ctx.drawImage(img, Math.round(53 - o[0]), Math.round(299 - o[1]))); }
       }
     }
     // the lead pet's crown, on the top edge of the portrait box
@@ -473,7 +474,7 @@ export class CharInfoWin extends Win {
     const { shown } = this.slots(), ids = [18, 19, 20].map(shown).filter((id) => [190, 191].includes(Math.floor(id / 10000)));
     const mount = ids.find((id) => Math.floor(id / 10000) === 190);
     if (!t) { this.text(ctx, 'No taming mob.', 52, 230, { align: 'center', color: '#555' }); return; }
-    if (mount) { const ic = m.icon(mount); if (ic) m.drawIcon(ctx, ic, 37, 228); }
+    if (mount) { const ic = m.icon(mount); if (ic) figure('charinfo.mount', () => m.drawIcon(ctx, ic, 37, 228)); }
     ids.forEach((id, k) => this.listRow(ctx, 105, 177 + k * 38, id));
     const v = (s, x, y) => this.text(ctx, s, x, y - 7, { size: 12 });
     v(mount ? m.itemName(mount) : '', 57, 300); v(String(t.level), 57, 319);

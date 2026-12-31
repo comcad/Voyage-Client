@@ -45,6 +45,7 @@ export const GROUPS = {
   'rps.me': { box: [22, 191, 60, 70], foot: [52, 261] }, 'rps.npc': { box: [216, 181, 80, 80], foot: [256, 261] },
   'messenger.0': { box: [6, 26, 92, 96], foot: [54, 118] }, 'messenger.1': { box: [100, 26, 92, 96], foot: [148, 118] }, 'messenger.2': { box: [194, 26, 92, 96], foot: [242, 118] },
   'npc.face': { box: [20, 42, 121, 92], foot: [80, 111] }, 'style.npc': { box: [10, 26, 90, 80], foot: [55, 106] }, 'style.me': { box: [177, 170, 60, 75], foot: [207, 245] },
+  'charinfo.pet': { box: [8, 214, 90, 86], foot: [53, 299] }, 'charinfo.mount': { box: [31, 226, 44, 44], foot: [53, 270] },
   'charinfo.me': { box: [12, 50, 80, 83], foot: [52, 133] }, 'maplelife.me': { box: [55, 125, 80, 75], foot: [95, 200] },
   'minimap.map': { box: [6, 29, 172, 97], foot: [92, 78] }, 'worldmap.map': { box: [7, 33, 640, 470], foot: [327, 268] }, 'skill.book': { box: [10, 57, 32, 32], foot: [26, 87] }, 'game.cards': { box: [33, 39, 330, 330], foot: [200, 205] },
   'cashshop.me': { box: [47, 103, 60, 70], foot: [77, 173] }, 'mts.me': { box: [23, 34, 60, 89], foot: [51, 123] },
