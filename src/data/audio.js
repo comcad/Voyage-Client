@@ -157,8 +157,11 @@ class Sfx {
     this.last = new Map();     // path -> last start time, so multi-hit lines don't stack the same sound
     this.volume = this.loadVolume();
     this.muted = load('maple.sfxMute') === '1';
-    const unlock = () => { if (this.context()?.state !== 'running') this.ctx?.resume().catch(() => {}); };
-    for (const t of GESTURES) addEventListener(t, unlock, true);
+    this.heard = null;         // { at, time }: how far the context's clock was at an earlier press
+    for (const t of GESTURES) addEventListener(t, () => this.unlock(), true);
+    // Safari can leave a reloaded page (after an update) without effects when the page before it didn't let go of the
+    // sound: the context then says it runs and nothing is heard
+    addEventListener('pagehide', () => this.close());
     // in-game windows are DOM: every button click gets the client's click sound
     document.addEventListener('click', (e) => { if (e.target.closest?.('button')) this.play('UI/BtMouseClick'); }, true);
   }
@@ -182,6 +185,26 @@ class Sfx {
       this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination); this.applyVolume();
     }
     return this.ctx;
+  }
+
+  /** Lets go of the context; the sounds read so far play in the next one too. */
+  close() {
+    const old = this.ctx;
+    this.ctx = this.master = this.heard = null;
+    old?.close().catch(() => {});
+  }
+
+  /**
+   * At a press: the context starts if it is held back. One whose clock hasn't moved since a press a second or more ago,
+   * while it said it ran or was asked to, is stuck: another takes its place (a press is when one may start).
+   */
+  unlock() {
+    if (!this.context()) return;
+    const at = performance.now(), h = this.heard;
+    if (h && at - h.at < 1000) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
+    if (h && this.ctx.currentTime === h.time) { this.close(); if (!this.context()) return; }
+    this.heard = { at, time: this.ctx.currentTime };
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
   /** 'Mob/0100100/Damage' -> mp3 url, following UOLs (relative to the linking node's parent). */
@@ -211,7 +234,8 @@ class Sfx {
     if (!url) return null;
     return this.kept(this.buffers, url, url, async (r) => {
       const b = await r.arrayBuffer();
-      return this.context() ? this.ctx.decodeAudioData(b).catch(() => null) : null;
+      const ctx = this.context();
+      return ctx ? ctx.decodeAudioData(b).catch((e) => { if (ctx !== this.ctx) throw e; return null; }) : null;   // (the context went meanwhile: read again)
     });
   }
 
