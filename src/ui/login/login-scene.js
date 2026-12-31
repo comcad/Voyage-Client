@@ -944,8 +944,9 @@ export class LoginScene {
     });
   }
 
+  connect(server) { return new LoginSession(wsTransport(bridgeUrl(server, 8484))); }
   async session({ user, password, server }) {
-    this.s = new LoginSession(wsTransport(bridgeUrl(server, 8484)));
+    this.s = this.connect(server);
     await this.s.ready();
     let res = await this.s.login(user, password);
     this.titleLayer?.enable();

@@ -77,6 +77,6 @@ class OwnLogin {
     const a = this.t.around;
     if (!a) return;
     if (typeof a.colour === 'string') root.style.backgroundColor = a.colour;
-    if (a.picture?._canvas) Object.assign(root.style, { backgroundImage: `url("${this.assets.base}/${a.picture._canvas}?v=${encodeURIComponent(config.custom[FILE])}")`, backgroundPosition: 'center', backgroundRepeat: a.fit === 'tile' ? 'repeat' : 'no-repeat', backgroundSize: { stretch: '100% 100%', whole: 'contain', tile: 'auto' }[a.fit] || 'cover' });
+    if (a.picture?._canvas) Object.assign(root.style, { backgroundImage: `url("${this.assets.instead?.(a.picture._canvas) || `${this.assets.base}/${a.picture._canvas}?v=${encodeURIComponent(config.custom[FILE])}`}")`, backgroundPosition: 'center', backgroundRepeat: a.fit === 'tile' ? 'repeat' : 'no-repeat', backgroundSize: { stretch: '100% 100%', whole: 'contain', tile: 'auto' }[a.fit] || 'cover' });
   }
 }

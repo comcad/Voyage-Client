@@ -10,6 +10,7 @@
 import { prepare } from '../data/assets.js';
 import { config } from './config.js';
 import { settings } from './settings.js';
+import { tryLogin } from './trylogin.js';
 import { UI_W, UI_H, setWholeScreen } from '../render/view.js';
 import { loadLook } from '../ui/kit/look.js';
 import { ownDoing } from '../ui/kit/lookplaces.js';
@@ -47,7 +48,8 @@ import { GuildContractWin, GuildMarkWin } from '../ui/social/userlist.js';
 import { ProposalWaitWin, InvitationWin, WeddingGiftWin } from '../ui/social/wedding.js';
 import { ItemGuardWin } from '../ui/trade/itemguard.js';
 
-const LOOK_FILE = 'UI/CustomUI.img', MAP = 100000100, FOREVER = 150842304000000000n;
+// (?ui=login is the login by itself: trylogin.js)
+const LOGIN = new URLSearchParams(location.search).get('ui') === 'login', LOOK_FILE = LOGIN ? 'UI/CustomLogin.img' : 'UI/CustomUI.img', MAP = 100000100, FOREVER = 150842304000000000n;
 const tell = (o, move) => { if (parent !== window) parent.postMessage(o, '*', move); };
 
 // ---------------------------------------------------------------- the character
@@ -100,7 +102,7 @@ async function wear({ tree, pictures }) {
   const text = new Map(Object.entries(tree).map(([rel, t]) => [rel, JSON.stringify(t)]));
   if (now && ([...text].some(([rel, t]) => rel !== LOOK_FILE && now.get(rel) !== t) || [...now.keys()].some((rel) => rel !== LOOK_FILE && !text.has(rel)))) return false;
   for (const [name, blob] of Object.entries(pictures || {})) { const at = `UI/_custom/ui/${name}.png`; if (blobs.has(at)) { if (blobs.get(at).size === blob.size) continue; if (now) return false; } blobs.set(at, { url: URL.createObjectURL(blob), size: blob.size }); }
-  assets.instead = (canvas) => blobs.get(canvas)?.url || null;
+  assets.instead = (canvas) => blobs.get(canvas.replace(/^Map\//, 'UI/'))?.url || null;
   for (const [rel, t] of text) {
     if (now && rel !== LOOK_FILE) continue;
     // (where the game's own pictures are in the sheets, they are taken from there: hundreds of files otherwise)
@@ -199,53 +201,57 @@ function noteDrawings() {
     return text.apply(this, a);
   };
 }
-/** Tells which piece is under the mouse, and the editor which one was clicked. */
-function picker(game) {
+/**
+ * Tells which piece is under the mouse, and the editor which one was clicked. `o`: { on: () => ({ ctx, canvas }), under(hits, px, py, e): what is
+ * there ({ d: one of the drawings, ... }) or null, picked(u): what the editor is told of it }.
+ */
+function pickOn(o) {
   const mark = document.createElement('div');
   Object.assign(mark.style, { position: 'fixed', pointerEvents: 'none', outline: '2px solid #ffd400', background: 'rgba(255,212,0,0.16)', zIndex: 50, display: 'none' });
   document.body.append(mark);
-  ctxOf = game.ctx;
   let on = false, last = [], at = null;
-  function rect() { const c = game.canvas, r = c.getBoundingClientRect(); return { r, k: c.width / r.width }; }
-  /** The last thing drawn under a point, on a window or the bar. */
-  function under(e) {
-    const { r, k } = rect(), px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k, wm = game.windows, ui = { x: (e.clientX - r.left) * UI_W / r.width, y: (e.clientY - r.top) * UI_H / r.height }, w = wm.top(ui.x, ui.y);
-    const hits = last.filter((d) => px >= d.x && py >= d.y && px < d.x + d.w && py < d.y + d.h && (d.key || d.text)), d = hits[hits.length - 1];
-    if (!d || (!w && !game.statusBar.contains(ui.x, ui.y) && !(d.key || '').startsWith('UI/'))) return null;
-    return { d, w, ui };
-  }
-  function state(w) {
-    const sb = game.statusBar, wm = game.windows;
-    if (!w) return { cls: 'StatusBar', menu: sb.menu?.name || (typeof sb.menu === 'string' ? sb.menu : null), target: !!sb.targetMenu, chat: sb.chatState, x: 0, y: 0 };
-    return { cls: w.lookName || w.constructor.name, look: w.lookName, id: w.tryId || Object.keys(wm.wins).find((k) => wm.wins[k] === w) || null, tab: typeof w.tab === 'number' ? w.tab : null, part: w.lookPart || (w.petOpen ? 'pet' : null), detail: !!w.detail, macro: !!w.macroOpen, full: !!w.full, x: w.x, y: w.y };
-  }
+  const rect = () => { const c = o.on().canvas, r = c.getBoundingClientRect(); return { r, k: c.width / r.width }; };
+  function under(e) { const { r, k } = rect(), px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k; return o.under(last.filter((d) => px >= d.x && py >= d.y && px < d.x + d.w && py < d.y + d.h && (d.key || d.text)), px, py, e); }
   function show() {
     const u = on && at ? under(at) : null;
     if (!u) { mark.style.display = 'none'; return; }
     const { r, k } = rect(), d = u.d;
     Object.assign(mark.style, { display: '', left: `${r.left + d.x / k}px`, top: `${r.top + d.y / k}px`, width: `${d.w / k}px`, height: `${d.h / k}px` });
   }
-  const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
   for (const type of ['pointermove', 'pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu', 'wheel']) addEventListener(type, (e) => {
     if (!on) return;
-    stop(e); at = e; show();
-    if (type !== 'click') return;
-    const u = under(e);
-    if (!u) return;
-    const s = state(u.w);
-    tell({ ui: 'picked', ...s, dx: u.ui.x - s.x, dy: u.ui.y - s.y, key: u.d.key || null, text: u.d.text || null });
+    e.preventDefault(); e.stopImmediatePropagation(); at = e; show();
+    const u = type === 'click' ? under(e) : null;
+    if (u) tell({ ui: 'picked', ...o.picked(u), key: u.d.key || null, text: u.d.text || null });
   }, { capture: true, passive: false });
   return {
-    state,
-    set(v) { on = v; drawn = v ? [] : null; mark.style.display = 'none'; document.body.style.cursor = v ? 'crosshair' : ''; },
+    set(v) { on = v; ctxOf = o.on().ctx; drawn = v ? [] : null; mark.style.display = 'none'; document.body.style.cursor = v ? 'crosshair' : ''; },
     /** A frame is done: the next is noted anew. */
-    frame() { if (on) { last = drawn; drawn = []; show(); } },
+    frame() { if (on) { ctxOf = o.on().ctx; last = drawn; drawn = []; show(); } },
   };
+}
+function picker(game) {
+  function state(w) {
+    const sb = game.statusBar, wm = game.windows;
+    if (!w) return { cls: 'StatusBar', menu: sb.menu?.name || (typeof sb.menu === 'string' ? sb.menu : null), target: !!sb.targetMenu, chat: sb.chatState, x: 0, y: 0 };
+    return { cls: w.lookName || w.constructor.name, look: w.lookName, id: w.tryId || Object.keys(wm.wins).find((k) => wm.wins[k] === w) || null, tab: typeof w.tab === 'number' ? w.tab : null, part: w.lookPart || (w.petOpen ? 'pet' : null), detail: !!w.detail, macro: !!w.macroOpen, full: !!w.full, x: w.x, y: w.y };
+  }
+  const on = pickOn({
+    on: () => game,
+    /** The last thing drawn under a point, on a window or the bar. */
+    under(hits, px, py, e) {
+      const r = game.canvas.getBoundingClientRect(), ui = { x: (e.clientX - r.left) * UI_W / r.width, y: (e.clientY - r.top) * UI_H / r.height }, w = game.windows.top(ui.x, ui.y), d = hits[hits.length - 1];
+      return !d || (!w && !game.statusBar.contains(ui.x, ui.y) && !(d.key || '').startsWith('UI/')) ? null : { d, w, ui };
+    },
+    picked: (u) => { const s = state(u.w); return { ...s, dx: u.ui.x - s.x, dy: u.ui.y - s.y }; },
+  });
+  return { ...on, state };
 }
 
 // ---------------------------------------------------------------- the page
 export async function tryUi(from, preload, hooks) {
   assets = from;
+  if (LOGIN) { await tryLogin(assets, hooks, { wear, tell, noteDrawings, pickOn }); return; }
   hooks.onLoading(true, 'Loading the interface...');
   let given = null, game = null, picks = null;
   const waiting = [];
