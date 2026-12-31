@@ -4,6 +4,7 @@
  * in lines as tall as the side pieces and wrapped at 14 middle pieces; a single line has only the pieces it needs, an
  * odd number of them.
  */
+import { asIs } from '../data/locale.js';
 import { UI_W } from '../render/view.js';
 import { allCanvases } from './kit/win.js';
 
@@ -20,7 +21,8 @@ function wrap(ctx, text, max) {
 }
 
 /** B: the balloon's node; false until its art is in. */
-export function drawScreenChat(ctx, assets, B, text) {
+export const drawScreenChat = (...a) => asIs(() => drawSaid(...a));   // (letter by letter)
+function drawSaid(ctx, assets, B, text) {
   if (!B._loaded) { B._loaded = true; assets.preload(allCanvases(B)); }
   const p = Object.fromEntries(['nw', 'n', 'ne', 'w', 'c', 'e', 'sw', 's', 'se'].map((k) => [k, assets.image(B[k])]));
   if (Object.values(p).some((v) => !v)) return false;

@@ -1,5 +1,5 @@
 import { uiText } from './wzui.js';
-import { word as inWords } from '../../data/locale.js';
+import { asIs, word as inWords } from '../../data/locale.js';
 
 /**
  * NPC / quest script markup laid out for the canvas:
@@ -38,7 +38,7 @@ export function richText(ctx, text, width, ref, { base = '#000', size = 11, colo
     for (const word of String(str).split(/(\s+|[\u0e00-\u0eff\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef])/)) {
       if (!word) continue;
       ctx.font = font();
-      const w = ctx.measureText(word).width;
+      const w = asIs(() => ctx.measureText(word).width);
       if (x + w > width && x > line.x0 && word.trim()) newLine();
       if (x === line.x0 && !word.trim()) continue;
       line.runs.push({ t: word, x, color, bold });
@@ -115,7 +115,8 @@ export function richText(ctx, text, width, ref, { base = '#000', size = 11, colo
  * Draws laid-out text at (x, y); icons go through drawIcon(node, x, y), UI images through drawImage,
  * option dots through drawBullet(x, y, hovered). hover = option under the mouse.
  */
-export function drawRich(ctx, layout, x, y, { drawIcon, drawImage, drawBullet, optColor = null, hover = null, size = 11 } = {}) {
+export const drawRich = (...a) => asIs(() => drawLaid(...a));   // (it was put in the language as it was laid out)
+function drawLaid(ctx, layout, x, y, { drawIcon, drawImage, drawBullet, optColor = null, hover = null, size = 11 } = {}) {
   for (const l of layout.lines) {
     // taller custom lines (the NPC dialog's 18px) centre their text; the default 15px keeps its old placement
     const lh = layout.lineH || LINE_H, ly = y + l.y + (l.h > lh ? (l.h - lh) / 2 : lh === LINE_H ? 0 : (lh - size) / 2 - 1);

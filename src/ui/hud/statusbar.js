@@ -8,6 +8,7 @@ import { isCanvas } from '../../data/assets.js';
 import { Anim } from '../../world/anim.js';
 import { EXP, jobName, itemIcon, itemKeyType } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
+import { asIs, word } from '../../data/locale.js';
 import { WzButton, TextField, uiText, timeLeft, overlayText } from '../kit/wzui.js';
 import { helpTip } from '../kit/win.js';
 import { settings } from '../../app/settings.js';
@@ -318,14 +319,16 @@ export class StatusBar {
   message(text, color = '#fff', { bg = null, tag = null, item = null, flush = null, inline = false } = {}) {
     const atBottom = this.scrollPos >= this.range() - 1;
     const indent = !(flush ?? FLUSH.has(String(color).toUpperCase()));
-    const pieces = this.wrap(String(text), tag ? this.cg.mega : this.cg.wrap, this.cg.wrap);
+    const said = tag || /^\S{2,13} : /.test(text) ? String(text) : word(String(text));   // (whole, before it is broken into lines; what players say stays)
+    const pieces = this.wrap(said, tag ? this.cg.mega : this.cg.wrap, this.cg.wrap);
     pieces.forEach((t, i) => this.lines.push({ text: i && indent ? `     ${t}` : t, color, bg, tag: i ? null : tag, item: i ? null : item, inline }));
     let dropped = 0;
     while (this.lines.length > CHAT_MAX) { this.lines.shift(); dropped++; }
     if (this.range() < 3 || atBottom || performance.now() - this.scrolledAt > 5000) this.toBottom();
     else this.scrollPos = Math.max(0, this.scrollPos - dropped);
   }
-  wrap(text, first, rest) {
+  wrap(...a) { return asIs(() => this.broken(...a)); }
+  broken(text, first, rest) {
     const ctx = (this.measure ??= document.createElement('canvas').getContext('2d'));
     ctx.font = fontFor(text, '12px Arial, "Segoe UI", sans-serif');
     const out = [];
@@ -946,13 +949,13 @@ export class StatusBar {
     const edge = this.assets.image(this.S.base.chat);
     if (edge && this.chatState === 3 && (this.edgeHover || this.chatDrag)) ctx.drawImage(edge, 0, b.top - 5);
     ctx.beginPath(); ctx.rect(0, b.top, c.band, b.h); ctx.clip();
-    shown.forEach((l, i) => {
+    asIs(() => shown.forEach((l, i) => {
       const y = b.line - (shown.length - 1 - i) * LINE_H;
       // minimized, the one line's colour fills the whole row
       if (l.bg) { ctx.fillStyle = l.bg; if (rows === 1) ctx.fillRect(0, b.top, c.scroll, b.h); else ctx.fillRect(0, y, c.scroll, LINE_H); }
       if (l.tag) this.drawTagged(ctx, l, y);
       else uiText(ctx, l.text, 3, y, { color: l.color, size: 12 });
-    });
+    }));
     ctx.restore();
     this.drawChatScroll(ctx);
     ctx.restore();

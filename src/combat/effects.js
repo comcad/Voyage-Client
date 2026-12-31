@@ -1,3 +1,4 @@
+import { asIs } from '../data/locale.js';
 import { isCanvas, frames } from '../data/assets.js';
 import { Anim } from '../world/anim.js';
 import { TAG_FONT } from '../render/nametags.js';
@@ -351,7 +352,8 @@ export class WorldFx {
    * A balloon drawn into a canvas of its own (drawBalloon keeps and copies it): its text box BALLOON_PAD in from the
    * top-left, cx its centre, H its text's height.
    */
-  balloonSprite(B, p, tail, text, { wrap, width, arrowDx, rich }) {
+  balloonSprite(...a) { return asIs(() => this.balloonDrawn(...a)); }   // (what somebody says)
+  balloonDrawn(B, p, tail, text, { wrap, width, arrowDx, rich }) {
     const m = (this.balloonMeasure ??= document.createElement('canvas').getContext('2d'));
     m.font = fontFor(text, '12px Arial, sans-serif');
     // centred 14px lines wrapped at 89px (a word too long for a line is broken up), in the balloon's clr; the arrow

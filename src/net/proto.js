@@ -2,11 +2,14 @@
  * Decoders for the game server's composite structures (tools/PacketCreator.java).
  * Each function mirrors the writer of the same name on the server.
  */
+import { known } from '../data/locale.js';
 import { hasRechargeBlock } from '../items/recharge.js';
+
+const named = (name) => { known(name); return name; };
 
 export function readCharStats(r) {
   const s = {
-    id: r.int(), name: r.paddedString(13), gender: r.ubyte(), skin: r.ubyte(), face: r.int(), hair: r.int(),
+    id: r.int(), name: named(r.paddedString(13)), gender: r.ubyte(), skin: r.ubyte(), face: r.int(), hair: r.int(),
   };
   s.pets = [r.long(), r.long(), r.long()];
   s.level = r.ubyte(); s.job = r.short();

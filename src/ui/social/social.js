@@ -1,3 +1,4 @@
+import { word } from '../../data/locale.js';
 import { forPet, jobName } from '../../data/data.js';
 import { pad, frames } from '../../data/assets.js';
 import { commodities } from '../../data/commodity.js';
@@ -365,7 +366,7 @@ export class CharInfoWin extends Win {
     this.text(ctx, this.name(), 52, 144, { color: '#fff', align: 'center', size: 12 });
     this.text(ctx, String(i.level), 160, 77, { size: 12 });
     ctx.save(); ctx.font = '9px Tahoma, Verdana, sans-serif'; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = '#000';
-    ctx.fillText(jobName(i.job).toUpperCase(), 160, 96); ctx.restore();
+    ctx.fillText(word(jobName(i.job)).toUpperCase(), 160, 96); ctx.restore();
     this.text(ctx, String(i.fame), 160, 113, { size: 12 });
     this.text(ctx, i.guild || '', 160, 131, { size: 12 });
     this.text(ctx, i.alliance || '', 160, 149, { size: 12 });

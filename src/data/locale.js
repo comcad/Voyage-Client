@@ -151,12 +151,26 @@ const SAYS = {
   serverNotice: (a) => a.map(said), yellowTip: (a) => a.map(said), police: (a) => a.map(said), scriptProgress: (a) => a.map(said), guideSay: (a) => a.map(said),
   hint: (a) => a.map((v) => (v && typeof v === 'object' ? { ...v, text: said(v.text) } : said(v))), weather: (a) => a.map(said),
 };
-export const inLanguage = (name, args) => (locale.server && Object.hasOwn(SAYS, name) ? SAYS[name](args) : args);
+export function inLanguage(name, args) {
+  if (locale.client && !SCENERY.test(name)) for (const a of args) meet(a, 0);
+  return locale.server && Object.hasOwn(SAYS, name) ? SAYS[name](args) : args;
+}
+
+/** Who somebody is called: a player, pet or guild named like one of the client's words ("Hero") keeps the name. */
+const people = new Set(), SCENERY = /mob|npc|move|drop|reactor|hp|damage|stat|mist|door/i, CALLED = /name|owner|leader|master|from|sender|guild|alliance|title/i;
+export const known = (name) => { if (locale.client?.exact.has(name)) people.add(name); };
+function meet(v, deep) {
+  if (!v || typeof v !== 'object' || deep > 3) return;
+  for (const k in v) { const x = v[k]; if (typeof x === 'string') { if (CALLED.test(k)) known(x); } else if (x && typeof x === 'object' && !ArrayBuffer.isView(x)) meet(x, deep + 1); }
+}
+/** Draws or measures what isn't to be looked up: what players write, and what is in the language already but comes in pieces. */
+let asItIs = 0;
+export function asIs(draw) { asItIs++; try { return draw(); } finally { asItIs--; } }
 
 /** The client's words as they are drawn and measured, and those of the page around the game (its boxes, the phone's buttons). */
 function dressPage(words) {
   const P = CanvasRenderingContext2D.prototype;
-  for (const k of ['fillText', 'strokeText', 'measureText']) { const was = P[k]; P[k] = function (text, ...a) { return was.call(this, typeof text === 'string' ? words.say(text) : text, ...a); }; }
+  for (const k of ['fillText', 'strokeText', 'measureText']) { const was = P[k]; P[k] = function (text, ...a) { return was.call(this, typeof text === 'string' && !asItIs && !people.has(text) ? words.say(text) : text, ...a); }; }
   const own = 'input, textarea, script, style, [contenteditable], [data-said]';   // (what players write is theirs)
   const text = (n) => { const v = n.data, m = v.trim(); if (!m || n.parentElement?.closest(own)) return; const to = words.say(m); if (to !== m) n.data = v.replace(m, () => to); };
   const named = (el) => { for (const k of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute?.(k); if (v) { const to = words.say(v); if (to !== v) el.setAttribute(k, to); } } };
