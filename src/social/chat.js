@@ -326,27 +326,29 @@ export class GameChat {
     if (/^\/fps$/i.test(text.trim())) {
       settings.fpsMeter = !settings.fpsMeter; saveSettings();
       if (!settings.fpsMeter) { this.perf?.detach(this); this.perf = null; }
-      this.hud?.message?.(`The performance meter is ${settings.fpsMeter ? 'on' : 'off'}. Type /fps again to ${settings.fpsMeter ? 'hide' : 'show'} it.`, CHAT_COLORS.notice);
+      this.hud?.message?.(settings.fpsMeter ? 'The performance meter is on. Type /fps again to hide it.' : 'The performance meter is off. Type /fps again to show it.', CHAT_COLORS.notice);
       return;
     }
     // /fps sprites: characters drawn from one kept image a frame (on, the default) or part by part, to compare
     if (/^\/fps\s+sprites$/i.test(text.trim())) {
       setCharSprites(!charSprites);
-      this.hud?.message?.(`Characters are drawn ${charSprites ? 'from one kept image a frame' : 'part by part'}. Type /fps sprites again to switch.`, CHAT_COLORS.notice);
+      this.hud?.message?.(charSprites ? 'Characters are drawn from one kept image a frame. Type /fps sprites again to switch.' : 'Characters are drawn part by part. Type /fps sprites again to switch.', CHAT_COLORS.notice);
       return;
     }
     // /fps worker: frames made ahead of their first use made off the page's thread (on, where the browser can) or on the page, to compare
     if (/^\/fps\s+worker$/i.test(text.trim())) {
       const on = frameMaker.toggle();
       this.hud?.message?.(frameMaker.broken ? 'This browser can\'t make character frames off the page\'s thread: they are made on the page.'
-        : `Character frames made ahead of time are made ${on ? 'off the page\'s thread' : 'on the page'} from now on. Type /fps worker again to switch.`, CHAT_COLORS.notice);
+        : on ? 'Character frames made ahead of time are made off the page\'s thread from now on. Type /fps worker again to switch.'
+          : 'Character frames made ahead of time are made on the page from now on. Type /fps worker again to switch.', CHAT_COLORS.notice);
       return;
     }
     // /fps sheets: packed images (characters, NPCs, monsters, tiles) drawn from the server's sheets (on, the default) or each from its own file, to compare
     if (/^\/fps\s+sheets$/i.test(text.trim())) {
       if (config.sheets) this.assets.useSheets = !this.assets.useSheets;
       this.hud?.message?.(!config.sheets ? 'This server sends every image on its own (Server.Sheets is off, or its cache folder can\'t be written to).'
-        : `Characters, NPCs, monsters and tiles come ${this.assets.useSheets ? 'in sheets' : 'image by image'} from now on. Type /fps sheets again to switch.`, CHAT_COLORS.notice);
+        : this.assets.useSheets ? 'Characters, NPCs, monsters and tiles come in sheets from now on. Type /fps sheets again to switch.'
+          : 'Characters, NPCs, monsters and tiles come image by image from now on. Type /fps sheets again to switch.', CHAT_COLORS.notice);
       return;
     }
     // /fps deep: the meter's draw times wait for the browser's own drawing too (perfmeter.js), to see what each part of
