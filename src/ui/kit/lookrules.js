@@ -7,6 +7,9 @@
  *   pic:  the place of a picture or a button in the asset files, wherever this window draws it
  *   kind: 'text' or 'box' with at: [x, y] or [x, y, w, h], where the window writes it or fills it (from its corner)
  *   kind: 'area' with at: [x, y, w, h]: everything that is drawn wholly within it
+ *   kind: 'spot' with at: [x, y, w, h]: a slot for an item, a row of a list or a tab: all that has its middle there, and
+ *         where it is clicked and dropped on, empty or not. room: how many pixels around it take
+ *         the mouse too. part (an area's too): only while the window is that way ('small' or 'full')
  *   group: a name of GROUPS: a thing drawn as many that is one to a look (a character with all that goes with it)
  * and what becomes of them: move [right, down], hide, size (percent), see, flip (pictures), ink, edge (an outline), font
  * (pixels), bold, face, say (words in place of the game's, {} where the game's go), apart (a character's lamp stays).
@@ -57,18 +60,18 @@ export function inLayers(layers, draws, mine = () => true) {
 /** A window's rules made ready; `keysOf(pic)`: what its pictures are told by. Null when there is nothing to do. */
 export function readPlaces(t, keysOf) {
   if (!isObj(t)) return null;
-  const c = { k: Math.max(0.5, Math.min(3, (Number(t.size) || 100) / 100)), see: typeof t.see === 'number' ? Math.max(0, Math.min(1, t.see)) : 1, face: FACES.includes(t.face) ? t.face : null, pics: new Map(), groups: new Map(), layers: [], text: [], box: [], area: [], items: [], moved: false };
+  const c = { k: Math.max(0.5, Math.min(3, (Number(t.size) || 100) / 100)), see: typeof t.see === 'number' ? Math.max(0, Math.min(1, t.see)) : 1, face: FACES.includes(t.face) ? t.face : null, pics: new Map(), groups: new Map(), layers: [], text: [], box: [], area: [], spot: [], items: [], moved: false };
   for (const n of Object.keys(t.pieces || {}).sort((a, b) => a - b)) {
     const r = t.pieces[n];
     if (!isObj(r)) continue;
     if (typeof r.group === 'string') c.groups.set(r.group, r);
     else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); c.pics.get(k).push(r); }
-    else if (['text', 'box', 'area'].includes(r.kind) && Array.isArray(r.at)) c[r.kind].push(r); else continue;
+    else if (['text', 'box', 'area', 'spot'].includes(r.kind) && Array.isArray(r.at)) c[r.kind].push(r); else continue;
     if (r.hide || r.size || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
   }
   c.items = Object.keys(t.pictures || {}).sort((a, b) => a - b).filter((k) => isObj(t.pictures[k])).map((k) => ({ ...t.pictures[k], id: k }));
   for (const n of Object.keys(t.layers || {}).sort((a, b) => a - b)) { const l = t.layers[n]; if (typeof l?.put === 'string' && typeof l.over === 'string') c.layers.push({ put: layerRef(l.put, keysOf), over: l.over ? layerRef(l.over, keysOf) : null }); }
-  c.rules = c.groups.size + c.pics.size + c.text.length + c.box.length + c.area.length;
+  c.rules = c.groups.size + c.pics.size + c.text.length + c.box.length + c.area.length + c.spot.length;
   return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face ? c : null;
 }
 const near = (a, b, d) => Math.abs(a - b) <= d;
@@ -78,6 +81,10 @@ const holds = ([ax, ay, aw, ah], x, y, w, h) => x >= ax - 1 && y >= ay - 1 && x 
  * group or, but for its body (the character, which is never torn apart), what there is of it inside.
  */
 export function inArea(at, x, y, w, h, g = null) { const all = !!g?.box && holds(at, ...g.box); return all || (!g?.body && holds(at, x, y, w, h)); }
+/** Whether a spot has a thing: its middle is on it, and it isn't far larger (what the window is on). A text is told by where it is written from. */
+export const inSpot = ([ax, ay, aw, ah], x, y, w, h) => w <= aw + 24 && h <= ah + 24 && x + w / 2 >= ax && x + w / 2 < ax + aw && y + h / 2 >= ay && y + h / 2 < ay + ah;
+/** Whether a rule goes for the window as it now is. */
+export const forPart = (r, part) => !r.part || r.part === part;
 /**
  * What becomes of one thing a window draws, null for nothing: { dx, dy, hide, size, see, ... }. x and y are from the
  * window's corner: a text's are where it is written from (its middle when it is centred), the others' a corner.
@@ -90,13 +97,14 @@ export function ruleFor(c, kind, key, x, y, w = 0, h = 0, g = null) {
     if (r.hide) out.hide = true;
     if (r.size) out.size *= r.size / 100;
     if (typeof r.see === 'number') out.see *= r.see;
-    for (const k of ['flip', 'ink', 'edge', 'font', 'bold', 'face', 'say']) if (r[k] !== undefined && r.kind !== 'area') out[k] = r[k];
+    for (const k of ['flip', 'ink', 'edge', 'font', 'bold', 'face', 'say']) if (r[k] !== undefined && r.kind !== 'area' && r.kind !== 'spot') out[k] = r[k];
     if (/\/Bt[^/]*$/.test(r.pic || '')) out.button = true;
   };
   if (kind === 'picture') { for (const r of c.pics.get(key) || []) add(r); } else for (const r of c[kind]) {
     if (kind === 'text' ? near(r.at[0], x, 6) && near(r.at[1], y, 2) : near(r.at[0], x, 1) && near(r.at[1], y, 1) && (near(r.at[3], h, 1) || near(r.at[2], w, 1))) add(r);
   }
-  for (const r of c.area) if (inArea(r.at, x, y, w, h, g)) add(r);
+  for (const r of c.area) if (forPart(r, c.part) && inArea(r.at, x, y, w, h, g)) add(r);
+  if (!g) for (const r of c.spot) if (forPart(r, c.part) && inSpot(r.at, x, y, w, h)) { add(r); break; }
   const all = g && c.groups.get(g.name);
   if (all && !(all.apart && g.lamp)) {
     const k = (all.size || 100) / 100, dx = out?.dx || 0, dy = out?.dy || 0;

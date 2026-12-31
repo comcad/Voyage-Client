@@ -37,6 +37,8 @@ export class InventoryWin extends Win {
     this.newT = 0;
     this.layout();
   }
+  /** Which of the two it is, for a look that has them differently (kit/lookrules.js). */
+  get lookPart() { return this.full ? 'full' : 'small'; }
   onOpen() {
     let full = false;
     try { full = localStorage.getItem(`inventoryExpanded:${this.g.stats?.name}`) === '1'; } catch { /* storage blocked */ }
@@ -52,8 +54,9 @@ export class InventoryWin extends Win {
     this.mgr.fit(this);
   }
   layout() {
-    const W = this.W, full = this.full, right = full ? 583 : 155;
-    this.bg = full ? W.FullBackgrnd : W.backgrnd; this.w = full ? FULL_W : SMALL_W; this.h = 289;
+    const W = this.W, full = this.full;
+    this.bg = full ? W.FullBackgrnd : W.backgrnd; this.w = this.bg?._w || (full ? FULL_W : SMALL_W); this.h = this.bg?._h || 289;
+    const right = this.w - 20;
     if (full) this.first = 0;
     this.place(this.fullBtn, W.BtFull, right - 30, 6); this.place(this.smallBtn, W.BtSmall, right - 30, 6);
     this.place(this.gatherBtn, W.BtGather, right - 15, 6); this.place(this.sortBtn, W.BtSort, right - 15, 6);

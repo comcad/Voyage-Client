@@ -6,7 +6,7 @@
  * What was drawn where is kept from one frame to the next, so that a point on a moved thing is told to the window as the
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
-import { readPlaces, ruleFor, fontFor, wordsFor, isGround, versionFor, inLayers, GROUPS } from './lookrules.js';
+import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, GROUPS } from './lookrules.js';
 import { drawItem, layerOf } from '../login/login-art.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
@@ -92,7 +92,7 @@ export function beginPlaces(name, ctx, win, more = false) {
   const c = places?.get(name);
   if (!c) return;
   if (win && c.k !== 1) { ctx.save(); ctx.translate(win.tx ?? win.x, win.ty ?? win.y); ctx.scale(c.k, c.k); ctx.translate(-win.x, -win.y); }
-  cur = c; c.ctx = ctx; c.win = win; c.w = win?.w || 0; c.h = win?.h || 0; c.deep = win?.deep; c.m = ctx.getTransform(); c.drawn = (more && seen.get(win)) || [];
+  cur = c; c.ctx = ctx; c.win = win; c.w = win?.w || 0; c.h = win?.h || 0; c.part = win?.lookPart; c.deep = win?.deep; c.m = ctx.getTransform(); c.drawn = (more && seen.get(win)) || [];
   c.mine = !!win && c.layers.length > 0 && !queue;
   if (c.mine) beginLayers(ctx);
   c.wait = !!win && c.items.some((i) => layerOf(i) === 'back');
@@ -235,7 +235,7 @@ const names = picture && !ctx.shadowBlur ? FOR_ALL : KEPT, kept = new Array(name
   // (a part of a window drawn within a frame of its own, a list: the frame goes with it)
   ctx.rect = function (x, y, w, h) {
     const c = cur;
-    if (c?.win && c.ctx === ctx && c.area.length) { const b = from(c, x, y, w, h), r = ruleFor({ ...c, box: [] }, 'box', null, b.x, b.y, b.w, b.h); if (r) { x += r.dx / b.fx; y += r.dy / b.fy; } }
+    if (c?.win && c.ctx === ctx && (c.area.length || c.spot.length)) { const b = from(c, x, y, w, h), r = ruleFor({ ...c, box: [] }, 'box', null, b.x, b.y, b.w, b.h); if (r) { x += r.dx / b.fx; y += r.dy / b.fy; } }
     if (queue?.ctx === ctx) queue.path?.rect(x, y, w, h);
     N.rect(x, y, w, h);
   };
@@ -265,8 +265,10 @@ export function windowPoint(name, win, x, y, hold) {
       const b = all[i];
       if (!b.r?.hide && inside(b, lx, ly)) { if (dead && b.x === b.x0 && b.y === b.y0 && b.k === 1) break; to = b; } else if (b.r && !b.text && (b.r.hide ? b.r.button : b.r.dx || b.r.dy) && wasIn(b, lx, ly)) dead = true;
     }
-    if (!to?.r) for (const r of c.area) if (!r.hide && r.move && inside({ x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], w: r.at[2], h: r.at[3] }, lx, ly)) to = { x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], x0: r.at[0], y0: r.at[1], k: 1 };
-    if (to) dead = false; else dead ||= c.area.some((r) => (r.hide || r.move) && inside({ x: r.at[0], y: r.at[1], w: r.at[2], h: r.at[3] }, lx, ly));
+    if (!to?.r) for (const r of c.area) if (!r.hide && r.move && forPart(r, win.lookPart) && inside({ x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], w: r.at[2], h: r.at[3] }, lx, ly)) to = { x: r.at[0] + r.move[0], y: r.at[1] + r.move[1], x0: r.at[0], y0: r.at[1], k: 1 };
+    // (a slot, a row or a tab takes the mouse all over, with nothing in it too)
+    if (!to?.r) { const s = c.spot.find((r) => !r.hide && (r.move || r.room) && forPart(r, win.lookPart) && inside({ x: r.at[0] + (r.move?.[0] || 0) - (r.room || 0), y: r.at[1] + (r.move?.[1] || 0) - (r.room || 0), w: r.at[2] + 2 * (r.room || 0), h: r.at[3] + 2 * (r.room || 0) }, lx, ly)); if (s?.room) { lx = Math.max(s.at[0] + (s.move?.[0] || 0), Math.min(s.at[0] + (s.move?.[0] || 0) + s.at[2] - 1, lx)); ly = Math.max(s.at[1] + (s.move?.[1] || 0), Math.min(s.at[1] + (s.move?.[1] || 0) + s.at[3] - 1, ly)); } if (s) to = { x: s.at[0] + (s.move?.[0] || 0), y: s.at[1] + (s.move?.[1] || 0), x0: s.at[0], y0: s.at[1], k: 1 }; }
+    if (to) dead = false; else dead ||= [...c.area, ...c.spot].some((r) => forPart(r, win.lookPart) && (r.hide || r.move) && inside({ x: r.at[0], y: r.at[1], w: r.at[2], h: r.at[3] }, lx, ly));
   }
   if (hold !== undefined) held = { win, x0: to?.x || 0, y0: to?.y || 0, dx: to?.x0 || 0, dy: to?.y0 || 0, k: to?.k || 1 };
   if (to) { lx = (lx - to.x) / to.k + to.x0; ly = (ly - to.y) / to.k + to.y0; }

@@ -26,7 +26,6 @@ const EQUIP_CELLS = {
  */
 const PET_CELL = { pouchHp: [0, 0], potionHp: [1, 0], pouchMp: [2, 0], potionMp: [3, 0], pouch: [0, 1], magnet: [1, 1],
   ignore: [0, 2], scales: [1, 2], binocular: [2, 2], acc: [3, 2], boots: [0, 3], label: [2, 3], quote: [3, 3] };
-const PET_X = 175;
 /**
  * Voyage's own cell, for hit numbers made in the editor: a free place of the grid, seen only by who has a set. A set
  * isn't worn in a slot of the game's (it stays in the Cash tab), so the cell is no slot either: slotAt() never gives it,
@@ -39,17 +38,19 @@ export class EquipWin extends Win {
   constructor(mgr) {
     super(mgr, mgr.W.Equip.backgrnd, 420, 90);
     const E = mgr.W.Equip;
-    this.closePinned = true; this.closeBtn.x = 175 - 17;
+    this.closePinned = true; this.closeBtn.x = this.petX - 17;
     this.petOpen = false; this.petSel = 0;
-    this.petShow = this.button(E.BtPetEquipShow, 175 - 60, 283, () => this.togglePet());
-    this.petHide = this.button(E.BtPetEquipHide, 175 - 60, 283, () => this.togglePet());
-    this.petTabs = [E.BtPet1, E.BtPet2, E.BtPet3].map((n, k) => this.button(n, PET_X + 13 + 15 + k * 33, 148 + 13, () => { this.petSel = k; }));
+    this.petShow = this.button(E.BtPetEquipShow, this.petX - 60, (this.bg?._h || 304) - 21, () => this.togglePet());
+    this.petHide = this.button(E.BtPetEquipHide, this.petX - 60, (this.bg?._h || 304) - 21, () => this.togglePet());
+    this.petTabs = [E.BtPet1, E.BtPet2, E.BtPet3].map((n, k) => this.button(n, this.petX + 13 + 15 + k * 33, 148 + 13, () => { this.petSel = k; }));
     this.togglePet(false);
   }
+  /** Where the pet panel begins: the window's right edge (175, or a look's own width). */
+  get petX() { return this.bg?._w || 175; }
   frames() { return [...super.frames(), this.mgr.W.Equip.pet]; }
   togglePet(open = !this.petOpen) {
     this.petOpen = open;
-    this.w = open ? PET_X + 177 : 175;
+    this.w = this.petX + (open ? 177 : 0);
     this.petShow.visible = !open; this.petHide.visible = open;
   }
   /** The pet panel's cells for the chosen pet: [slot or potion kind, column, row]. */
@@ -58,8 +59,8 @@ export class EquipWin extends Win {
     return Object.entries(PET_CELL).map(([k, [c, r]]) => [k === 'pouchHp' ? -124 : k === 'pouchMp' ? -125 : k === 'potionHp' ? 'hp' : k === 'potionMp' ? 'mp' : S[k], c, r]);
   }
   slotAt(lx, ly) {
-    if (this.petOpen && lx >= PET_X) {
-      const c = Math.floor((lx - PET_X - 13) / 33), r = Math.floor((ly - 12) / 33);
+    if (this.petOpen && lx >= this.petX) {
+      const c = Math.floor((lx - this.petX - 13) / 33), r = Math.floor((ly - 12) / 33);
       return this.petCells().find(([, cc, rr]) => cc === c && rr === r)?.[0] || 0;
     }
     const c = Math.floor((lx - 5) / 33), r = Math.floor((ly - 35) / 33);
@@ -76,7 +77,7 @@ export class EquipWin extends Win {
   drawHits(ctx) {
     if (!hitSetsOf(this.g).length) return;
     const m = this.mgr, bg = m.image(m.W.Equip.backgrnd), on = wornHits(this.g)?.[1];
-    if (bg) for (const [from, to, h] of [[68, 0, 1], [79, 1, 10], [79, 11, 21]]) ctx.drawImage(bg, HIT_X, from, 32, h, HIT_X, HIT_Y + to, 32, h);
+    if (bg && this.petX === 175) for (const [from, to, h] of [[68, 0, 1], [79, 1, 10], [79, 11, 21]]) ctx.drawImage(bg, HIT_X, from, 32, h, HIT_X, HIT_Y + to, 32, h);
     ctx.fillStyle = '#7799aa';
     HIT_LABEL.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === 'X') ctx.fillRect(HIT_X + 2 + x, HIT_Y + 2 + y, 1, 1); });
     if (on && m.carry?.kind !== 'hits') m.drawIcon(ctx, m.icon(on.id), HIT_X, HIT_Y, on.id);
@@ -89,8 +90,8 @@ export class EquipWin extends Win {
     this.petTabs.forEach((b, k) => { b.visible = this.petOpen; b.enabled = k < Math.max(1, pets); b.forceState = k === this.petSel ? 'pressed' : null; });
     if (this.petOpen) {
       const panel = m.image(m.W.Equip.pet);
-      if (panel) ctx.drawImage(panel, PET_X, 0);
-      cells.push(...this.petCells().map(([s, c, r]) => [s, PET_X + 13 + c * 33, 12 + r * 33]));
+      if (panel) ctx.drawImage(panel, this.petX, 0);
+      cells.push(...this.petCells().map(([s, c, r]) => [s, this.petX + 13 + c * 33, 12 + r * 33]));
     }
     for (const [cell, x, y] of cells) {
       if (cell === 'hp' || cell === 'mp') {
@@ -157,7 +158,7 @@ export class EquipWin extends Win {
     if (c.tab === 5 && c.id === 5060000) { if (typeof slot === 'number' && slot < 0) this.g.useItemTag(c.slot, slot); return; }   // an Item Tag onto what you wear
     if (c.tab !== 1) return;
     const it = this.g.inventory[1][c.slot], cat = Math.floor((it?.id || 0) / 10000);
-    if (this.petOpen && lx >= PET_X) { if (it && typeof slot === 'number' && slot) this.g.equipPetCell(c.slot, it, slot, this.petSel); return; }
+    if (this.petOpen && lx >= this.petX) { if (it && typeof slot === 'number' && slot) this.g.equipPetCell(c.slot, it, slot, this.petSel); return; }
     if (cat >= 180 && cat <= 183) return;   // pet equipment goes in none of your own cells
     // a ring dropped on one of the ring cells goes into that one
     const col = Math.floor((lx - 5) / 33), row = Math.floor((ly - 35) / 33);
