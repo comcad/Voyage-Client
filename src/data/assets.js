@@ -63,6 +63,9 @@ function pictureVersion(canvas) {
   return v ? `?v=${v}` : '';
 }
 
+/** Where a picture is fetched from; "#1" after its name only tells one use of it from another (ui/kit/lookplaces.js). */
+function srcOf(base, canvas) { const file = canvas.replace(/#\d+$/, ''); return `${base}/${file}${file.startsWith('_sheets/') ? '' : pictureVersion(file)}`; }
+
 export class Assets {
   constructor(base = '/assets') {
     this.base = base;
@@ -115,7 +118,7 @@ export class Assets {
     // one that failed to load (a dropped connection) is tried again 5s later, three tries in all
     const retry = e?.err && e.tries < 3 && performance.now() - e.failedAt > 5000;
     if (!e || retry) {
-      e = { key: node._canvas, img: null, ready: false, tries: e?.tries || 0, src: `${this.base}/${node._canvas}${node._canvas.startsWith('_sheets/') ? '' : pictureVersion(node._canvas)}`, pri: this.waiting.length, started: false, sheet: node._canvas.startsWith('_sheets/') ? node : null };
+      e = { key: node._canvas, img: null, ready: false, tries: e?.tries || 0, src: srcOf(this.base, node._canvas), pri: this.waiting.length, started: false, sheet: node._canvas.startsWith('_sheets/') ? node : null };
       e.promise = new Promise((res) => { e.settle = res; });
       this.imgCache.set(node._canvas, e);
     }

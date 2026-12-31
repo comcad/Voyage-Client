@@ -16,13 +16,20 @@ const seen = new WeakMap(), t0 = performance.now();   // seen: window -> what it
 /** Reads a look's rules; resolves once every picture they are about is known. */
 export async function loadPlaces(all, assets) {
   const canvasesIn = (n, out = []) => { if (n && typeof n === 'object') { if (typeof n._canvas === 'string') out.push(n._canvas); for (const [k, v] of Object.entries(n)) if (k[0] !== '_') canvasesIn(v, out); } return out; };
-  const made = new Map();
+  const made = new Map(), keys = new Map(), whose = new Map(), done = new WeakSet();
+  /** One picture used for two pieces (a look's, the same on three buttons) is known by a name for each: a rule is for one of them. */
+  const apart = (n, pic) => {
+    if (!n || typeof n !== 'object' || done.has(n)) return;   // (a link to another piece is that piece)
+    done.add(n);
+    if (typeof n._canvas === 'string' && n._canvas.includes('_custom/')) { const k = n._canvas.replace(/#\d+$/, ''), of = whose.get(k) || []; if (!of.includes(pic)) of.push(pic); whose.set(k, of); const i = of.indexOf(pic); n._canvas = i ? `${k}#${i}` : k; }
+    for (const [k, v] of Object.entries(n)) if (k[0] !== '_') apart(v, pic);
+  };
   for (const [name, t] of Object.entries(all || {})) {
-    const keys = new Map();
     for (const pic of [...Object.values(t?.pieces || {}).map((r) => r?.pic), ...Object.values(t?.layers || {}).flatMap((l) => [l?.put, l?.over])]) {
       if (typeof pic !== 'string' || keys.has(pic)) continue;
       const cut = pic.indexOf('.img/') + 4, tree = cut > 4 ? await assets.json(pic.slice(0, cut)).catch(() => null) : null;
       let n = tree; for (const s of pic.slice(cut + 1).split('/')) n = n?.[s];
+      apart(n, pic);
       keys.set(pic, canvasesIn(n));
     }
     const c = readPlaces(t, (pic) => keys.get(pic) || []);
@@ -114,6 +121,10 @@ let live = null, hot = null;
 export const tabOf = (win) => (typeof win.tab === 'number' ? win.tab + 1 - (win.tabsFrom ?? 0) : undefined);
 export const tellLooks = (from) => { live = from; };
 const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? tabOf(c.win) : undefined, tabs: c.win?.tabCount, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+/** Whether a look has the pets' equipment on a page of the Equipment window, in place of a panel beside it. */
+export const petsOnPage = () => !!places?.get('EquipWin')?.petPage;
+/** Whether a look has tabs of its own on a window. */
+export const ownTabs = (name) => !!places?.get(name)?.items.some((i) => /^tab-/.test(i.does || ''));
 /** The bar's settings in a look (lookrules.js), null for none. */
 export const barOf = (name) => places?.get(name)?.bar || null;
 /** The one of a look's own at a point of the screen that does something when it is pressed, or null. */

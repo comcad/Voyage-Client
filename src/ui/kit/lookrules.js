@@ -69,15 +69,16 @@ export function readPlaces(t, keysOf) {
     const r = t.pieces[n];
     if (!isObj(r)) continue;
     if (typeof r.group === 'string') c.groups.set(r.group, r);
-    else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); if (!c.pics.get(k).includes(r)) c.pics.get(k).push(r); }
+    else if (typeof r.pic === 'string') for (const k of keysOf(r.pic)) { if (!c.pics.has(k)) c.pics.set(k, []); if (!c.pics.get(k).length) c.pics.get(k).push(r); }   // (one picture used for two things goes by the first rule there is for it, not by both)
     else if (['text', 'box', 'area', 'spot'].includes(r.kind) && Array.isArray(r.at)) c[r.kind].push(r); else continue;
     if (r.hide || r.size || r.hold || (pair(r.move) && (r.move[0] || r.move[1]))) c.moved = true;
   }
   c.items = Object.keys(t.pictures || {}).sort((a, b) => a - b).filter((k) => isObj(t.pictures[k])).map((k) => ({ ...t.pictures[k], id: k }));
   for (const n of Object.keys(t.layers || {}).sort((a, b) => a - b)) { const l = t.layers[n]; if (typeof l?.put === 'string' && typeof l.over === 'string') c.layers.push({ put: layerRef(l.put, keysOf), over: l.over ? layerRef(l.over, keysOf) : null }); }
   c.bar = readBar(t.bar);
+  c.petPage = t.pets === 'page';   // (the Equipment window: the pets' equipment on a page of the window, not beside it)
   c.rules = c.groups.size + c.pics.size + c.text.length + c.box.length + c.area.length + c.spot.length;
-  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face || c.bar ? c : null;
+  return c.rules || c.layers.length || c.items.length || c.k !== 1 || c.see !== 1 || c.face || c.bar || c.petPage ? c : null;
 }
 /** How far a thing kept at an edge of the screen is from where it is on a screen no wider than the bar; edge: { l, r }, how far the screen's ends are from the bar's. */
 export const heldBy = (hold, edge) => (edge && hold === 'left' ? edge.l : edge && hold === 'right' ? edge.r : 0);

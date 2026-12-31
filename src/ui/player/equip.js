@@ -4,6 +4,7 @@
 import { isScroll } from '../../data/data.js';
 import { sfx } from '../../data/audio.js';
 import { Win } from '../kit/win.js';
+import { ownTabs, petsOnPage } from '../kit/lookplaces.js';
 import { beginnerOf } from '../../data/jobs.js';
 import { hitSetsOf, isHitNumbers, wearHits, wornHits } from '../../combat/hit-numbers.js';
 
@@ -34,6 +35,12 @@ const PET_CELL = { pouchHp: [0, 0], potionHp: [1, 0], pouchMp: [2, 0], potionMp:
 const HIT_CELL = [4, 0], HIT_X = 5 + HIT_CELL[0] * 33, HIT_Y = 35 + HIT_CELL[1] * 33;
 /** Its label, in the small letters of the other cells' labels. */
 const HIT_LABEL = ['X..X.X.XXXXX', 'X..X.X...X..', 'XXXX.X...X..', 'X..X.X...X..', 'X..X.X...X..', '', 'X..X..XX....', 'XX.X.X..X...', 'X.XX.X..X...', 'X..X.X..X...', 'X..X..XX..X.'];
+/**
+ * A look can have the pets on a page of the window (its second tab) in place of the panel beside it. The page is as large
+ * as the window, its cells begin at its corner, and all three pets are on it: under the panel's own rows, which are of
+ * the chosen pet, there is a row for each with the pet itself, PET EQUIP and the two rings.
+ */
+const PAGE_OWN = ['acc', 'label', 'quote'], PAGE_ROW = 4;
 export class EquipWin extends Win {
   constructor(mgr) {
     super(mgr, mgr.W.Equip.backgrnd, 420, 90);
@@ -45,22 +52,40 @@ export class EquipWin extends Win {
     this.petTabs = [E.BtPet1, E.BtPet2, E.BtPet3].map((n, k) => this.button(n, this.petX + 13 + 15 + k * 33, 148 + 13, () => { this.petSel = k; }));
     this.togglePet(false);
   }
+  /** Whether the pets have a page, and then: which page is open, as any window with tabs tells of its own (kit/lookplaces.js). */
+  get paged() { return petsOnPage(); }
+  get tab() { return this.paged ? (this.petOpen ? 2 : 1) : undefined; }
+  get tabsFrom() { return 1; }
+  get tabCount() { return this.paged ? 2 : undefined; }
+  get lookPart() { return this.paged ? (this.petOpen ? 'pet' : 'worn') : undefined; }
+  setTab(n) { this.togglePet(n === 2); }
+  /** Where the pets' cells begin: on the panel beside the window, or on the page. */
+  get petLeft() { return this.paged ? 0 : this.petX; }
+  /** Whether a point is among the pets' things, and whether it can be among yours. */
+  onPets(lx) { return this.petOpen && lx >= this.petLeft; }
   /** Where the pet panel begins: the window's right edge (175, or a look's own width). */
   get petX() { return this.bg?._w || 175; }
   frames() { return [...super.frames(), this.mgr.W.Equip.pet]; }
   togglePet(open = !this.petOpen) {
     this.petOpen = open;
-    this.w = this.petX + (open ? 177 : 0);
-    this.petShow.visible = !open; this.petHide.visible = open;
+    this.w = this.petX + (open && !this.paged ? 177 : 0);
+    this.petTabs.forEach((b, k) => { if (this.paged) { b.x = 13; b.y = 12 + (PAGE_ROW + k) * 33; } });   // (on the page each is the pet's own cell: its ring when it is the chosen one)
+    const tabs = this.paged && ownTabs('EquipWin');   // (a look's own tabs go from page to page in place of the button)
+    this.petShow.visible = !open && !tabs; this.petHide.visible = open && !tabs;
   }
   /** The pet panel's cells for the chosen pet: [slot or potion kind, column, row]. */
   petCells() {
     const S = this.g.petSlots(this.petSel);
+    if (this.paged) return [...this.panelCells(S).filter(([k]) => !PAGE_OWN.some((o) => S[o] === k)),
+      ...[0, 1, 2].flatMap((k) => [[`pet${k}`, 0, PAGE_ROW + k], ...PAGE_OWN.map((o, i) => [this.g.petSlots(k)[o], i + 1, PAGE_ROW + k])])];
+    return this.panelCells(S);
+  }
+  panelCells(S) {
     return Object.entries(PET_CELL).map(([k, [c, r]]) => [k === 'pouchHp' ? -124 : k === 'pouchMp' ? -125 : k === 'potionHp' ? 'hp' : k === 'potionMp' ? 'mp' : S[k], c, r]);
   }
   slotAt(lx, ly) {
-    if (this.petOpen && lx >= this.petX) {
-      const c = Math.floor((lx - this.petX - 13) / 33), r = Math.floor((ly - 12) / 33);
+    if (this.onPets(lx)) {
+      const c = Math.floor((lx - this.petLeft - 13) / 33), r = Math.floor((ly - 12) / 33);
       return this.petCells().find(([, cc, rr]) => cc === c && rr === r)?.[0] || 0;
     }
     const c = Math.floor((lx - 5) / 33), r = Math.floor((ly - 35) / 33);
@@ -72,26 +97,28 @@ export class EquipWin extends Win {
     return slot && slot !== -14 && slot > -100 && this.g.inventory?.equipped?.[cash] ? cash : slot;
   }
   /** Whether (lx, ly) is on the cell of the hit numbers, for one who has any. */
-  onHits(lx, ly) { return lx >= HIT_X && lx < HIT_X + 32 && ly >= HIT_Y && ly < HIT_Y + 32 && hitSetsOf(this.g).length > 0; }
+  onHits(lx, ly) { return !(this.paged && this.petOpen) && lx >= HIT_X && lx < HIT_X + 32 && ly >= HIT_Y && ly < HIT_Y + 32 && hitSetsOf(this.g).length > 0; }
   /** The cell, made of the plain part of the ring cell under it (so it goes with a window drawn anew), and the set that is on. */
   drawHits(ctx) {
     if (!hitSetsOf(this.g).length) return;
     const m = this.mgr, bg = m.image(m.W.Equip.backgrnd), on = wornHits(this.g)?.[1];
     if (bg && this.petX === 175) for (const [from, to, h] of [[68, 0, 1], [79, 1, 10], [79, 11, 21]]) ctx.drawImage(bg, HIT_X, from, 32, h, HIT_X, HIT_Y + to, 32, h);
+    // (a window drawn anew has its own words on the cell)
     ctx.fillStyle = '#7799aa';
-    HIT_LABEL.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === 'X') ctx.fillRect(HIT_X + 2 + x, HIT_Y + 2 + y, 1, 1); });
+    if (this.petX === 175) HIT_LABEL.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === 'X') ctx.fillRect(HIT_X + 2 + x, HIT_Y + 2 + y, 1, 1); });
     if (on && m.carry?.kind !== 'hits') m.drawIcon(ctx, m.icon(on.id), HIT_X, HIT_Y, on.id);
   }
   body(ctx) {
-    this.drawHits(ctx);
+    const page = this.paged && this.petOpen;
+    if (!page) this.drawHits(ctx);
     const eq = this.g.inventory?.equipped || {}, m = this.mgr;
-    const cells = [...Object.entries(EQUIP_CELLS).map(([s, [c, r]]) => [s, 5 + c * 33, 35 + r * 33])];
+    const cells = page ? [] : [...Object.entries(EQUIP_CELLS).map(([s, [c, r]]) => [s, 5 + c * 33, 35 + r * 33])];
     const pets = this.g.myPets().length;
     this.petTabs.forEach((b, k) => { b.visible = this.petOpen; b.enabled = k < Math.max(1, pets); b.forceState = k === this.petSel ? 'pressed' : null; });
     if (this.petOpen) {
       const panel = m.image(m.W.Equip.pet);
-      if (panel) ctx.drawImage(panel, this.petX, 0);
-      cells.push(...this.petCells().map(([s, c, r]) => [s, this.petX + 13 + c * 33, 12 + r * 33]));
+      if (panel) ctx.drawImage(panel, this.petLeft, 0);
+      cells.push(...this.petCells().map(([s, c, r]) => [s, this.petLeft + 13 + c * 33, 12 + r * 33]));
     }
     for (const [cell, x, y] of cells) {
       if (cell === 'hp' || cell === 'mp') {
@@ -103,11 +130,13 @@ export class EquipWin extends Win {
         if (pouch === false && this.g.myPets()[0]) this.g.clearPetPotion(cell);
         continue;
       }
+      if (/^pet/.test(cell)) { const id = this.g.petsOf(this.g.player.id)[cell[3]]?.id; if (id) m.drawIcon(ctx, m.icon(id), x, y, id); continue; }
       const slot = this.shown(Number(cell)), it = eq[slot];
       if (!it || (m.carry?.tab === 'equip' && m.carry.slot === slot)) continue;
       m.drawIcon(ctx, m.icon(it.id), x, y, it.id);
       m.drawLockMark(ctx, it, x, y);
     }
+    if (page) return;
     // cells that can't be used now are tinted red, and so is a worn item whose requirements you no longer meet
     ctx.fillStyle = 'rgba(255,0,0,0.25)';
     for (const cell of this.unusable(eq)) { const [c, r] = EQUIP_CELLS[cell]; ctx.fillRect(5 + c * 33, 35 + r * 33, 32, 32); }
@@ -158,7 +187,7 @@ export class EquipWin extends Win {
     if (c.tab === 5 && c.id === 5060000) { if (typeof slot === 'number' && slot < 0) this.g.useItemTag(c.slot, slot); return; }   // an Item Tag onto what you wear
     if (c.tab !== 1) return;
     const it = this.g.inventory[1][c.slot], cat = Math.floor((it?.id || 0) / 10000);
-    if (this.petOpen && lx >= this.petX) { if (it && typeof slot === 'number' && slot) this.g.equipPetCell(c.slot, it, slot, this.petSel); return; }
+    if (this.onPets(lx)) { const k = [0, 1, 2].find((n) => PAGE_OWN.some((o) => this.g.petSlots(n)[o] === slot)); if (it && typeof slot === 'number' && slot) this.g.equipPetCell(c.slot, it, slot, this.paged ? k ?? this.petSel : this.petSel); return; }
     if (cat >= 180 && cat <= 183) return;   // pet equipment goes in none of your own cells
     // a ring dropped on one of the ring cells goes into that one
     const col = Math.floor((lx - 5) / 33), row = Math.floor((ly - 35) / 33);
