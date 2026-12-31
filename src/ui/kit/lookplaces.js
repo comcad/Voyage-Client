@@ -7,7 +7,7 @@
  * point it thinks that thing is at (windowPoint): the windows know nothing of any of this.
  */
 import { readPlaces, ruleFor, forPart, fontFor, wordsFor, isGround, versionFor, inLayers, moveOf, GROUPS } from './lookrules.js';
-import { drawItem, boxOf, isShown, DOES, layerOf } from '../login/login-art.js';
+import { drawItem, boxOf, isShown, DOES, MENUS, menuMore, layerOf } from '../login/login-art.js';
 
 let versions = null;   // (every window named in the look, those with nothing to do as well)
 let places = null, cur = null, held = null;
@@ -110,7 +110,7 @@ export function endPlaces() {
   const c = cur;
   group = null;
   if (!c) return;
-  if (c.win) { if (c.wait) { c.wait = false; items(c, 'back'); } items(c, 'front'); c.win.last?.(c.ctx); seen.set(c.win, c.drawn); }
+  if (c.win) { if (c.wait) { c.wait = false; items(c, 'back'); } items(c, 'front'); c.win.last?.(c.ctx); for (const m of MENUS) items(c, m); seen.set(c.win, c.drawn); }
   if (c.win && queue) queue.wins.add(c.win);
   cur = null;
   if (c.mine) endLayers();
@@ -121,7 +121,7 @@ let live = null, hot = null;
 /** Which of a window's tabs is open, the first being 1 (tabsFrom: what the window calls its first). */
 export const tabOf = (win) => (typeof win.tab === 'number' ? win.tab + 1 - (win.tabsFrom ?? 0) : undefined);
 export const tellLooks = (from) => { live = from; };
-const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? tabOf(c.win) : undefined, tabs: c.win?.tabCount, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? tabOf(c.win) : undefined, tabs: c.win?.tabCount, on: live?.on, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
 /** Whether a look has the pets' equipment on a page of the Equipment window, in place of a panel beside it. */
 export const petsOnPage = () => !!places?.get('EquipWin')?.petPage;
 /** Whether a look has tabs of its own on a window. */
@@ -129,13 +129,13 @@ export const ownTabs = (name) => !!places?.get(name)?.items.some((i) => /^tab-/.
 /** The bar's settings in a look (lookrules.js), null for none. */
 export const barOf = (name) => places?.get(name)?.bar || null;
 /** The one of a look's own at a point of the screen that does something when it is pressed, or null. */
-export function ownAt(name, win, x, y) {
+export function ownAt(name, win, x, y, inMenu = false) {
   const c = places?.get(name);
   if (!c?.items.some((i) => i.does)) return null;
   const lx = (x - (win.tx ?? win.x)) / c.k, ly = (y - (win.ty ?? win.y)) / c.k, V = viewOn({ ...c, name, win, w: win.w, h: win.h, edge: win.edge });
   for (let n = c.items.length - 1; n >= 0; n--) {
     const i = c.items[n];
-    if (!i.does || !isShown(i, V)) continue;
+    if (!i.does || (inMenu && !MENUS.includes(i.at)) || !isShown(i, V)) continue;
     const b = boxOf(c.ctx || pen(), i, performance.now() - t0, V);
     if (b && lx >= b.x && ly >= b.y && lx < b.x + b.w && ly < b.y + b.h) return { ...i, name, box: b, win };
   }
@@ -147,6 +147,8 @@ export function ownDoing(name, win, does) {
   for (const i of c?.items || []) if (i.does === does && isShown(i, V)) { const box = boxOf(c.ctx || pen(), i, performance.now() - t0, V); if (box) return { ...i, name, box, win }; }
   return null;
 }
+/** How much taller one of the bar's menus is for what a look has in it. */
+export const moreOf = (name, at, h) => { const c = places?.get(name); return c?.items.some((i) => i.at === at) ? menuMore(pen(), c.items, at, h) : 0; };
 /** What a look has one of the game's own buttons do instead of what it is for: { does, win }, or null. */
 export function doingOf(name, win, button) {
   const key = button?.anims.normal?.node?._canvas, r = key && places?.get(name)?.pics.get(key)?.find((x) => x.does && forPart(x, win?.lookPart));

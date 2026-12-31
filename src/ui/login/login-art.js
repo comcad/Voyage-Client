@@ -20,7 +20,7 @@ export const DOES = ['inventory', 'equip', 'stat', 'skill', 'quest', 'questalarm
 export const WHEN = ['typing', 'log', 'slots', 'noslots', 'chat-all', 'chat-party', 'chat-buddy', 'chat-guild', 'not-chat-all', 'not-chat-party', 'not-chat-buddy', 'not-chat-guild', 'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'not-tab-1', 'not-tab-2', 'not-tab-3', 'not-tab-4', 'not-tab-5', 'not-tab-6'];
 /** Whether one of a look's own is there to see: V.part and V.tab are which way its window is and which of its tabs is open. */
 export function isShown(item, V) {
-  if (item.hide || (item.part && V.part && item.part !== V.part)) return false;
+  if (item.hide || (item.part && V.part && item.part !== V.part) || (MENUS.includes(item.at) && !V.on?.[item.at])) return false;
   const w = item.when, tab = /^(not-)?tab-(\d)$/.exec(w || '');
   if (tab && V.tabs && Number(tab[2]) > V.tabs) return false;   // (a tab this window hasn't got now)
   if (tab && V.live?.when) return (V.tab === Number(tab[2])) !== !!tab[1];
@@ -95,8 +95,9 @@ export function boxOf(ctx, item, t, V = PLAIN) {
     ctx.restore();
   } else { const f = frameOf(item, t); if (!f) return null; w = f._w * k; h = f._h * k; }
   if (item.align === 'center') x -= w / 2; else if (item.align === 'right') x -= w;
-  const e = V.edge;
-  if (item.hold === 'across') { if (e) { x += e.l; w = V.w + e.r - (item.x || 0) - x; } else w = V.w - 2 * x; } else if (e && item.hold) { const by = { left: [e.l, 0], right: [e.r, 0], log: e.log, line: e.line }[item.hold]; if (by) { x += by[0]; y += by[1]; } }
+  const on = V.on?.[item.at], e = on ? null : V.edge;
+  if (on) { x += on[0]; y += on[1]; }
+  if (on) { /* (it goes with its menu) */ } else if (item.hold === 'across') { if (e) { x += e.l; w = V.w + e.r - (item.x || 0) - x; } else w = V.w - 2 * x; } else if (e && item.hold) { const by = { left: [e.l, 0], right: [e.r, 0], log: e.log, line: e.line }[item.hold]; if (by) { x += by[0]; y += by[1]; } }
   // one that drifts comes in again at the other side
   const round = (v, by, size, all) => { if (!by) return v; const span = all + size, p = (v + size + by * t / 1000) % span; return (p < 0 ? p + span : p) - size; };
   if (Array.isArray(item.drift)) { x = round(x, item.drift[0], w, V.w); y = round(y, item.drift[1], h, V.h); }
@@ -135,7 +136,30 @@ export function drawBehind(ctx, s, image, V = PLAIN) {
   const img = s.back && image(s.back);
   if (img) drawFit(ctx, img, s.fit, V.w, V.h);
 }
-export const layerOf = (i) => (i.at === 'front' || i.at === 'sky' ? i.at : 'back');
+export const layerOf = (i) => (i.at === 'front' || i.at === 'sky' || MENUS.includes(i.at) ? i.at : 'back');
+/** The bar's menus: what is at one of them is counted from its corner, and there while it is open (V.on: { menu: [x, y] }). */
+export const MENUS = ['menu', 'shortcut'];
+const FOOT = 12, ROW = 26;   // (what is under a menu's last row, and from one row to the next)
+/** How much taller a menu h high gets for what a look has in it. */
+export function menuMore(ctx, items, at, h, V = PLAIN) {
+  const low = Math.max(0, ...items.filter((i) => i.at === at && !i.hide).map((i) => { const b = boxOf(ctx, i, 0, { ...V, on: null }); return b ? b.y + b.h : 0; }));
+  return Math.max(0, Math.ceil((low - (h - FOOT)) / ROW)) * ROW;
+}
+const taller = new WeakMap();
+/** A menu's background that much taller: its last row over again. */
+export function menuGrown(img, more) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, cut = h - FOOT - 4;
+  if (!more || !w || cut < ROW) return img;
+  let c = taller.get(img);
+  if (c?.height === h + more) return c;
+  c = Object.assign(document.createElement('canvas'), { width: w, height: h + more }); c.lookKey = img.lookKey;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, cut, 0, 0, w, cut);
+  for (let y = 0; y < more; y += ROW) g.drawImage(img, 0, cut - ROW, w, ROW, 0, cut + y, w, ROW);
+  g.drawImage(img, 0, cut, w, h - cut, 0, cut + more, w, h - cut);
+  taller.set(img, c);
+  return c;
+}
 export const drawItems = (ctx, s, layer, t, image, V = PLAIN, each = (i, draw) => draw()) => { for (const i of s.pictures) if (layerOf(i) === layer) each(i, () => drawItem(ctx, i, t, image, V)); };
 /** Whether anything of a screen moves by itself. */
 export const moves = (s) => !!s && s.pictures.some((i) => i.drift || i.bob || Object.keys(i.frames || {}).length > 1);

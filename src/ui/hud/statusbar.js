@@ -1,4 +1,5 @@
-import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, lightOwn, tabOf } from '../kit/lookplaces.js';
+import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, moreOf, lightOwn, tabOf } from '../kit/lookplaces.js';
+import { MENUS, menuGrown } from '../login/login-art.js';
 import { heldBy } from '../kit/lookrules.js';
 import { drawParts } from '../../characters/character.js';
 import { typedIn } from '../kit/look.js';
@@ -96,7 +97,7 @@ export class StatusBar {
     this.slides = {}; this.grayW = {}; this.clock = 0;
     this.look = null; this.cg = chatFor(CHAT_W); this.chatShow = 'all'; this.eased = {};
     const bar = this;
-    tellLooks({ get words() { return bar.words(); }, get parts() { return bar.eased; }, when: (k) => bar.isSo(k), me: (...a) => bar.drawMe(...a), blinks: (does) => bar.blinksOn(does) });
+    tellLooks({ get on() { return bar.menuAt(); }, get words() { return bar.words(); }, get parts() { return bar.eased; }, when: (k) => bar.isSo(k), me: (...a) => bar.drawMe(...a), blinks: (does) => bar.blinksOn(does) });
   }
 
   async load() {
@@ -493,10 +494,20 @@ export class StatusBar {
     const buttons = MENU_ITEMS[name].map((b, i) => new WzButton(W[b], x + bx, y + by + i * 26, () => {
       sfx.play('UI/BtMouseClick'); this.menu = null; this.menuAction(b);
     }));
-    this.menu = { name, x, y, bg, buttons };
+    this.menu = { name, x, y, bg, buttons, more: 0 };
+    this.growMenu();
     sfx.play(name === 'GameMenu' ? 'UI/DlgNotice' : 'UI/MenuUp');
   }
 
+  /** Which of its menus is open for a look, and where it is on the bar. */
+  menuAt() { const m = this.menu; return m ? { [m.name === 'GameMenu' ? 'menu' : 'shortcut']: [m.x, m.y - this.y + 529] } : null; }
+  /** A menu a look has something of its own in is as tall as that needs; it grows upwards. */
+  growMenu() {
+    const m = this.menu, by = moreOf(this.lookName, m.name === 'GameMenu' ? 'menu' : 'shortcut', m.bg._h) - m.more;
+    if (!by) return;
+    m.more += by; m.y -= by;
+    for (const b of m.buttons) b.y -= by;
+  }
   menuAction(b) {
     const g = this.game;
     switch (b) {
@@ -627,7 +638,7 @@ export class StatusBar {
   /** Canvas-space pointer events from Game. Returns true when the UI took the event. */
   pointer(type, x, y) {
     if (settings.mobileUi) return false;   // hidden for MOBILE UI
-    const own = this.menuOver(...this.lookAt(x, y)) ? null : this.ownAt(x, y), at = { x, y };
+    const own = this.ownAt(x, y, this.menuOver(...this.lookAt(x, y))), at = { x, y };
     [x, y] = this.lookAt(x, y, type !== 'down' && !!this.pressed);
     if (type !== 'move') this.pressed = type === 'down';
     this.mouse = { x, y };
@@ -641,7 +652,7 @@ export class StatusBar {
       this.hovered = null;
       const press = type === 'up' && this.ownDown?.id === own.id;
       if (type === 'up') this.ownDown = null;
-      if (press) this.doOwn(own, at);
+      if (press) { if (MENUS.includes(own.at)) this.menu = null; this.doOwn(own, at); }
       return true;
     }
     if (type === 'up') this.ownDown = null;
@@ -725,7 +736,7 @@ export class StatusBar {
 
   inMenu(x, y) {
     const m = this.menu;
-    return !!m && x >= m.x && x < m.x + m.bg._w && y >= m.y && y < m.y + m.bg._h;
+    return !!m && x >= m.x && x < m.x + m.bg._w && y >= m.y && y < m.y + m.bg._h + m.more;
   }
 
   /** Whether a menu that is open is over a point: it comes before what a look has there. */
@@ -733,7 +744,7 @@ export class StatusBar {
 
   contains(x, y) { return !settings.mobileUi && (!!this.ownAt(x, y) || this.hit(...this.lookAt(x, y))); }
   /** The look's own thing to press at a point of the screen, or null. */
-  ownAt(x, y) { return this.hidden ? null : ownAt(this.lookName, this.lookWin, x, y); }
+  ownAt(x, y, inMenu = false) { return this.hidden ? null : ownAt(this.lookName, this.lookWin, x, y, inMenu); }
   /** Does what one of a look's own, or a button of the game it gave something else to do, is for (login-art.js, DOES), on the bar or in a window; at: where it was pressed. */
   doOwn(item, at = null) {
     const g = this.game, k = item.does, m = MENU[OPENS[k]];
@@ -902,8 +913,9 @@ export class StatusBar {
   drawMenus(ctx) {
     if (this.targetMenu) this.drawTargetMenu(ctx);
     if (this.menu) {
+      this.growMenu();
       const m = this.menu, mbg = this.assets.image(m.bg);
-      if (mbg) ctx.drawImage(mbg, m.x, m.y);
+      if (mbg) ctx.drawImage(m.more ? menuGrown(mbg, m.more) : mbg, m.x, m.y);
       for (const b of m.buttons) b.draw(ctx, this.assets);
     }
   }
