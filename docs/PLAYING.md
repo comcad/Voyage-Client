@@ -103,7 +103,7 @@ Plug it in and press a button. The left stick moves you.
 
 ## Other languages
 
-If the server has any, the game starts in your browser's language by itself. **System Options**, **Language** changes it. Adding `?lang=pt-BR` to the address does too.
+If the server has any, the game starts in the one its owner published last. **System Options**, **Language** changes it, back to English too, and your choice is kept. Adding `?lang=pt-BR` to the address does too.
 
 ## GMs
 
