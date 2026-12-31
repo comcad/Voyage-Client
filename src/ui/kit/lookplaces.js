@@ -124,7 +124,7 @@ export const tabOf = (win) => (typeof win.tab === 'number' ? win.tab + 1 - (win.
 /** The page of a look's own that is open on a window in place of one of its tabs, 0 for none; the window turning to another tab ends it. */
 export const pageOf = (win) => (win.ownPage && win.ownPage.tab === win.tab ? win.ownPage.n : 0);
 export const tellLooks = (from) => { live = from; };
-const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? (pageOf(c.win) ? 0 : tabOf(c.win) ?? 1) : undefined, page: c.win ? pageOf(c.win) : 0, tabs: c.win?.tabCount, on: live?.on, live: live && { words: live.words, parts: live.parts, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
+const viewOn = (c) => ({ w: c.w, h: c.h, edge: c.edge, part: c.win?.lookPart, tab: c.win ? (pageOf(c.win) ? 0 : tabOf(c.win) ?? 1) : undefined, page: c.win ? pageOf(c.win) : 0, tabs: c.win?.tabCount, on: live?.on, live: live && { words: live.words, parts: live.parts, value: live.value, part: live.part, icon: live.icon, when: live.when, me: live.me, hot: (i) => (hot?.name === c.name && hot.id === i.id ? (hot.down ? 'down' : 'over') : live.blinks?.(i.does) ? 'over' : null) } });
 /** Whether a look has the pets' equipment on a page of the Equipment window, in place of a panel beside it. */
 export const petsOnPage = () => !!places?.get('EquipWin')?.petPage;
 /** Whether a look has tabs of its own on a window. */

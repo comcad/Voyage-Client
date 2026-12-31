@@ -1,3 +1,4 @@
+import { valueOf, partOf, iconOf } from '../kit/lookvalues.js';
 import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, moreOf, lightOwn, tabOf } from '../kit/lookplaces.js';
 import { MENUS, menuGrown } from '../login/login-art.js';
 import { heldBy } from '../kit/lookrules.js';
@@ -97,7 +98,8 @@ export class StatusBar {
     this.slides = {}; this.grayW = {}; this.clock = 0;
     this.look = null; this.cg = chatFor(CHAT_W); this.chatShow = 'all'; this.eased = {};
     const bar = this;
-    tellLooks({ get on() { return bar.menuAt(); }, get words() { return bar.words(); }, get parts() { return bar.eased; }, when: (k) => bar.isSo(k), me: (...a) => bar.drawMe(...a), blinks: (does) => bar.blinksOn(does) });
+    this.tells = { value: (k) => valueOf(bar.game, k), part: (k) => partOf(bar.game, k), icon: (ctx, k) => { const n = iconOf(bar.game, k); if (!n) return; if (bar.assets.image(n)) bar.game.windows.drawIcon(ctx, n, 0, 0); else bar.assets.preload([n]); } };   // (what a look's own can show: lookvalues.js)
+    tellLooks({ get on() { return bar.menuAt(); }, get words() { return bar.words(); }, get parts() { return bar.eased; }, ...bar.tells, when: (k) => bar.isSo(k), me: (...a) => bar.drawMe(...a), blinks: (does) => bar.blinksOn(does) });
   }
 
   async load() {

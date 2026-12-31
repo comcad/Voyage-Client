@@ -11,7 +11,8 @@
  * One on a window or the bar can also have hold: 'left', 'right' (kept at that edge of the screen), 'across' (from edge to edge, x from
  * both), 'log' or 'line' (goes with the chat log, or the line typed in); align: 'center' or 'right' (x is its middle or its right end);
  * shows: 'hp', 'mp' or 'exp' (only as much of it, from the left, as there is of that) or 'me' (the character, standing at x, y); in a text
- * {name}, {level}, {job}... (WORDS); glyphs: { 0: a picture... } with gap, a text written with pictures (GLYPHS); does: what a click on it
+ * {name}, {level}, {job}... (WORDS) or any of the game's values by its name, {party.1.name}, which `shows` can have too for a bar, or
+ * after 'icon:' for its picture (32 across); glyphs: { 0: a picture... } with gap, a text written with pictures (GLYPHS); does: what a click on it
  * does (DOES), with over and down, its pictures under the mouse and pressed; when: only shown while that is so (WHEN); and part: 'small' or 'full', only while its window is that way.
  */
 export const W = 800, H = 600;
@@ -29,8 +30,10 @@ export function isShown(item, V) {
 }
 /** The names of glyphs in a look for the signs that can't be one there. */
 export const GLYPHS = { '/': 'slash', '.': 'dot', '%': 'percent', '[': 'open', ']': 'close', ',': 'comma', ' ': 'space' };
+/** Whether an item is the picture of something of the game's: shows: 'icon:' and what (the client's ui/kit/lookvalues.js). */
+export const isIcon = (item) => typeof item.shows === 'string' && item.shows.startsWith('icon:');
 /** A text with what it tells put in; `live.words`: { name: text }. */
-export const saysNow = (text, live) => text.replace(/\{([a-z]+%?)\}/g, (all, k) => (live?.words && live.words[k] !== undefined ? String(live.words[k]) : all));
+export const saysNow = (text, live) => text.replace(/\{([a-z]+%?|[a-z]+(?:\.[a-z0-9]+)+%?)\}/g, (all, k) => { const v = live?.words?.[k] ?? (k.includes('.') ? live?.value?.(k) : undefined); return v === undefined ? all : String(v); });
 const glyphsOf = (item, text) => [...text].map((ch) => item.glyphs[GLYPHS[ch] || ch]).filter(Boolean), gapOf = (item) => item.gap ?? 1;
 /**
  * The screen a login is drawn on: { w, h, z, ox, oy, plain }. It is 800x600 unless it has a `size` ([across, down]) of
@@ -87,7 +90,7 @@ const fontOf = (item) => `${item.bold ? 'bold ' : ''}${item.font || 14}px "${ite
 export function boxOf(ctx, item, t, V = PLAIN) {
   const k = (item.size || 100) / 100;
   let w = 0, h = 0, x = item.x || 0, y = item.y || 0;
-  if (item.shows === 'me') { w = 60 * k; h = 80 * k; x -= w / 2; y -= h; }
+  if (item.shows === 'me') { w = 60 * k; h = 80 * k; x -= w / 2; y -= h; } else if (isIcon(item)) { w = h = 32 * k; }
   else if (item.glyphs && typeof item.text === 'string') { const g = glyphsOf(item, saysNow(item.text, V.live)); w = g.reduce((n, f) => n + f._w + gapOf(item), 0) * k; h = Math.max(1, ...g.map((f) => f._h)) * k; }
   else if (typeof item.text === 'string' && item.text) {
     ctx.save(); ctx.font = fontOf(item);
@@ -110,7 +113,8 @@ export function drawItem(ctx, item, t, image, V = PLAIN) {
   const b = boxOf(ctx, item, t, V), k = (item.size || 100) / 100;
   if (!b || !isShown(item, V)) return;
   if (item.shows === 'me') { V.live?.me?.(ctx, b.x + b.w / 2, b.y + b.h, k, item); return; }
-  const part = item.shows ? Math.max(0, Math.min(1, V.live?.parts?.[item.shows] ?? 1)) : 1, hot = V.live?.hot?.(item);
+  if (isIcon(item)) { ctx.save(); ctx.globalAlpha *= item.see ?? 1; ctx.translate(b.x, b.y); ctx.scale(k, k); V.live?.icon?.(ctx, item.shows.slice(5)); ctx.restore(); return; }
+  const part = item.shows ? Math.max(0, Math.min(1, V.live?.parts?.[item.shows] ?? (item.shows.includes('.') ? V.live?.part?.(item.shows) : null) ?? 1)) : 1, hot = V.live?.hot?.(item);
   ctx.save();
   ctx.globalAlpha *= item.see ?? 1;
   ctx.translate(b.x, b.y);
