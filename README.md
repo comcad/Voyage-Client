@@ -169,6 +169,16 @@ Open `http://<host>:3000`, log in, and pick a channel and a character. 🎮
 
 On a supported browser, install Voyage Client from the browser's **Install app** or **Add to Home Screen** option. Installation requires HTTPS, or `localhost` during development. The service worker caches the app shell for launch, but playing still requires a connection to Voyage-Client, Voyage-Server and the game assets; gameplay is not available offline.
 
+## 📚 Documentation
+
+The guides are in [`docs/`](docs/README.md):
+
+| | |
+|---|---|
+| **Running it** | [Installing](docs/INSTALL.md) · [Settings](docs/SETTINGS.md) · [Putting it on the internet](docs/HOSTING.md) · [When something goes wrong](docs/TROUBLESHOOTING.md) |
+| **Playing** | [Keys, chat, options, controllers, phones, languages](docs/PLAYING.md) |
+| **Changing it** | [What you can change, and where](docs/MAKING-THINGS.md) · [The assets and the customs folder](docs/ASSETS.md) · [How it works](docs/HOW-IT-WORKS.md) · [Changing the code](docs/DEVELOPING.md) |
+
 ## ⚙️ Settings
 
 `conf/client.conf` (TOML) holds every setting. The server creates it from the tracked `conf/client.conf.dist` on first start; that template documents each key and its default. `client.conf` is gitignored, so your settings stay local.
@@ -274,6 +284,7 @@ Voyage-Client/
 │       │   └── cashshop/ # the Cash Shop window by subject (answers, catalog, buying, preview, drawing, input), its dialogs
 │       ├── events/       # Carnival, Dojo, Pyramid, minigames, Rock-Paper-Scissors
 │       └── mobile/       # MOBILE UI and touch controls
+├── docs/                 # the guides
 ├── conf/
 │   ├── client.conf.dist  # settings template; server.js creates client.conf from it
 │   └── client.conf       # your local config (gitignored)
