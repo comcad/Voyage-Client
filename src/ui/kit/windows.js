@@ -149,11 +149,13 @@ export class WindowManager {
       if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Enter') holder.key?.(e); }
       return;
     }
-    const top = this.modal || (this.order[this.order.length - 1]?.key && e.key === 'Escape' ? this.order[this.order.length - 1] : null);
+    // (`key` is a window's own keys only when it is a function: the Quest Helper's is a name it keeps its list under)
+    const last = this.order[this.order.length - 1];
+    const top = this.modal || (e.key === 'Escape' && typeof last?.key === 'function' ? last : null);
     if (!top) return;
     if (this.skin?.(top) && e.target?.closest?.('.mhud')) return;   // MOBILE UI's own boxes take their keys
     const typing = e.target instanceof HTMLInputElement;
-    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); top.key?.(e); return; }
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (typeof top.key === 'function') top.key(e); return; }
     if (!typing && top === this.modal && top.keys?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // a dialog's own keys (arrows, Tab)
     if (!typing && this.modal) e.stopImmediatePropagation();   // no walking or attacking under a dialog
   }

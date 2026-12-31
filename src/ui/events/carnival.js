@@ -41,6 +41,7 @@ export class CarnivalWin extends Win {
     const M = mgr.W.MonsterCarnival;
     super(mgr, M.backgrnd, saved.x ?? 11, saved.y ?? 24);
     this.buttons = []; this.closeBtn = null; this.M = M; this.w = W; this.h = FOLDED_H; this.dragH = 22;
+    this.keepOnEscape = true;   // it isn't among the windows Esc closes
     this.rows = [[], [], []]; this.tab = saved.tab >= 0 && saved.tab <= 2 ? saved.tab : 0;
     this.expanded = false; this.lock = false; this.sel = 0; this.timer = FOLD_MS;
     this.mine = [0, 0]; this.teams = [[0, 0], [0, 0]]; this.myTeam = 0; this.summons = []; this.last = '';
@@ -92,8 +93,8 @@ export class CarnivalWin extends Win {
     if (this.side && this.mgr.order.includes(this.side)) { this.mgr.close(this.side); this.side = null; return; }
     this.side = this.mgr.show(new CarnivalSideWin(this.mgr, this), null);
   }
-  /** Tab, and F1-F12 for a row of this tab; both taken by the window while it is up. */
-  key(k) {
+  /** Tab, and F1-F12 for a row of this tab; both taken by the window while it is up (Esc isn't: it closes what else is open). */
+  take(k) {
     if (k === 'Tab') { if (this.expanded) this.tab = (this.tab + 1) % 3; sfx.play('UI/Tab'); this.selectTab(this.tab); return true; }
     const m = /^F(\d+)$/.exec(k), n = m ? Number(m[1]) : 0;
     if (n < 1 || n > 12) return false;
@@ -183,7 +184,7 @@ export class CarnivalWin extends Win {
 class CarnivalSideWin extends Win {
   constructor(mgr, main) {
     super(mgr, main.M.backgrnd2, main.x + 157, main.y);
-    this.buttons = []; this.closeBtn = null; this.main = main; this.first = 0; this.dragH = 0;
+    this.buttons = []; this.closeBtn = null; this.main = main; this.first = 0; this.dragH = 0; this.keepOnEscape = true;
   }
   scrollTo(i) { const n = this.main.summons.length, max = n > 5 ? n - 5 : 0; this.first = Math.max(0, Math.min(max, i < 0 ? max : i)); }
   wheel(dy) { const n = this.main.summons.length; this.first = Math.max(0, Math.min(n > 5 ? n - 5 : 0, this.first + Math.sign(dy))); }

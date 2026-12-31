@@ -562,7 +562,7 @@ export class CarnivalField extends CarnivalWaitField {
       : fill('[%s] of Team [%s] has quit the Monster Carnival.', tn, name);
     this.game.hud?.message(t, CHAT_COLOR.error);
   }
-  key(k) { return this.win && this.game.windows.order.includes(this.win) ? this.win.key(k) : false; }
+  key(k) { return this.win && this.game.windows.order.includes(this.win) ? this.win.take(k) : false; }
 }
 
 /**

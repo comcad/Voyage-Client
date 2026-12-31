@@ -59,18 +59,21 @@ export const MESO_ID = 2147483647;
 
 /**
  * Calls fn every ms while the page is hidden, on a worker's beat: a hidden page gets no frames, and browsers slow its
- * own timers to one a second or less.
+ * own timers to one a second or less. Some give a window that others cover no frames either and don't say it is hidden:
+ * `still` tells of that (no frame for a while).
  */
-function whileHidden(ms, fn) {
+function whileHidden(ms, still, fn) {
   let beat = null;
   const set = () => {
-    if (document.hidden && !beat) {
+    const out = document.hidden || still();
+    if (out && !beat) {
       const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: 'text/javascript' }));
-      try { beat = new Worker(url); beat.onmessage = () => { if (document.hidden) fn(); }; } catch { /* no workers: it waits, as before */ }
+      try { beat = new Worker(url); beat.onmessage = () => { if (document.hidden || still()) fn(); }; } catch { /* no workers: it waits, as before */ }
       URL.revokeObjectURL(url);
-    } else if (!document.hidden && beat) { beat.terminate(); beat = null; }
+    } else if (!out && beat) { beat.terminate(); beat = null; }
   };
   document.addEventListener('visibilitychange', set);
+  setInterval(set, 500);
   set();
 }
 
@@ -329,11 +332,12 @@ export class Game {
     };
     if (!this.buildWatch) { this.buildWatch = setInterval(newer, 60000); document.addEventListener('visibilitychange', newer); }
     let last = performance.now();
-    let next = 0;
+    let next = 0, frameAt = performance.now();
     const pace = new FramePace();   // the game moves by whole refreshes, not the browser's wobbly frame times
     const loop = (t) => {
       // the next frame is booked first: an error in one frame must never stop the game for good
       requestAnimationFrame(loop);
+      frameAt = performance.now();
       pace.offer(t);
       const meter = settings.fpsMeter ? (this.perf ??= new PerfMeter()) : null;
       meter?.offer(t);
@@ -363,7 +367,7 @@ export class Game {
       if (this._fpsT >= 1) { this.fps = this._frames; this._frames = 0; this._fpsT = 0; }
     };
     requestAnimationFrame(loop);
-    whileHidden(50, () => {
+    whileHidden(50, () => !!this.net && performance.now() - frameAt > 1000, () => {
       const now = performance.now(), sec = (now - last) / 1000;
       last = now;
       try { this.stepHidden(sec); } catch (e) {
