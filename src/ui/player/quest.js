@@ -232,6 +232,7 @@ export class QuestWin extends Win {
     this.sum = sumText ? richText(ctx, sumText, QSUM.w, this.ref(), { base, size: QFONT, lineH: QLINE }) : null;
     this.lines = richText(ctx, text, QDETAIL.w, this.ref(), { base, size: QFONT, lineH: QLINE });
     this.laidOut = this.mgr.namesVersion;
+    this.ticks = /#[QDj][a-zA-Z]+#/.test(text) ? Math.floor(performance.now() / 1000) : null;   // counts on, or down
   }
   ref() {
     const m = this.mgr, s = this.str || {}, W = this.W;
@@ -243,6 +244,7 @@ export class QuestWin extends Win {
       quest: (id) => this.g.quests?.name(id) ?? '', questState: (id) => QUEST_STATES[this.g.quests?.status(id) ?? 0],
       kills: (n) => this.g.quests?.killText(n) ?? '', record: (id) => this.g.quests?.recordText(id) ?? '',
       j: (key) => (this.did ? this.g.quests?.jValue(this.did, key, { fame: this.g.stats?.fame ?? 0, level: this.g.stats?.level ?? 0 }) : null),
+      time: (kind, key) => (this.did ? this.g.quests?.timeText(this.did, kind, key) ?? '' : ''),
       skillIcon: (id) => { const g = this.g, n = g.skills?.icon(id); if (!n) g.skills?.ensure(id)?.then?.(() => { m.namesVersion++; }); return n; },
       image: (path) => { if (!path.includes('/')) return W[path] || null; const [, file, ...rest] = path.split('/'); let n = file === 'UIWindow.img' ? m.W : file === 'Basic.img' ? m.B : null; for (const k of rest) n = n?.[k]; return n?._canvas ? n : null; },
     };
@@ -341,7 +343,7 @@ export class QuestWin extends Win {
     this.scrollbar(ctx, 229, 46, 324, this.first, rows.length, QROWS);
   }
   drawDetail(ctx, dx) {
-    if (this.laidOut !== this.mgr.namesVersion || (!this.laidStr && this.str)) { this.laidStr = !!this.str; this.layoutDetail(); }
+    if (this.laidOut !== this.mgr.namesVersion || (this.ticks !== null && this.ticks !== Math.floor(performance.now() / 1000)) || (!this.laidStr && this.str)) { this.laidStr = !!this.str; this.layoutDetail(); }
     const bg = this.mgr.image(this.bg2), book = this.g.quests, id = this.did, m = this.mgr;
     ctx.save(); ctx.translate(dx, 0);
     if (bg) ctx.drawImage(bg, 0, 0);

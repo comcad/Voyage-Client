@@ -7,7 +7,8 @@ import { asIs, word as inWords } from '../../data/locale.js';
  *   #m map, #c item count, #i/#v item icon (inline, 32px), #s skill icon, #q skill name, #L<n># ... #l a clickable option,
  *   #y quest name, #u quest state ("Not Started" / "In Progress" / "Ended"),
  *   #a a quest's monster kill count ("have / need"), #R a quest's in-progress record ("(empty)" when not started),
- *   #j<key># a value from the shown quest's ex record (see QuestBook.jValue; rank is an inline image),
+ *   #j<key># a value from the shown quest's ex record (see QuestBook.jValue; rank is an inline image, gauge a bar),
+ *   #Q<key># / #D<key># the shown quest's time left and daily play (see QuestBook.timeText),
  *   #f<path># / #F<path># a UI image (UtilDlgEx/list0 "QUEST IN PROGRESS" and the like). Ids may end in ':' (#v4000000:#).
  * bullet: indent options this far, leaving room for the dot drawn before each one.
  * ref supplies names and icons: { player, item(id), mob(id), npc(id), map(id), count(id), icon(id), quest(id), questState(id), kills(n), record(id), j(key) }.
@@ -28,7 +29,7 @@ export const LIGHT_COLORS = { b: '#9fd6ff', r: '#ff9a9a', g: '#a6f08a', d: '#e2b
 export function richText(ctx, text, width, ref, { base = '#000', size = 11, colors = null, lineH = LINE_H, bullet = 0, imgPad = null, boldE = true } = {}) {
   const palette = { ...COLORS, ...colors };
   const tokens = String(inWords(text)).replace(/\\r\\n|\\n/g, '\n').replace(/\\r/g, '').replace(/\r\n|\r/g, '\n')
-    .split(/(#j[^#\n]*#|#[fF][^#\n]+#|#W[a-zA-Z]+#|#h[^#\n]{0,3}#|#[tzopmcivsqyuaRLB@](?: *\d+:?#)?|#[a-zA-Z@]|\n)/);
+    .split(/(#j[^#\n]*#|#[QD][a-z]+#|#[fF][^#\n]+#|#W[a-zA-Z]+#|#h[^#\n]{0,3}#|#[tzopmcivsqyuaRLB@](?: *\d+:?#)?|#[a-zA-Z@]|\n)/);
   const lines = [];
   let line = null, color = base, bold = false, opt = null, x = 0;
   const newLine = () => { line = { runs: [], opt, h: lineH, x0: opt !== null ? bullet : 0 }; lines.push(line); x = line.x0; };
@@ -74,10 +75,15 @@ export function richText(ctx, text, width, ref, { base = '#000', size = 11, colo
     if (!tk) continue;
     if (/^#j[^#\n]*#$/.test(tk)) {
       const v = ref.j?.(tk.slice(2, -1));
-      if (v?.rank !== undefined) inlineImage(ref.image?.(`UI/Basic.img/PQuestRank/${v.rank}`));
+      if (v?.gauge !== undefined) {
+        inlineImage(ref.image?.('UI/UIWindow.img/Quest/Gauge2/frame'));
+        const run = line.runs[line.runs.length - 1], fill = ref.image?.('UI/UIWindow.img/Quest/Gauge2/gauge');
+        if (run?.img && fill) run.bar = { fill, n: v.gauge };
+      } else if (v?.rank !== undefined) inlineImage(ref.image?.(`UI/Basic.img/PQuestRank/${v.rank}`));
       else if (v?.text) put(v.text);
       continue;
     }
+    if (ref.time && /^#[QD][a-z]+#$/.test(tk)) { put(ref.time(tk[1], tk.slice(2, -1))); continue; }
     if (tk === '\n') { newLine(); continue; }
     if (tk.length > 3 && /^#[fF]/.test(tk) && tk.endsWith('#') && tk.includes('/')) { image(ref.image?.(tk.slice(2, -1))); continue; }
     if (/^#W[a-zA-Z]+#$/.test(tk)) { image(ref.image?.(tk.slice(2, -1))); continue; }   // a quest heading (Quest/summary, reward, prob)
@@ -135,7 +141,11 @@ function drawLaid(ctx, layout, x, y, { drawIcon, drawImage, drawBullet, optColor
       ctx.fillRect(x - 2, y + l.y, Math.max(...l.runs.map((r) => r.x + (r.icon ? 34 : r.img ? r.img._w : ctx.measureText(r.t).width)), 20) + 4, l.h);
     }
     for (const r of l.runs) {
-      if (r.img) drawImage?.(r.img, x + r.x, y + l.y + Math.round((l.h - (r.img._h || 0)) / 2));
+      if (r.img) {
+        const iy = y + l.y + Math.round((l.h - (r.img._h || 0)) / 2);
+        drawImage?.(r.img, x + r.x, iy);
+        for (let i = 0; i < (r.bar?.n ?? 0); i++) drawImage?.(r.bar.fill, x + r.x + 2 + i, iy + 2);
+      }
       else if (r.icon) drawIcon?.(r.icon, x + r.x, y + l.y + 1);
       else uiText(ctx, r.t, x + r.x, ly + 1, { color: isOpt && l.x0 && optColor ? optColor : r.color, bold: r.bold, size });
     }

@@ -221,14 +221,25 @@ export class QuestBook {
    * #j<key># in quest <id>'s text: a key of that quest's ex record, shown as the client
    * shows it. rank: the UI/Basic.img/PQuestRank image (F when empty); try/vic/cmp/lose/draw/min "%4d"; sec "%2d";
    * gvup try - vic - draw - lose; have...: Acquire (1 or more) / Fail; pop your fame; popgap fame - popS;
-   * level your level; any other key its value as it is. The Title Challenge gauges and counts (gauge..., per...,
-   * scnt, cmpcnt) need data this client does not keep, so they show nothing.
-   * Returns { text } or { rank }.
+   * level your level; any other key its value as it is. The Title Challenges: scnt party quests with rank S, cmpcnt
+   * quests completed, gauge... a bar (0 to 75 wide) and per... the percentage of how far the challenge is.
+   * Returns { text }, { rank } or { gauge }.
    */
   jValue(id, key, { fame = 0, level = 0 } = {}) {
     const raw = this.exValue(id, key), num = (k) => parseInt(this.exValue(id, k), 10) || 0;
     const pad = (n, w) => String(n).padStart(w, ' ');
-    if (/^(gauge|per)/.test(key) || key === 'scnt' || key === 'cmpcnt') return { text: '' };
+    if (key === 'scnt') return { text: String(this.rankCount('S')) };
+    if (key === 'cmpcnt') return { text: String(this.completedCount()) };
+    const part = key.match(/^(gauge|per)(PqS|QCnt|Pop|Hunt|Days)$/);
+    if (part) {
+      const end = this.check[id]?.['1'] || {};
+      const [have, goal] = {
+        PqS: () => [this.rankCount('S'), end.partyQuest_S], QCnt: () => [this.completedCount(), end.questComplete],
+        Pop: () => [fame - num('popS'), num('popG')], Hunt: () => [num('mon'), num('mg')], Days: () => [num('CNT'), this.dayGoal(id)],
+      }[part[2]]();
+      const full = part[1] === 'gauge' ? 75 : 100, n = Math.max(0, Math.min(full, Math.trunc((have * full) / (Number(goal) || 1))));
+      return part[1] === 'gauge' ? { gauge: n } : { text: String(n) };
+    }
     if (key === 'rank') return { rank: raw || 'F' };
     if (['try', 'vic', 'cmp', 'lose', 'draw', 'min'].includes(key)) return { text: pad(parseInt(raw, 10) || 0, 4) };
     if (key === 'gvup') return { text: String(num('try') - num('vic') - num('draw') - num('lose')) };
@@ -238,6 +249,30 @@ export class QuestBook {
     if (key === 'popgap') return { text: String(fame - num('popS')) };
     if (key === 'level') return { text: String(level) };
     return { text: raw };
+  }
+
+  /** In how many party quests your rank is this one. */
+  rankCount(rank) { return Object.keys(this.ex).filter((id) => isPartyQuest(Number(id)) && this.exValue(id, 'rank') === rank).length; }
+  /** Days a quest with a daily play time asks for: nine out of ten of its time limit. */
+  dayGoal(id) { return Math.trunc(((Number(this.info[id]?.timeLimit2) || 0) / 86400) * 0.9); }
+  /**
+   * #Q<key># in quest text: the time left of a quest with a limit in days (daylimit, hourlimit, minlimit, seclimit), whose
+   * record is the moment it ends, as YYYYMMDDhhmmss on the server's clock.
+   * #D<key>#: a quest with a daily play time: played today (day, hour, min, sec; with min before it, as minhour, what a day
+   * asks for), the days done (count) and asked for (daylimit).
+   */
+  timeText(id, kind, key) {
+    const split = (s, k) => ({ day: Math.trunc(s / 86400), hour: Math.trunc(s / 3600) % 24, min: Math.trunc(s / 60) % 60, sec: s % 60 })[k] ?? 0;
+    if (kind === 'Q') {
+      const m = String(this.started[id] ?? '').match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/);
+      const left = m ? Math.max(0, Math.trunc((Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - this.clock()) / 1000)) : 0;
+      return String(split(left, key.replace(/limit$/, '')));
+    }
+    if (key === 'count') return String(parseInt(this.exValue(id, 'CNT'), 10) || 0);
+    if (key === 'daylimit') return String(this.dayGoal(id));
+    const need = Number(this.info[id]?.dailyPlayTime) || 0, asked = key.length > 3 && key.startsWith('min');
+    const done = asked || Number(this.exValue(id, 'DONE')) > 0;
+    return String(split(done ? need : parseInt(this.exValue(id, 'PT'), 10) || 0, asked ? key.slice(3) : key));
   }
 
   /** #R<id># in quest text: that quest's in-progress record, or "(empty)" when it isn't started. */
@@ -376,6 +411,8 @@ export class QuestBook {
     if (c.endmeso && (ctx.meso ?? 0) < c.endmeso) return 'meso';
     if (c.mbmin && (ctx.bookCards ?? 0) < c.mbmin) return 'item';
     if (c.questComplete && this.completedCount() < c.questComplete) return 'other';
+    if (c.partyQuest_S && this.rankCount('S') < c.partyQuest_S) return 'other';
+    if (Number(this.info[id]?.dailyPlayTime) && (parseInt(this.exValue(id, 'CNT'), 10) || 0) < this.dayGoal(id)) return 'other';
     if (c.pop && (ctx.stats?.fame ?? 0) < c.pop) return 'other';
     if (c.level && (ctx.stats?.level ?? 0) < c.level) return 'other';
     if (this.hasInfoReq(c) && !this.infoOk(id, c)) return 'info';

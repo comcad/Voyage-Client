@@ -1,6 +1,6 @@
 import { uiText } from '../kit/wzui.js';
 import { Win, allCanvases, cutText } from '../kit/win.js';
-import { richText, drawRich } from '../kit/richtext.js';
+import { richText, drawRich, QUEST_STATES } from '../kit/richtext.js';
 import { UI_W, UI_H } from '../../render/view.js';
 import { jobName } from '../../data/data.js';
 import { questFlow } from './quests-ui.js';
@@ -53,7 +53,7 @@ export class MedalWin extends Win {
     for (const b of this.panelBtns) { b.rx = b.x; const hit = b.hit.bind(b); b.hit = (px, py) => px >= this.w && hit(px, py); }
     this.dAlive = false; this.dOpen = false; this.dx = 0; this.slide = null; this.dLeft = 0;
   }
-  frames() { const B = this.mgr.B; return [...super.frames(), ...allCanvases(this.T), ...allCanvases(B.BtMin), ...allCanvases(B.BtMax), ...allCanvases(B.BtHide), ...allCanvases(B.VScr5)]; }
+  frames() { const B = this.mgr.B; return [...super.frames(), ...allCanvases(this.T), ...allCanvases(this.mgr.W.Quest?.Gauge2), ...allCanvases(B.BtMin), ...allCanvases(B.BtMax), ...allCanvases(B.BtHide), ...allCanvases(B.VScr5)]; }
   onOpen() {
     this.load();
     this.tab = 0; this.first = 0; this.sel = null;
@@ -68,6 +68,7 @@ export class MedalWin extends Win {
     this.area = Number(Object.keys(cats || {}).find((k) => cats[k] === 'Title') ?? -1);
     this.check = chk || {}; this.npcNames = npc || {};
     a.json('Etc/NpcLocation.img').then((l) => { this.npcMaps = l || {}; });
+    a.json('String/Mob.img').then((l) => { this.mobNames = l || {}; });
     this.mgr.namesVersion++;
   }
   /** Every medal quest: id, category, state, start NPC. */
@@ -233,8 +234,12 @@ export class MedalWin extends Win {
     const q = this.g.quests, mgr = this.mgr;
     const ref = {
       player: this.g.player?.name, item: (id) => mgr.itemName(id) || '', icon: (id) => mgr.icon(id),
-      npc: (id) => this.npcNames?.[id]?.name || '', map: (id) => String(id), mob: (id) => String(id),
+      npc: (id) => this.npcNames?.[id]?.name || '', map: (id) => String(id), mob: (id) => this.mobNames?.[id]?.name || String(id),
       quest: (id) => q?.name(id) ?? '', record: (id) => q?.recordText(id) ?? '', count: (id) => this.g.itemCount(id),
+      questState: (id) => QUEST_STATES[q?.status(id) ?? 0], kills: (n) => q?.killText(n) ?? '',
+      j: (k) => q?.jValue(m.id, k, { fame: this.g.stats?.fame ?? 0, level: this.g.stats?.level ?? 0 }),
+      time: (kind, k) => q?.timeText(m.id, kind, k) ?? '',
+      image: (path) => { const [, file, ...rest] = path.split('/'); let n = !path.includes('/') ? mgr.W.Quest?.[path] : file === 'UIWindow.img' ? mgr.W : file === 'Basic.img' ? mgr.B : null; for (const k of path.includes('/') ? rest : []) n = n?.[k]; return n?._canvas ? n : null; },
     };
     this.desc = { key, ...richText(ctx, text, DESC.wrap, ref, { base: '#000', size: 12, lineH: DESC.line }) };
     return this.desc;
@@ -331,7 +336,7 @@ export class MedalWin extends Win {
     const lines = this.descLayout();
     if (lines) {
       ctx.save(); ctx.beginPath(); ctx.rect(X + DESC.x, DESC.y, DESC.w, DESC.h); ctx.clip();
-      drawRich(ctx, lines, X + DESC.x, DESC.top - this.dfirst * 8, { size: 12, drawIcon: (n, x, y) => m.drawIcon(ctx, n, x, y) });
+      drawRich(ctx, lines, X + DESC.x, DESC.top - this.dfirst * 8, { size: 12, drawIcon: (n, x, y) => m.drawIcon(ctx, n, x, y), drawImage: (n, x, y) => { const i = m.image(n); if (i) ctx.drawImage(i, x, y); } });
       ctx.restore();
     }
     const steps = this.descSteps(lines);
