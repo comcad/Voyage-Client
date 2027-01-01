@@ -1,5 +1,6 @@
 
 import express from 'express';
+import compression from 'compression';
 import http from 'http';
 import net from 'net';
 import path from 'path';
@@ -59,6 +60,7 @@ const sameOrigin = (req) => {
 };
 
 const app = express();
+app.use(compression({ level: 4 }));   // text (the game, its settings, the assets' JSON) goes out packed; pictures and music are already
 // The assets folder has to exist and hold something before anything is served from it. Docker makes a bind
 // mount's host path when it is missing — empty, root-owned, without a word — and a client started against an
 // empty folder serves its page fine and 404s every asset: no login scene, no maps, no characters, with only

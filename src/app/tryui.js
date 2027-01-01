@@ -101,12 +101,12 @@ function alone() {
 
 // ---------------------------------------------------------------- the look
 let assets = null, now = null;   // now: the look on it, each file as text
-const blobs = new Map();         // the look's pictures by where the game asks for them
+const blobs = new Map();         // the look's pictures by where the game asks for them (each given an address once it does: a look can have thousands)
 /** Puts a look in place of the files the game would ask for. The first time all of it; after that only its rules, colours and own pieces (else false). */
 async function wear({ tree, pictures }) {
   const text = new Map(Object.entries(tree).map(([rel, t]) => [rel, JSON.stringify(t)]));
   if (now && ([...text].some(([rel, t]) => rel !== LOOK_FILE && now.get(rel) !== t) || [...now.keys()].some((rel) => rel !== LOOK_FILE && !text.has(rel)))) return false;
-  for (const [name, blob] of Object.entries(pictures || {})) { const at = `UI/_custom/ui/${name}.png`; if (blobs.has(at)) { if (blobs.get(at).size === blob.size) continue; if (now) return false; } blobs.set(at, { url: URL.createObjectURL(blob), size: blob.size }); }
+  for (const [name, blob] of Object.entries(pictures || {})) { const at = `UI/_custom/ui/${name}.png`; if (blobs.has(at)) { if (blobs.get(at).size === blob.size) continue; if (now) return false; } blobs.set(at, { size: blob.size, get url() { return (this.at ??= URL.createObjectURL(blob)); } }); }
   assets.instead = (canvas) => blobs.get(canvas.replace(/^Map\//, 'UI/'))?.url || null;
   for (const [rel, t] of text) {
     if (now && rel !== LOOK_FILE) continue;
