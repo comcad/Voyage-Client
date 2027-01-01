@@ -573,7 +573,7 @@ export class DeathNotice extends Win {
   constructor(mgr, kind, done) {
     super(mgr, mgr.W.Notice[kind === 'wheel' ? 2 : kind === 'cafe' ? 1 : 0], 257 + ((UI_W - 800) >> 1), 97 + ((UI_H - 600) >> 1));
     // an ordinary window: the rest of the screen (chat, windows) still works while you're dead; Esc leaves it
-    this.done = done; this.keepOnEscape = true;
+    this.done = done; this.keepOnEscape = true; this.overDialogs = true;
     this.closeBtn.visible = false;
     if (kind === 'wheel' || kind === 'cafe') {
       this.button(mgr.B.BtYes2, 92, 115, () => this.finish(true));

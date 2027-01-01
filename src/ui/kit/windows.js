@@ -280,7 +280,8 @@ export class WindowManager {
     }
     const modal = this.modal;
     let w = this.top(x, y);
-    if (modal && w !== modal) w = null;   // a dialog takes every click while it is open
+    // a dialog takes every click while it is open, but for a notice of death lying over it
+    if (modal && w !== modal && !(w?.overDialogs && this.order.indexOf(w) > this.order.indexOf(modal))) w = null;
     // (a look may have moved what is under the mouse: from here on x and y are where the window has it)
     const sx = x, sy = y, p = w ? windowPoint(w.lookName, w, x, y, type !== 'down' && !!this.pressed) : null;
     if (p) { x = p.x; y = p.y; this.mouse = { x, y }; }
