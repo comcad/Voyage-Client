@@ -490,13 +490,16 @@ export class StatusBar {
   // ------------------------------------------------------------------ menus
   /**
    * Opens (or closes) a menu that wasn't clicked on, by a key: over the look's own button for it, or what
-   * comes nearest to one on a bar that is all its own (lookrules.js, menuOver), else over the game's.
+   * comes nearest to one on a bar that is all its own (lookrules.js, menuOver), else over the one of the game's that a
+   * look has open it, or the game's own.
    */
   openMenu(name) {
     const does = name === 'GameMenu' ? 'menu' : 'shortcut';
     const own = this.lookName && menuOver(does, this.look?.own).map((k) => ownDoing(this.lookName, this.lookWin, k)).find(Boolean);
-    this.toggleMenu(name, own ? this.overOwn(own) : { x: (does === 'menu' ? this.menuBtn : this.shortBtn).x, free: true });
+    const by = !own && this.lookName && this.allButtons().find((b) => doingOf(this.lookName, this.lookWin, b)?.does === does);
+    this.toggleMenu(name, own ? this.overOwn(own) : by ? this.overGames(by) : { x: (does === 'menu' ? this.menuBtn : this.shortBtn).x, free: true });
   }
+  overGames(button) { return { x: button.x, free: true, other: true }; }
   overOwn(item) { return { x: item.box.x + item.box.w / 2 - 27, top: this.y - 529 + item.box.y }; }
   /** from: what opens it, { x, top }; free: the game's own button, or nothing that can be seen. */
   toggleMenu(name, from) {
@@ -505,7 +508,7 @@ export class StatusBar {
     // the frame's pointer (bottom centre) touches the top of the button that opened it
     const far = this.look?.menus?.[name === 'GameMenu' ? 'menu' : 'shortcut']?.[from.free ? 'free' : 'over'] || [0, 0];
     let x = Math.round(from.x + 27 - bg._w / 2) + far[0];
-    const y = (from.top ?? this.y + 36) - bg._h + far[1], e = this.look?.own && this.edges();
+    const y = (from.top ?? this.y + 36) - bg._h + far[1], e = (this.look?.own || from.other) && this.edges();
     if (e) x = Math.max(e.l, Math.min(BAR_W + e.r - bg._w, x));   // (what opens it can be anywhere on a look's own bar: the menu stays on the screen)
     const [bx, by] = [6, 24];
     const buttons = MENU_ITEMS[name].map((b, i) => new WzButton(W[b], x + bx, y + by + i * 26, () => {
@@ -697,7 +700,7 @@ export class StatusBar {
       const target = buttons.find((b) => b.down && b === over);
       for (const b of buttons) b.down = false;
       const instead = target && doingOf(this.lookName, this.lookWin, target);   // (a look may have it do something else)
-      if (instead) this.doOwn(instead, at); else target?.onClick();
+      if (instead) this.doOwn({ ...instead, button: target }, at); else target?.onClick();
     }
     const inside = this.hit(x, y);
     if (type === 'down' && this.menu && !inside) this.menu = null;   // clicking elsewhere closes a menu
@@ -773,7 +776,7 @@ export class StatusBar {
     if (k.startsWith('tab-')) { const w = item.win, n = (w?.books && placeOfTab(item, w)?.[1]) || Number(k.slice(4)); if (w) w.ownPage = null; if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
     if (k.startsWith('chat-')) { this.chatShow = k.slice(5); this.toBottom(); return; }
     // (its menu stands over it, or over where it was pressed in a window)
-    const here = item.name === this.lookName ? this.overOwn(item) : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
+    const here = item.button ? this.overGames(item.button) : item.name === this.lookName ? this.overOwn(item) : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
     switch (k) {
       case 'gameopt': this.menuAction('BtGameOpt'); break;
       case 'sysopt': this.menuAction('BtSysOpt'); break;
