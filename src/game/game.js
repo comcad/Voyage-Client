@@ -1,6 +1,7 @@
 import { spriteFrame } from '../characters/character.js';
 import { CODE_TO_SC, defaultKeymap, DEFAULT_QUICKSLOTS, DEFAULT_QUICKSLOTS2, DEFAULT_QUICKSLOTS3 } from '../input/keymap.js';
 import { loadControls, PadInput } from '../input/controls.js';
+import { GamePad } from '../input/pad/gamepad.js';
 import { DojoWindow } from '../ui/events/dojo.js';
 import { PyramidWindow } from '../ui/events/pyramid.js';
 import { CHAT_COLOR } from '../ui/hud/statusbar.js';
@@ -244,6 +245,7 @@ export class Game {
       || (down && !!this.windows?.keyHolder && !['left', 'right', 'up', 'down'].includes(k));   // a window with the keyboard (SkillUp)   // the Carnival window's Tab / F1-F12 first
     this.controls = loadControls();          // controller and touch layouts, kept in this browser
     this.padInput = new PadInput(this.input, () => this.controls?.padMove || 'ls');
+    this.padInput.nav = this.gamePad = new GamePad(this);   // the controller in the windows
     this.cam = { x: 0, y: 0, w: VIEW_W, h: VIEW_H };
     this.player = {
       name: 'Player', x: 0, y: 0, vx: 0, vy: 0, fh: null, ladder: null, facingRight: false,

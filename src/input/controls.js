@@ -100,15 +100,17 @@ export class PadInput {
     const pads = navigator.getGamepads?.() || [];
     const p = [...pads].find((x) => x && x.connected) || null;
     this.pad = p;
+    this.nav?.step(p);   // the windows' own use of it comes first (pad/gamepad.js)
+    const taken = this.nav?.taken, stick = !this.nav?.stick;
     const held = new Set(), dpadMoves = this.moveMode() === 'dpad';
     if (p) {
       p.buttons.forEach((b, i) => {
-        if (!(b.pressed || b.value > 0.5)) return;
+        if (!(b.pressed || b.value > 0.5) || taken?.has(i)) return;
         if (dpadMoves && PAD_MOVE[i]) { held.add(PAD_MOVE[i]); return; }
         held.add(`pad:${i}`);
         this.lastPressed = i;
       });
-      if (!dpadMoves) {
+      if (!dpadMoves && stick) {
         const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
         if (ax < -STICK_DEAD) held.add('left'); else if (ax > STICK_DEAD) held.add('right');
         if (ay < -STICK_DEAD) held.add('up'); else if (ay > STICK_DEAD) held.add('down');

@@ -89,6 +89,34 @@ export class CsInput {
   }
 
 
+  // ---------------------------------------------------------------- a controller (input/pad/gamepad.js)
+  /** The goods (each as one thing, in place of its three buttons), your Cash locker and what you can put in it. */
+  padSpots() {
+    const out = [], bag = this.g.inventory?.[this.itab] || {}, L = LOCKER, I = ITEMS;
+    this.cells.forEach((cell, i) => {
+      const c = this.tab !== MAIN && this.cellItem(i), at = this.cellAt(i), third = this.tab === WISH ? cell.remove : cell.wish;
+      for (const b of [cell.buy, cell.gift, cell.wish, cell.remove]) if (b) b.padSkip = this.tab !== MAIN;
+      if (!c) return;
+      const press = (b) => b?.enabled && b.visible && (() => { this.selCell = i; b.onClick(); });
+      out.push({ key: `i${i}`, x: at.x, y: at.y, w: 200, h: 78, list: true, act: press(cell.buy) || (() => {}), drop: () => { this.selCell = i; this.tryOn(c); }, grab: press(third) || null,
+        hints: [...(press(cell.buy) ? [[0, 'Buy']] : []), [3, 'Try on'], ...(press(third) ? [[2, this.tab === WISH ? 'Remove' : 'Wish list']] : [])] });
+    });
+    const slot = (G, key, n, it, more) => { if (it) out.push({ key, x: G.x + (n % G.cols) * SLOT, y: G.y + Math.floor(n / G.cols) * SLOT, w: 32, h: 32, ...more }); };
+    for (let n = 0; n < L.rows * L.cols; n++) { const it = this.inv[this.cfirst * L.cols + n]; slot(L, `l${n}`, n, it, { act: () => (it.itemId === 5222000 ? this.openSurprise(it) : this.takeOut(it)), hints: [[0, it?.itemId === 5222000 ? 'Open' : 'Take out']] }); }
+    for (let n = 0; n < I.rows * I.cols; n++) { const it = bag[this.ifirst[this.itab] * I.cols + n + 1]; slot(I, `p${n}`, n, it?.cashId ? it : null, { act: () => this.putIn(it), hints: [[0, 'Put in']] }); }
+    return out;
+  }
+  /** Down past the last goods turns the page, and up past the first. */
+  padMove(way, key) {
+    const i = key?.[0] === 'i' ? Number(key.slice(1)) : -1, d = { up: -2, down: 2 }[way];
+    if (i < 0 || !d) return null;
+    if (this.cellItem(i + d) && i + d >= 0 && i + d < PER_PAGE) return `i${i + d}`;
+    if (d > 0 ? this.page >= this.pages() - 1 : this.page <= 0) return null;
+    this.setPage(this.page + Math.sign(d));
+    return d > 0 ? `i${this.cellItem(i % 2) ? i % 2 : 0}` : `i${PER_PAGE - 2 + (i % 2)}`;
+  }
+  padTab(d) { const all = [MAIN, 1, 2, 3, 4, 5, 6, 7, WISH], n = all.indexOf(this.tab); this.setTab(all[(Math.max(0, n) + d + all.length) % all.length]); }
+
   // ---------------------------------------------------------------- keyboard
   key(e) {
     if (e.key !== 'Escape') return;

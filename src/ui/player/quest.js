@@ -417,6 +417,21 @@ export class QuestWin extends Win {
   }
   /** Tab: Available, In Progress, Completed, then Available again. */
   nextTab() { this.setTab((this.tab + 1) % 3); }
+  // ---- with a controller (input/pad/gamepad.js): the list's rows
+  padSpots() {
+    return this.rows().slice(this.first, this.first + this.visibleRows).map((r, i) => {
+      const y = QROW_Y + i * QROW_H;
+      return { key: `q${this.first + i}`, x: 13, y, w: 211, h: QROW_H, list: true, act: () => this.down(60, y + QROW_H / 2), hints: [[0, r.head !== undefined ? 'Open / fold' : 'Read']] };
+    });
+  }
+  padMove(way, key) {
+    if (key?.[0] !== 'q' || (way !== 'up' && way !== 'down')) return null;
+    const n = Number(key.slice(1)) + (way === 'up' ? -1 : 1), v = this.visibleRows;
+    if (n < 0 || n >= this.rows().length) return null;
+    if (n < this.first) this.first = n; else if (n >= this.first + v) this.first = n - v + 1;
+    return `q${n}`;
+  }
+  padTab(d) { this.setTab((this.tab + d + 3) % 3); }
   down(lx, ly) {
     const t = tabAt(this.tabRects, lx, ly);
     if (t >= 0) {

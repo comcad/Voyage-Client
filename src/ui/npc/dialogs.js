@@ -186,6 +186,24 @@ export class NpcDialog extends Win {
     this.keepInView();
     return true;
   }
+  // ---- with a controller (input/pad/gamepad.js): the choices, top to bottom, then the buttons
+  padSpots() {
+    if (!this.menu) return [];
+    return this.layout.lines.flatMap((l) => {
+      const i = this.opts.indexOf(l.opt), span = l.x0 && i >= 0 && this.optSpan(l), y = this.textY + DLG.margin + l.y + 10 - this.scroll * 8;
+      if (!span || y < this.textY - 2 || y + l.h > this.textY + this.bodyH + 4) return [];
+      return [{ key: `c${i}`, x: this.textX + DLG.margin + span[0] - 14, y: y - 1, w: span[1] - span[0] + 18, h: l.h, list: true, act: () => { this.sel = i; this.pick(i); } }];
+    });
+  }
+  padHome() { return this.menu ? `c${Math.max(0, this.sel)}` : this.field ? 'f0' : `b${this.buttons.indexOf(this.primary || this.buttons.find((b) => b !== this.closeBtn && b !== this.closeBtn2))}`; }
+  padMove(way, key) {
+    if (!this.menu || (way !== 'up' && way !== 'down')) return null;
+    if (key?.[0] !== 'c') { if (way === 'down') return null; this.keepInView(); return `c${this.sel}`; }
+    const n = Number(key.slice(1)) + (way === 'up' ? -1 : 1);
+    if (n < 0 || n >= this.opts.length) return null;
+    this.sel = n; this.keepInView();
+    return `c${n}`;
+  }
   /** Scroll (8px steps) so the selected choice shows. */
   keepInView() {
     if (!this.scrolls) return;
@@ -315,6 +333,12 @@ export class NpcDialog extends Win {
   }
 }
 
+/** With a controller, left and right on OK go round what is offered (the window's first two buttons are its arrows). */
+function turnsBy(w, way, key) {
+  if (key !== 'b2' || (way !== 'left' && way !== 'right')) return null;
+  w.buttons[way === 'left' ? 0 : 1].onClick();
+  return true;
+}
 const isTalk = (w) => w instanceof NpcDialog || w instanceof SlideMenu || w instanceof AvatarStyleDialog;
 /** The NPC boxes that are open. */
 export function openTalks(mgr) { return mgr?.order.filter(isTalk) ?? []; }
@@ -379,6 +403,9 @@ export class SlideMenu extends Win {
     if (to < 0 || to >= this.entries.length) return;
     this.cur = to; this.build();
   }
+  padHome() { return 'b2'; }
+  padMove(way) { if (way === 'up' || way === 'down') return null; this.step(way === 'left' ? -1 : 1); return true; }
+  padBack() { this.finish(false); }
   finish(ok) {
     if (this.answered) return;
     this.answered = true; this.mgr.close(this);
@@ -455,6 +482,8 @@ export class PetSelectDialog extends Win {
   }
   frames() { return [...super.frames(), this.A.nameTag, ...this.pets.flatMap((p) => frames(p.stand))]; }
   finish(i) { this.mgr.close(this); this.done(i); }
+  padHome() { return 'b2'; }
+  padMove(way, key) { return turnsBy(this, way, key); }
   key(e) { if (e.key === 'Enter') this.finish(this.sel); else if (e.key === 'Escape') this.finish(null); }
   body(ctx) {
     const m = this.mgr, p = this.pets[this.sel];
@@ -532,6 +561,8 @@ export class AvatarStyleDialog extends Win {
     return look;
   }
   finish(action) { this.mgr.close(this); this.done({ action, sel: action === 1 ? this.sel : undefined }); }
+  padHome() { return 'b2'; }
+  padMove(way, key) { return turnsBy(this, way, key); }
   key(e) { if (e.key === 'Enter') this.finish(1); else if (e.key === 'Escape') this.finish(0); }
   body(ctx) {
     const m = this.mgr;
@@ -678,6 +709,8 @@ export class UtilBox extends Win {
     this.done(ok && Number.isFinite(v) ? Math.max(this.opts.min ?? 1, Math.min(this.opts.max ?? v, v)) : null);
   }
   key(e) { if (e.key === 'Enter') this.finish(true); else if (e.key === 'Escape') this.finish(false); }
+  /** With a controller: the number or the text first, else OK. */
+  padHome() { return this.field ? 'f0' : 'b0'; }
   body(ctx) {
     const m = this.mgr, F = m.B.YesNo3, t = m.image(F.t), c = m.image(F.c), s = m.image(F.s);
     if (!t || !c || !s) return;
@@ -820,6 +853,23 @@ export class ShopWin extends Win {
   frames() { return [...super.frames(), this.S.backgrnd, this.S.select, this.S.meso, this.S.token, ...allCanvases(this.S.TabSell), ...allCanvases(this.S.TabBuy), ...allCanvases(this.mgr.B.Tab2)]; }
   close() { this.mgr.close(this); this.g.net?.shopClose(); this.g.shopWin = null; }
   key() {}   // Esc and Enter do nothing here
+  // ---- with a controller (input/pad/gamepad.js): the two lists' rows; the lower button buys or sells
+  padSpots() {
+    const side = (left, first, n) => Array.from({ length: Math.max(0, Math.min(SHOP_ROWS, n - first)) }, (_, i) => ({
+      key: `${left ? 'g' : 'm'}${first + i}`, x: left ? 8 : 240, y: SHOP_ROW_Y + i * SHOP_ROW_H - 1, w: 198, h: 37, list: true, hints: [[0, left ? 'Buy' : 'Sell']],
+      act: () => { this.selBuy = left ? first + i : -1; this.selSell = left ? -1 : first + i; if (left) this.buy(); else this.sell(); } }));
+    return [...side(true, this.firstBuy, this.buyItems().length), ...side(false, this.firstSell, this.sellItems().length)];
+  }
+  padMove(way, key) {
+    if (!/^[gm]/.test(key || '') || (way !== 'up' && way !== 'down')) return null;
+    const left = key[0] === 'g', n = Number(key.slice(1)) + (way === 'up' ? -1 : 1), first = left ? this.firstBuy : this.firstSell;
+    if (n < 0 || n >= (left ? this.buyItems() : this.sellItems()).length) return null;
+    const to = n < first ? n : n >= first + SHOP_ROWS ? n - SHOP_ROWS + 1 : first;
+    if (left) this.buyFirst[this.buyTab] = to; else this.firstSell = to;
+    return `${key[0]}${n}`;
+  }
+  /** L1 / R1: the tabs of what you have. */
+  padTab(d) { this.tab = ((this.tab - 1 + d + 5) % 5) + 1; this.firstSell = 0; this.selSell = -1; }
   ask(text) { return new Promise((r) => this.mgr.show(new UtilBox(this.mgr, 'okcancel', text, r))); }
   askQty(text, def, min, max) { return new Promise((r) => this.mgr.show(new UtilBox(this.mgr, 'quantity', text, r, { def, min, max }))); }
   /** Shop text: 12px black, `y` the top of its line as the client places it (the baseline 11px below). */

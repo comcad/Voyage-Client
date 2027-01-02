@@ -412,6 +412,7 @@ export class WindowManager {
     else if (this.tip) drawTip(ctx, this.tip, this.at.x + 14, this.at.y + 18);
     endPlaces();
     wearing(null);
+    this.game.gamePad?.draw(ctx);
   }
 }
 

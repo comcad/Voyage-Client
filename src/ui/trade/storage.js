@@ -291,6 +291,22 @@ export class StorageWin extends Win {
       if (r >= 0 && r < (side ? counts[1] : this.items.length)) { this.choose(side, r); return; }
     }
   }
+  // ---- with a controller (input/pad/gamepad.js): the rows of both sides
+  padSpots() {
+    return [0, 1].flatMap((side) => {
+      const L = side ? RIGHT : LEFT, first = this.first[side], n = (side ? this.mine() : this.items).length;
+      return Array.from({ length: Math.max(0, Math.min(L.rows, n - first)) }, (_, i) => ({ key: `${side ? 'm' : 't'}${first + i}`, x: L.hit[0], y: L.y + i * ROW_H - 1, w: L.hit[1] - L.hit[0], h: 36, list: true,
+        act: () => { this.choose(side, first + i); if (side) this.store(); else this.takeOut(); }, hints: [[0, side ? 'Store' : 'Take out']] }));
+    });
+  }
+  padMove(way, key) {
+    if (!/^[mt]/.test(key || '') || (way !== 'up' && way !== 'down')) return null;
+    const side = key[0] === 'm' ? 1 : 0, n = Number(key.slice(1)) + (way === 'up' ? -1 : 1), rows = (side ? RIGHT : LEFT).rows;
+    if (n < 0 || n >= (side ? this.mine() : this.items).length) return null;
+    if (n < this.first[side]) this.first[side] = n; else if (n >= this.first[side] + rows) this.first[side] = n - rows + 1;
+    return `${key[0]}${n}`;
+  }
+  padTab(d) { this.setTab(TABS[(TABS.indexOf(this.tab) + d + TABS.length) % TABS.length]); }
   /** Double-clicking the chosen row takes it out or stores it. */
   dblclick(lx, ly) {
     for (const side of [0, 1]) {

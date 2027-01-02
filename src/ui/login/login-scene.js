@@ -12,6 +12,7 @@ import { linesOf, word } from '../../data/locale.js';
 import { bridgeUrl } from './login-ui.js';
 import { ownLogin } from './login-own.js';
 import { STEP_AT, hasSky, hasScenery, viewOf } from './login-art.js';
+import { LoginPad } from './login-pad.js';
 import { TERMS } from './terms.js';
 import { music, sfx } from '../../data/audio.js';
 
@@ -138,6 +139,7 @@ export class LoginScene {
     this.blockReasons = await a.json('Etc/BlockReason.img');
     this.servers = await fetch('/servers.json').then((r) => r.json()).catch(() => ['gameserver']);
     this.bindInput();
+    this.pad = new LoginPad(this);   // a controller, when there is one
     const loop = (t) => {
       const dt = Math.min(0.05, (t - (this.lastT || t)) / 1000); this.lastT = t;
       this.update(dt); this.draw();
@@ -154,6 +156,7 @@ export class LoginScene {
     this.stopped = true;
     // the window listeners go with the scene, so the game's keys don't reach character select
     this.listening?.abort();
+    this.pad?.keys.close();
     this.resizer?.disconnect();
     for (const f of this.fields) f.remove();
     this.root.removeAttribute('style');
@@ -245,6 +248,7 @@ export class LoginScene {
 
   update(dt) {
     const ms = dt * 1000;
+    this.pad?.step();
     if (this.pan) {
       const p = this.pan; p.t += ms;
       const k = Math.min(1, p.t / p.ms);
@@ -330,8 +334,9 @@ export class LoginScene {
       this.ruled(`dialog${i}`, () => this.drawLayerContent(ctx, d));
       ctx.restore();
     }
-    ctx.restore();
     wearing(null);
+    this.pad?.draw(ctx);
+    ctx.restore();
   }
 
   /** The game's sky on a login of another size: drawn at its own, then made to fill the screen. */
@@ -446,7 +451,7 @@ export class LoginScene {
     buttons.push(vacBtn);
     if (back) buttons.push(this.button(C.BtStart, 0, 425, back));
     over.push(...buttons);
-    return { over, buttons, vacBtn };
+    return { over, buttons, vacBtn, back };
   }
 
   // ------------------------------------------------------------------ dialogs
@@ -720,7 +725,7 @@ export class LoginScene {
       const fits = (v) => (!pattern || pattern.test(v)) && (is === null || v.trim().toLowerCase() === is.toLowerCase());
       const ok = () => { if (!fits(f.value)) { bad = true; f.focus(); return; } close(f.value); };
       onOk = ok; onCancel = () => close(null);
-      d.onEnter = ok; d.onEscape = onCancel;
+      d.onEnter = ok; d.onEscape = onCancel; f.padLayer = d; d.padHome = () => f;
       this.dialogs.push(d); this.hover();
       setTimeout(() => f.focus(), 50);
     });
@@ -921,6 +926,8 @@ export class LoginScene {
         preload: [T.check[0], T.check[1]],
         uiLayer: 3, // signboard is layer 1, the light rays (Title/effect) layer 4
         enable: () => { for (const b of layer.buttons) b.enabled = true; },
+        padHome: () => (!id.value ? 'f0' : !pw.value ? 'f1' : 'b0'),
+        padEnter: () => { if (!id.value) id.focus(); else if (!pw.value) { pw.focus(); return pw; } else submit(); return null; },
         onEnter: submit,
         onPointer: (mx, my) => {
           if (this.servers.length > 1 && inRect({ x: mx, y: my }, serverBox)) server = this.servers[(this.servers.indexOf(server) + 1) % this.servers.length];
@@ -1047,6 +1054,8 @@ export class LoginScene {
       else { b(P.BtChgPin, 47, () => close(2)); b(P.BtLogin, 130, () => close(1)); b(P.BtNo, 212, () => close(0)); }
       d.onEnter = () => close(1); d.onEscape = () => close(0);
       if (f) {
+        f.padLayer = d;
+        f.padOwn = () => { kb ||= this.softKeyboard(f, () => { kb = null; f.focus(); }); };
         f.el.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Tab') return;
           e.preventDefault();
@@ -1092,6 +1101,10 @@ export class LoginScene {
       sfx.play('UI/BtMouseClick');
       shuffle();
     };
+    d.padSpots = () => [...pos.flatMap((p, i) => (enabled(slot[i]) ? [{ key: `n${slot[i]}`, x: win.x + p.x, y: win.y + p.y, w: 21, h: 22 }] : [])),
+      { key: 'back', x: win.x + 277, y: win.y + 20, w: 21, h: 45 }, { key: 'enter', x: win.x + 265, y: win.y + 66, w: 33, h: 22 }];
+    d.padHome = () => (f.value.length >= 4 ? 'enter' : null);
+    d.padBack = close;
     d.drawFront = (ctx) => {
       const im = (n) => n && this.assets.image(n), at = (n, dx, dy) => { const i = im(n); if (i) ctx.drawImage(i, win.x + dx, win.y + dy); };
       at(K.backgrnd?.[1]?.back, 0, 0); at(K.backgrnd?.[1]?.keyboard, 22, 18);
@@ -1147,6 +1160,7 @@ export class LoginScene {
             channel = i; b.lastClick = performance.now();
           });
           b.enabled = !!c; b.users = c?.load || 0; b.downSound = 'UI/WorldSelect';
+          b.padAct = () => { if (channel !== i) select.anim.reset(); channel = i; go(); };
           return b;
         });
         this.assets.preload([...chButtons.flatMap((b) => b.frames()), WS.channel.chgauge, ...select.frames()]).then(() => this.hover());
@@ -1283,6 +1297,10 @@ export class LoginScene {
           ...new WzSprite(WS.scroll[0]).frames(), ...new WzSprite(WS.scroll[1]).frames()].flat(),
         onEnter: go,
         onEscape: closeWorld,
+        // with a controller: begins at the last world, goes on to the channels as they unroll, and back the same way
+        padStage: () => (rec ? 'rec' : opened() ? 'channels' : world ? null : 'worlds'),
+        padHome: () => (rec ? recChoice : opened() ? chButtons.find((b) => b.enabled) : worldButtons.find((b) => b.focused && b.enabled) || worldButtons[0]),
+        padBack: () => { if (rec) closeRec(); else if (world) closeWorld(); else nav.back(); },
         onPointer: (mx, my) => { if (rec) recBarClick(mx, my); },
         // the wheel over the message's bar (or 6px left of it)
         onWheel: (d) => {
@@ -1526,6 +1544,16 @@ export class LoginScene {
       const layer = {
         hotspots: [],
         over: nav.over,
+        // with a controller: left and right go along the characters (and the pages), the lower button enters with the one chosen
+        padSpots: () => list.chars.slice(page * perPage, (page + 1) * perPage).map((c, i) => ({ key: `c${page * perPage + i}`, x: placeX(i) - 38, y: footY - 84, w: 76, h: 102, chosen: () => { if (!busy && sel !== page * perPage + i) choose(page * perPage + i); }, act: start, hints: [[0, 'Play'], [1, 'Back']] })),
+        padHome: () => (list.chars.length ? `c${Math.max(0, sel >= 0 ? sel : page * perPage)}` : btnNew),
+        padMove: (way, key) => {
+          const i = key?.[0] === 'c' ? Number(key.slice(1)) + { left: -1, right: 1 }[way] : -1;
+          if (!(i >= 0 && i < list.chars.length)) return null;
+          page = Math.floor(i / perPage);
+          return `c${i}`;
+        },
+        padBack: () => nav.back(),
         buttons: [btnSelect, btnNew, btnDelete, ...nav.buttons],
         sprites: [],
         preload: [...beam.frames(), ...sparkle.frames(), ...shadow.frames(), ...ghost.frames(),
@@ -1713,6 +1741,15 @@ export class LoginScene {
       };
       const layer = {
         closeAtOnce: true,   // Back closes the window before the step change
+        padSpots: () => chars.flatMap((c, i) => { const at = cell(i); return at ? [{ key: `c${i}`, x: VW.x + 30 + 117 * at.c, y: VW.y + 70 + 117 * at.r, w: 90, h: 108, chosen: () => { if (!busy && sel !== i) choose(i); }, act: enter, hints: [[0, 'Play'], [1, 'Back']] }] : []; }),
+        padHome: () => `c${Math.max(0, sel)}`,
+        padMove: (way, key) => {
+          const i = key?.[0] === 'c' ? Number(key.slice(1)) + { up: -3, down: 3 }[way] : -1;
+          if (!(i >= 0 && i < chars.length)) return null;
+          if (i < 3 * top) scrollTo(Math.floor(i / 3)); else if (i > 3 * top + 8) scrollTo(Math.floor(i / 3) - 2);
+          return cell(i) ? `c${i}` : null;
+        },
+        padBack: back,
         buttons: [enterBtn, ...nav.buttons],
         over: nav.over,
         sprites: [new WzSprite(VA.backgrnd[1], VW.x + 291, VW.y + 220)],   // origin (291, 220): top-left at (122, 38)

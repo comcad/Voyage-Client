@@ -95,6 +95,24 @@ Plug it in and press a button. The left stick moves you.
 
 **Key Setting** has a page for it: put anything on any button, and say whether the stick or the D-pad moves you.
 
+### Windows and the login screens with a controller
+
+A controller is found by itself: press any button. On the login screens the D-pad (or the left stick) goes from thing to thing, and a text box brings a keyboard to type with. In the game an open window takes the D-pad and the buttons. The chosen thing has a gold frame, and a small box beside it says what each button does with it.
+
+| Button (PlayStation / Xbox) | In a window |
+|---|---|
+| D-pad | Goes from thing to thing; on an amount, left and right change it |
+| Cross / A | Chooses: presses, uses, equips, buys, sells |
+| Circle / B | Back, or closes the window |
+| Triangle / Y | Drops the item; on an amount: all of them |
+| Square / X | Picks an item up to move it; on a skill: puts it on the button you press next |
+| R3 / RS | On a Use item: puts it on the button you press next |
+| L1, R1 / LB, RB | The next tab; on an amount: ten at a time |
+| L2, R2 / LT, RT | The next open window |
+| Right stick | A cursor, for anything else |
+
+With the left stick set to move you, walking gives the buttons back to the game while the window stays open, and the D-pad takes them again. With no window open, D-pad up opens the Shortcut menu and D-pad down the game menu, unless you have put something on them. A mouse or a keyboard puts all of this away until the controller is used again.
+
 ## A phone or a tablet
 
 1. **System Options**, **Mobile UI**: large buttons and windows made for fingers.

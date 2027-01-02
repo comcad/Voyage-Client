@@ -325,6 +325,23 @@ export class SkillWin extends Win {
     if (!b.length) return;
     this.book = b[(b.indexOf(this.book) + 1) % b.length]; this.first = 0;
   }
+  // ---- with a controller (input/pad/gamepad.js): the skills, down the list
+  padSpots() {
+    const sb = this.g.skills;
+    return this.list.slice(this.first, this.first + 4).map((id, i) => {
+      const kind = Math.floor(id / 1000) % 10, x = 7, y = SKILL_ROW_Y + i * SKILL_ROW_H, mine = sb.level(id) > 0 && kind !== 0 && kind !== 9;
+      return { key: `k${this.first + i}`, x, y, w: 122, h: 36, list: true, act: () => this.dblclick(26, y + 18),
+        ...(mine && { put: { type: 1, action: id }, hints: [...(NO_DBLCLICK.has(id) ? [] : [[0, 'Use']]), [2, 'Put on a button']] }) };
+    });
+  }
+  padMove(way, key) {
+    if (key?.[0] !== 'k' || (way !== 'up' && way !== 'down')) return null;
+    const n = Number(key.slice(1)) + (way === 'up' ? -1 : 1);
+    if (n < 0 || n >= this.list.length) return null;
+    if (n < this.first) this.first = n; else if (n > this.first + 3) this.first = n - 3;
+    return `k${n}`;
+  }
+  padTab(d) { const b = this.books || []; if (b.length) { this.book = b[(b.indexOf(this.book) + d + b.length) % b.length]; this.first = 0; } }
   down(lx, ly) {
     if (this.macroOpen && lx >= this.skillW) { this.macroDown(lx, ly); return; }
     const hit = tabAt(this.tabRects, lx, ly);

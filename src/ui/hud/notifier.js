@@ -39,7 +39,7 @@ export class Balloon extends Win {
   constructor(mgr, kind, art, done, hold) {
     super(mgr, mgr.W.FadeYesNo[art], 464, 0);
     Object.assign(this, { kind, done, hold, seq: ++balloonSeq, born: performance.now(), deadline: performance.now() + hold, shownAt: null, closing: null, clicked: null, n: 1 });
-    this.fixed = true; this.keepOnEscape = true; this.closeBtn.visible = false; this.closeSound = null;
+    this.fixed = true; this.keepOnEscape = true; this.padSkip = true; this.closeBtn.visible = false; this.closeSound = null;
   }
   get F() { return this.mgr.W.FadeYesNo; }
   get balloons() { return balloonsOf(this.mgr); }

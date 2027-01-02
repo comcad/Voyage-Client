@@ -22,7 +22,7 @@ export class EnergyBarWin extends Win {
     const s = load();
     this.x = s.x ?? Math.round((UI_W - W) / 2); this.y = s.y ?? Math.round((UI_H - H) / 2);
     this.w = W; this.h = H; this.dragH = H;
-    this.keepOnEscape = true; this.closeSound = null;
+    this.keepOnEscape = true; this.padSkip = true; this.closeSound = null;
     this.value = 0; this.full = null; this.t = 0;
     this.clamp();
   }

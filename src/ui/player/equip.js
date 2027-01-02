@@ -176,6 +176,21 @@ export class EquipWin extends Win {
     this.g.unequip(slot);
   }
   /** Something you wear dragged onto the field (hit numbers only stay on: they are no equip to drop): dropped as the inventory's are (see Game.dropItem). */
+  // ---- with a controller (input/pad/gamepad.js): what is worn
+  padSpots() {
+    const out = [], worn = this.g.inventory?.equipped || {}, at = (key, x, y, more) => out.push({ key, x, y, w: 32, h: 32, list: true, ...more });
+    const wear = (slot, x, y) => {
+      const it = typeof slot === 'number' && worn[slot];
+      if (it) at(`e${slot}`, x, y, { act: () => this.dblclick(x + 16, y + 16), drop: () => this.g.dropItem(1, slot), hints: [[0, 'Take off'], [3, 'Drop']] });
+    };
+    if (!(this.paged && this.petOpen)) {
+      for (const [s, [c, r]] of Object.entries(EQUIP_CELLS)) wear(this.shown(Number(s)), 5 + c * 33, 35 + r * 33);
+      if (wornHits(this.g)) at('hits', HIT_X, HIT_Y, { act: () => this.dblclick(HIT_X + 16, HIT_Y + 16), hints: [[0, 'Take off']] });
+    }
+    if (this.petOpen) for (const [s, c, r] of this.petCells()) wear(s, this.petLeft + 13 + c * 33, 12 + r * 33);
+    return out;
+  }
+  padTab(d) { if (this.paged) this.setTab(this.petOpen ? 1 : 2); else this.togglePet(); }
   dropOutside(c) { if (c.kind === 'item' && c.tab === 'equip' && typeof c.slot === 'number') this.g.dropItem(1, c.slot); }
   drop(lx, ly, c) {
     if (c.kind !== 'item') return;

@@ -352,6 +352,40 @@ export function windowPoint(name, win, x, y, hold) {
   if (to) { lx = (lx - to.x) / to.k + to.x0; ly = (ly - to.y) / to.k + to.y0; }
   return { x: win.x + lx, y: win.y + ly, dead };
 }
+/**
+ * The other way round: where on the screen a box { x, y, w, h } of a window (from its corner, as the game has it) is now, or
+ * null when a look has taken it away.
+ */
+export function onScreen(name, win, r) {
+  const c = places?.get(name), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  if (!c) return { x: win.x + r.x, y: win.y + r.y, w: r.w, h: r.h };
+  const tries = [];
+  if (c.moved) {
+    for (const b of seen.get(win) || []) if (b.r && !b.r.hide && wasIn(b, cx, cy)) tries.unshift([b.x + (cx - b.x0) * b.k, b.y + (cy - b.y0) * b.k, b.k]);
+    for (const q of [...c.area, ...c.spot]) {
+      if (q.hide || !forPart(q, win.lookPart) || !inside({ x: q.at[0], y: q.at[1], w: q.at[2], h: q.at[3] }, cx, cy)) continue;
+      const [mx, my] = moveOf(q, win.edge);
+      tries.push([cx + mx, cy + my, 1]);
+    }
+  }
+  tries.push([cx, cy, 1]);
+  for (const [lx, ly, k] of tries) {
+    const x = (win.tx ?? win.x) + lx * c.k, y = (win.ty ?? win.y) + ly * c.k, p = windowPoint(name, win, x, y);
+    if (!p.dead && Math.abs(p.x - win.x - cx) < 2 && Math.abs(p.y - win.y - cy) < 2) return { x: x - (r.w * k * c.k) / 2, y: y - (r.h * k * c.k) / 2, w: r.w * k * c.k, h: r.h * k * c.k };
+  }
+  return null;
+}
+/** What a look has put in a window that does something when it is pressed: where each is on the screen, { id, x, y, w, h }. */
+export function ownThings(name, win) {
+  const c = places?.get(name), out = [];
+  if (!c?.items.some((i) => i.does)) return out;
+  const V = viewOn({ ...c, name, win, w: win.w, h: win.h, edge: win.edge });
+  for (const i of c.items) {
+    const b = i.does && isShown(i, V) ? boxOf(c.ctx || pen(), i, performance.now() - t0, V) : null;
+    if (b) out.push({ id: i.id, does: i.does, x: (win.tx ?? win.x) + b.x * c.k, y: (win.ty ?? win.y) + b.y * c.k, w: b.w * c.k, h: b.h * c.k });
+  }
+  return out;
+}
 /** Whether (x, y) on the screen is on a window: on it as it is sized, or on something of it that was moved off it. */
 export function onWindow(name, win, x, y) {
   const c = places?.get(name);

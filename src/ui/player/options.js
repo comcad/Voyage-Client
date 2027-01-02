@@ -75,6 +75,8 @@ export class ChannelWin extends Win {
     if (i >= 0) this.pick = i;   // CHANGE CHANNEL stays lit, as in the client; on your own channel it does nothing
   }
   dblclick(lx, ly) { const i = this.cellAt(lx, ly); if (i >= 0) { this.pick = i; this.go(); } }
+  padSpots() { return Array.from({ length: this.count }, (_, i) => ({ key: `h${i}`, x: CELL_X + (i % COLS) * CELL_DX, y: CELL_Y + Math.floor(i / COLS) * CELL_DY, w: 68, h: 20, list: true, act: () => { this.pick = i; this.go(); }, hints: [[0, 'Go there']] })); }
+  padHome() { return `h${this.g.channel ?? 0}`; }
 }
 
 // ==================================================================== Game Option
@@ -114,6 +116,7 @@ export class GameOptWin extends Win {
       if (box) ctx.drawImage(box, 138, Math.round(40 + i * 18.2 - 6));
     });
   }
+  padSpots() { return GAME_ROWS.map((k, i) => ({ key: `r${i}`, x: 6, y: 40 + i * 18.2 - 8, w: 146, h: 16, list: true, act: () => this.down(120, 40 + i * 18.2), hints: [[0, 'On / off']] })); }
   down(lx, ly) {
     const i = this.rowAt(lx, ly);
     if (i < 0) return;
