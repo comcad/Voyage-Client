@@ -186,7 +186,7 @@ export class Hud {
     if (g.windows?.closeTop()) return;
     const bar = g.statusBar;
     if (bar?.menu) { bar.menu = null; sfx.play('UI/MenuUp'); }
-    else if (bar) bar.toggleMenu('GameMenu', bar.menuBtn);
+    else if (bar) bar.openMenu('GameMenu');
   }
 
   // ------------------------------------------------------------------ windows (canvas, ui/windows.js)

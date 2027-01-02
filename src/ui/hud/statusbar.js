@@ -1,7 +1,7 @@
 import { valueOf, partOf, iconOf } from '../kit/lookvalues.js';
-import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, moreOf, lightOwn, tabOf } from '../kit/lookplaces.js';
+import { windowPoint, withWindow, pictureAt, versionOf, sizeOf, barOf, tellLooks, ownAt, doingOf, moreOf, lightOwn, tabOf, ownDoing } from '../kit/lookplaces.js';
 import { MENUS, menuGrown, placeOfTab } from '../login/login-art.js';
-import { heldBy } from '../kit/lookrules.js';
+import { heldBy, menuOver } from '../kit/lookrules.js';
 import { drawParts } from '../../characters/character.js';
 import { typedIn } from '../kit/look.js';
 import { isCanvas } from '../../data/assets.js';
@@ -112,8 +112,8 @@ export class StatusBar {
     // Cash Shop / Trade / Menu / Shortcut (the client's order), centred in backgrnd's grey band right of backgrnd2 (x 570-800, rows 35-70)
     const big = (node, i, fn) => this.btn(node, 577 + i * 54, () => y() + 36, fn);
     this.shopBtn = big(S.BtShop, 0, () => g.enterCashShop());
-    this.menuBtn = big(S.BtMenu, 2, () => this.toggleMenu('GameMenu', this.menuBtn));
-    this.shortBtn = big(S.BtShort, 3, () => this.toggleMenu('ShortCut', this.shortBtn));
+    this.menuBtn = big(S.BtMenu, 2, () => this.toggleMenu('GameMenu', { x: this.menuBtn.x, free: true }));
+    this.shortBtn = big(S.BtShort, 3, () => this.toggleMenu('ShortCut', { x: this.shortBtn.x, free: true }));
     this.tradeBtn = big(S.BtNPT, 1, () => g.enterMTS());
     // hotkey tabs centred on the white band above (rows 3-29)
     const small = [
@@ -488,12 +488,24 @@ export class StatusBar {
   }
 
   // ------------------------------------------------------------------ menus
+  /**
+   * Opens (or closes) a menu that wasn't clicked on, by a key: over the look's own button for it, or what
+   * comes nearest to one on a bar that is all its own (lookrules.js, menuOver), else over the game's.
+   */
+  openMenu(name) {
+    const does = name === 'GameMenu' ? 'menu' : 'shortcut';
+    const own = this.lookName && menuOver(does, this.look?.own).map((k) => ownDoing(this.lookName, this.lookWin, k)).find(Boolean);
+    this.toggleMenu(name, own ? this.overOwn(own) : { x: (does === 'menu' ? this.menuBtn : this.shortBtn).x, free: true });
+  }
+  overOwn(item) { return { x: item.box.x + item.box.w / 2 - 27, top: this.y - 529 + item.box.y }; }
+  /** from: what opens it, { x, top }; free: the game's own button, or nothing that can be seen. */
   toggleMenu(name, from) {
     if (this.menu?.name === name) { this.menu = null; return; }
     const W = this.W[name], bg = W.backgrnd;
     // the frame's pointer (bottom centre) touches the top of the button that opened it
-    let x = Math.round(from.x + 27 - bg._w / 2);
-    const y = (from.top ?? this.y + 36) - bg._h, e = this.look?.own && this.edges();
+    const far = this.look?.menus?.[name === 'GameMenu' ? 'menu' : 'shortcut']?.[from.free ? 'free' : 'over'] || [0, 0];
+    let x = Math.round(from.x + 27 - bg._w / 2) + far[0];
+    const y = (from.top ?? this.y + 36) - bg._h + far[1], e = this.look?.own && this.edges();
     if (e) x = Math.max(e.l, Math.min(BAR_W + e.r - bg._w, x));   // (what opens it can be anywhere on a look's own bar: the menu stays on the screen)
     const [bx, by] = [6, 24];
     const buttons = MENU_ITEMS[name].map((b, i) => new WzButton(W[b], x + bx, y + by + i * 26, () => {
@@ -761,7 +773,7 @@ export class StatusBar {
     if (k.startsWith('tab-')) { const w = item.win, n = (w?.books && placeOfTab(item, w)?.[1]) || Number(k.slice(4)); if (w) w.ownPage = null; if (w?.setTab && tabOf(w) !== n) w.setTab(n - tabOf(w) + w.tab); return; }
     if (k.startsWith('chat-')) { this.chatShow = k.slice(5); this.toBottom(); return; }
     // (its menu stands over it, or over where it was pressed in a window)
-    const here = item.name === this.lookName ? { x: item.box.x + item.box.w / 2 - 27, top: this.y - 529 + item.box.y } : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
+    const here = item.name === this.lookName ? this.overOwn(item) : { x: at.x / this.k - this.ox - 27, top: at.y / this.k };
     switch (k) {
       case 'gameopt': this.menuAction('BtGameOpt'); break;
       case 'sysopt': this.menuAction('BtSysOpt'); break;

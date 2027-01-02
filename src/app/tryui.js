@@ -15,7 +15,6 @@ import { filesFrom, mapServer, goTo } from './trymap.js';
 import { music, sfx } from '../data/audio.js';
 import { UI_W, UI_H, setWholeScreen } from '../render/view.js';
 import { loadLook, typedIn } from '../ui/kit/look.js';
-import { ownDoing } from '../ui/kit/lookplaces.js';
 import { CharacterLook, lookCanvases } from '../characters/character.js';
 import { Game, equippedIds } from '../game/game.js';
 import { ChannelSession } from '../net/channel.js';
@@ -144,11 +143,10 @@ function screens(g, wm) {
   const tab = (name, n) => () => { const w = wm.open(name); if (w?.setTab) w.setTab(n); else if (w) w.tab = n; return w; };
   const room = (type) => ({ type, capacity: 2, mySlot: 0, users: [me, mate(1)], records: { 0: { wins: 1, ties: 0, losses: 0, points: 2000 }, 1: { wins: 4, ties: 1, losses: 2, points: 2150 } }, title: 'Come play', piece: 0, tournament: false });
   const goods = (id) => ({ ...item(id, 1), itemId: id, price: 50, max: 100 }), bar = g.statusBar;
-  // (a look's own button for the menu is where it opens, else the game's)
   const plain = () => { bar.menu = null; bar.targetMenu = false; bar.setChatState(3); if (!bar.look?.slots) bar.setQuickLevel(0); else if (!bar.quickLevel) bar.setQuickLevel(1); };
-  const menu = (name, at) => () => { plain(); const does = name === 'GameMenu' ? 'menu' : 'shortcut', mine = ownDoing(bar.lookName, bar.lookWin, does); { if (mine) bar.doOwn(mine); else bar.toggleMenu(name, bar[at]); } return null; };
+  const menu = (name) => () => { plain(); bar.openMenu(name); return null; };
   return {
-    'bar.main': () => { plain(); return null; }, 'bar.menu': menu('GameMenu', 'menuBtn'), 'bar.shortcut': menu('ShortCut', 'shortBtn'), 'bar.target': () => { plain(); bar.targetMenu = true; return null; },
+    'bar.main': () => { plain(); return null; }, 'bar.menu': menu('GameMenu'), 'bar.shortcut': menu('ShortCut'), 'bar.target': () => { plain(); bar.targetMenu = true; return null; },
     'bar.quick': () => { plain(); if (!bar.look?.slots) bar.setQuickLevel(1); return null; }, 'bar.closed': () => { plain(); bar.setChatState(1); return null; },
     'inventory.full': () => { const w = wm.open('inventory'); w.setFull(true); wm.fit(w); return w; }, inventory: () => { const w = wm.open('inventory'); w.setFull(false); wm.fit(w); return w; },
     equip: () => { const w = wm.open('equip'); w.togglePet(false); return w; }, 'equip.pets': () => { const w = wm.open('equip'); w.togglePet(true); wm.fit(w); return w; },

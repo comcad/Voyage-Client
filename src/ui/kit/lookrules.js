@@ -126,14 +126,21 @@ export const heldBy = (hold, edge) => (edge && hold === 'left' ? edge.l : edge &
 /** Where a rule moves a thing: [right, down]. */
 export const moveOf = (r, edge) => { const m = pair(r.move) ? r.move : [0, 0]; return [m[0] + heldBy(r.hold, edge), m[1]]; };
 const NUM = (v, lo, hi, or) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : or);
+/**
+ * What one of the bar's menus stands over, the first of these there is a button for: the one that opens it; on a bar that is all
+ * the look's own also the one for the other menu, or for something that is in the game's menu (the options, most likely).
+ */
+export const menuOver = (does, own) => (own ? [does, does === 'menu' ? 'shortcut' : 'menu', 'gameopt', 'sysopt', 'quit'] : [does]);
 /** The bar's own settings read; null: it is the game's. */
 export function readBar(b) {
   if (!isObj(b)) return null;
-  const s = isObj(b.slots) ? b.slots : null, c = isObj(b.chat) ? b.chat : null;
+  const s = isObj(b.slots) ? b.slots : null, c = isObj(b.chat) ? b.chat : null, m = isObj(b.menus) ? b.menus : null, far = (v) => ({ over: pair(v?.over) ? v.over : [0, 0], free: pair(v?.free) ? v.free : [0, 0] });
   return {
     own: b.own === true,
     slots: s && pair(s.at) ? { at: s.at, hold: s.hold, step: pair(s.step) ? s.step : [35, 33], panels: NUM(s.panels, 1, 4, 2) } : null,
     chat: c && pair(c.at) ? { at: c.at, hold: c.hold, w: NUM(c.w, 300, 900, 580), h: NUM(c.h, 26, 507, null), back: typeof c.back === 'string' ? c.back : null } : null,
+    // how far each of its menus is moved, from the button that opens it (over) and, where the bar has none, from where the game has it (free)
+    menus: m ? { menu: far(m.menu), shortcut: far(m.shortcut) } : null,
   };
 }
 const near = (a, b, d) => Math.abs(a - b) <= d;

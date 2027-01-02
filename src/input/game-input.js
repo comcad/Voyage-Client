@@ -278,7 +278,7 @@ export class GameInput {
     else if (m === MENU.PARTY_SEARCH) this.windows.toggle('partysearch');
     else if (m === MENU.FAMILY) this.windows.toggle('family');
     // the ShortCut menu, as its status bar button; the quick slots shown / hidden, as their button
-    else if (m === MENU.SHORTCUT) this.statusBar?.toggleMenu('ShortCut', this.statusBar.shortBtn);
+    else if (m === MENU.SHORTCUT) this.statusBar?.openMenu('ShortCut');
     else if (m === MENU.QUICKSLOT) { const sb = this.statusBar; if (sb) sb.setQuickLevel(sb.quickLevel < 2 ? sb.quickLevel + 1 : 0); }
     // the Quest Helper, when it is open: minimised or back
     else if (m === MENU.QUEST_HELPER) { const q = this.windows.wins.questalarm; if (q && this.windows.isOpen('questalarm')) { q.state.min = !q.state.min; q.save(); } }
