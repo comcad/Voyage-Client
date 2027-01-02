@@ -11,7 +11,7 @@ As a new character has them. The arrow keys move you.
 | Key | What it does | Key | What it does |
 |---|---|---|---|
 | **Ctrl** | Attack | **E** | Equipment |
-| **Alt** | Jump | **I** | Items |
+| **Alt** | Jump; again in the air, a Flash Jump for who has it | **I** | Items |
 | **Z** | Pick up | **S** | Stats (Ability) |
 | **Space** | Talk to an NPC | **K** | Skills |
 | **X** | Sit | **Q** | Quests |
@@ -86,7 +86,7 @@ Plug it in and press a button. The left stick moves you.
 
 | Button (PlayStation) | What it does |
 |---|---|
-| A (Cross) | Jump |
+| A (Cross) | Jump; again in the air, a Flash Jump |
 | X (Square) | Attack |
 | B (Circle) | Pick up |
 | Y (Triangle) | Talk to an NPC |

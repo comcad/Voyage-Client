@@ -11,7 +11,7 @@ import { CODE_TO_SC, ACTION } from '../input/keymap.js';
 import { KeyCommands } from '../input/commands.js';
 import { sfx } from '../data/audio.js';
 import { config } from '../app/config.js';
-import { CHARGE_BLOWS, HELD_SHOTS, DASH_TICK, COMBAT_STEP, HEROS_WILLS, WEAKEN, STUN, REVERSE, WINGS } from '../game/shared.js';
+import { CHARGE_BLOWS, HELD_SHOTS, DASH_TICK, COMBAT_STEP, HEROS_WILLS, WEAKEN, STUN, REVERSE, WINGS, FLASH_JUMPS } from '../game/shared.js';
 
 /** The arrows' scancodes, for the key commands. */
 const COMMAND_SC = { left: 0x4b, right: 0x4d, up: 0x48, down: 0x50 };
@@ -172,6 +172,7 @@ export class GameMovement {
       }
       const skill = this.pressedSkill();
       if (skill && this.skills) { if (this.useSkill(skill)) return; }
+      if (!sd && this.secondJump()) return;
       // an event field swings its own way; then a reactor in reach takes the swing; else the usual attack
       if (this.holdAction(ACTION.ATTACK)) {
         // on a tamed monster (190) or a vehicle (193) the client refuses the plain attack with its notice (said here
@@ -307,6 +308,21 @@ export class GameMovement {
       if (glide) p.vy = glide - PHYS.gravity * dt;
       fh.fall(p, dt, p.ignoreFh, false, glide ? { vx: old.vx, vy: p.vy } : old);   // a glide sets the fall itself
     }
+  }
+  /**
+   * Jump pressed again in the air, on the way up: the Flash Jump you have, as by its own key. (Voyage's own: the original has
+   * it on its key only.) Says nothing where it can't go off, since the press was for a jump.
+   */
+  secondJump() {
+    const p = this.player, sb = this.skills;
+    if (p.fh || p.ladder || p.attack || this.fjUsed || (p.vy || 0) > 0 || this.riding || !sb || !this.hitAction(ACTION.JUMP)) return false;
+    if (this.map.swimming(p.x, p.y) || (this.map.info?.fieldLimit || 0) & 2) return false;
+    const have = [...FLASH_JUMPS].filter((id) => sb.level(id)), id = have.find((id) => sb.owns(id)) || have[0];   // (your own job's first)
+    if (!id) return false;
+    this.skillKeyPressed = true;
+    const ok = this.useSkill(id);
+    this.skillKeyPressed = false;
+    return ok;
   }
   /** In water a jump or a stroke is taken at most every 300ms. */
   swimJumpReady(swim) {
