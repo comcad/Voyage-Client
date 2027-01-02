@@ -178,7 +178,7 @@ export class InventoryWin extends Win {
       out.push({ key: `s${slot}`, x: c.x, y: c.y, w: 32, h: 32, list: true, act: () => { if (it) this.g.useInventoryItem(this.tab, slot, it); },
         ...(it && { drop: () => this.g.dropItem(this.tab, slot), grab: () => this.mgr.startCarry({ kind: 'item', tab: this.tab, slot, id: it.id }, this.mgr.icon(it.id)),
           ...(this.tab === 2 && { put: { type: 2, action: it.id } }),
-          hints: [...(does ? [[0, does]] : []), [3, 'Drop'], [2, 'Move'], ...(this.tab === 2 ? [[11, 'Put on a button']] : [])] }) });
+          hints: [...(does ? [[0, does]] : []), [3, 'Drop'], [2, 'Move'], ...(this.tab === 2 ? [[10, 'Put on a button']] : [])] }) });
     }
     return out;
   }

@@ -11,13 +11,14 @@
  *   padTab(d)          the next or last tab (L1 / R1)
  *
  * With the left stick walking, a touch of it gives the buttons back to the game with the window still open, and the D-pad
- * takes them again. The right stick moves a cursor for everything else. A mouse or a keyboard ends all of it until the
+ * takes them again. Pressing the right stick in brings up a cursor for everything else, which that stick moves, and
+ * puts it away again (so does choosing with the D-pad). A mouse or a keyboard ends all of it until the
  * controller is used again.
  */
 import { PAD, PadReader, towards, nearestTo, drawFrame, drawHints, pageBox } from './padkit.js';
 import { PadKeys, typeable } from './padkeys.js';
 import { onScreen, ownThings, doingOf } from '../../ui/kit/lookplaces.js';
-import { UI_W, UI_H, UI_SCALE } from '../../render/view.js';
+import { UI_W, UI_H, UI_SCALE, snapPx } from '../../render/view.js';
 import { saveControls } from '../controls.js';
 import { sfx } from '../../data/audio.js';
 
@@ -28,7 +29,7 @@ const ARMS = [PAD.UP, PAD.DOWN, PAD.LEFT, PAD.RIGHT];
 const TAKES = new Set([PAD.CROSS, PAD.CIRCLE, PAD.SQUARE, PAD.TRIANGLE, PAD.L1, PAD.R1, ...ARMS]);
 const FACE = new Set([PAD.CROSS, PAD.CIRCLE, PAD.SQUARE, PAD.TRIANGLE]);
 /** After a question is answered the next may be on its way: as long the buttons aren't the game's yet (ms). */
-const GRACE = 450, CURSOR_STAYS = 4000, CURSOR_SPEED = 620;
+const GRACE = 450, CURSOR_SPEED = 620;
 const ESC = { key: 'Escape', type: 'keydown', preventDefault() {}, stopImmediatePropagation() {} }, ENTER = { ...ESC, key: 'Enter' };
 
 export class GamePad {
@@ -81,6 +82,7 @@ export class GamePad {
 
     if (this.keys.shown) { take(); this.stick = true; this.keys.step(pad); return; }
     if (pageBox(pad, this.keys)) { take(); this.stick = true; return; }
+    if (pad.pressed.has(PAD.R3)) { this.taken.add(PAD.R3); pad.pressed.delete(PAD.R3); this.toggleCursor(); }
     this.moveCursor(now);
 
     if (w !== this.win) {
@@ -93,16 +95,16 @@ export class GamePad {
     if (!w) {
       this.focus = false;
       if (now < this.graceTo) take(FACE);
-      if (this.cursor) { if (this.byCursor(null)) take(TAKES); return; }
+      if (this.cursor && this.byCursor(null)) { take(TAKES); return; }
       this.openMenu(take);
       return;
     }
     if (all) { this.focus = true; this.stick = true; }
     else if (walks && Math.hypot(...pad.left) > 0.5) this.focus = false;
     if (!this.focus) {
-      if (this.cursor) { if (this.byCursor(w)) take(TAKES); return; }
+      if (this.cursor && this.byCursor(w)) { take(TAKES); return; }
       if (![...pad.pressed].some((b) => ARMS.includes(b))) return;
-      this.focus = true; pad.go = null;   // (the first press shows where you are)
+      this.focus = true; pad.go = null; this.cursor = null;   // (the first press shows where you are)
     }
     take(all ? null : this.open().length > 1 ? new Set([...TAKES, PAD.L2, PAD.R2]) : TAKES);
     if (this.cursor) { if (pad.go) { this.sel = nearestTo({ ...this.cursor, w: 0, h: 0 }, this.spots(w)); this.cursor = null; this.point(); } else { this.byCursor(w); return; } }
@@ -115,7 +117,7 @@ export class GamePad {
       this.point();
     }
     if (this.putting) { take(); this.put(); return; }
-    if (this.sel?.put && pad.pressed.has(PAD.R3)) this.taken.add(PAD.R3);
+    if (this.sel?.put && pad.pressed.has(PAD.L3)) this.taken.add(PAD.L3);
     if (pad.go) this.move(w, pad.go, spots);
     for (const b of pad.pressed) { if (this.press(w, b)) break; }
   }
@@ -204,7 +206,7 @@ export class GamePad {
       if (s?.drop) { s.drop(); return true; }
       return false;
     }
-    if (b === PAD.R3 && s?.put) { this.putting = s.put; return true; }
+    if (b === PAD.L3 && s?.put) { this.putting = s.put; return true; }
     if (b === PAD.SQUARE) {
       if (s?.put && !s.grab) { this.putting = s.put; return true; }
       if (wm.carry || !s?.grab) return false;
@@ -271,32 +273,47 @@ export class GamePad {
   }
 
   // ------------------------------------------------------------------ the cursor
+  toggleCursor() {
+    if (this.cursor) { this.cursor = null; this.point(); return; }
+    const s = this.focus && this.sel, c = s ? { x: s.x + s.w / 2, y: s.y + s.h / 2 } : this.lastCursor || { x: UI_W / 2, y: UI_H / 2 };
+    this.cursor = this.lastCursor = { x: Math.max(0, Math.min(UI_W - 1, c.x)), y: Math.max(0, Math.min(UI_H - 1, c.y)) };
+    this.route('move', this.cursor.x, this.cursor.y);
+  }
   moveCursor(now) {
     const [x, y] = this.pad.right, far = Math.hypot(x, y), dt = Math.min(0.05, (now - (this.cursorT || now)) / 1000);
     this.cursorT = now;
-    if (far > 0.2) {
-      const s = this.sel && this.focus ? { x: this.sel.x + this.sel.w / 2, y: this.sel.y + this.sel.h / 2 } : this.lastCursor || { x: UI_W / 2, y: UI_H / 2 };
-      const c = (this.cursor ||= s), v = CURSOR_SPEED * Math.min(1, (far - 0.15) / 0.85) ** 1.6 * dt / far;
+    if (this.cursor && far > 0.2) {
+      const c = this.cursor, v = CURSOR_SPEED * Math.min(1, (far - 0.15) / 0.85) ** 1.6 * dt / far;
       c.x = Math.max(0, Math.min(UI_W - 1, c.x + x * v)); c.y = Math.max(0, Math.min(UI_H - 1, c.y + y * v));
-      this.lastCursor = c; this.cursorAt = now;
+      this.lastCursor = c;
       this.route('move', c.x, c.y);
-    } else if (this.cursor && now - this.cursorAt > CURSOR_STAYS && !this.cursorDown) { this.cursor = null; this.point(); }
-    if (this.cursorDown && !this.pad.held.has(PAD.CROSS)) { this.cursorDown = false; const c = this.cursor || this.lastCursor; this.route('up', c.x, c.y); this.cursorAt = now; }
+    }
+    if (this.cursorDown && !this.pad.held.has(PAD.CROSS)) { this.cursorDown = false; const c = this.cursor || this.lastCursor; this.route('up', c.x, c.y); }
   }
   /** As the mouse does: the windows first, then the bar; what neither takes is the field's. */
   route(type, x, y, dy = 0) { return this.wm.pointer(type, x, y, dy) || (!this.g.inCashShop && !!this.g.statusBar?.pointer(type, x, y)); }
+  onField(c) { return this.g.unzoom(c.x * UI_SCALE, c.y * UI_SCALE); }
+  npcUnder(c) { const g = this.g, [x, y] = this.onField(c), at = [x + snapPx(g.cam.x), y + snapPx(g.cam.y)]; return g.map && (g.npcIconAt(...at) || g.npcAt(...at)); }
+  /** What the buttons do with who is under the cursor: with an NPC a player stands before, Cross talks and Square is the player's. */
+  cursorHints() {
+    const g = this.g, c = this.cursor;
+    if (g.inCashShop || this.wm.top(c.x, c.y) || g.statusBar?.contains(c.x, c.y)) return null;
+    const p = this.onField(c), npc = this.npcUnder(c), who = g.playerAt(...p);
+    if (npc) return [[PAD.CROSS, 'Talk'], ...(who ? [[PAD.SQUARE, 'Menu']] : [])];
+    return who ? [[PAD.CROSS, 'Info'], [PAD.SQUARE, 'Menu']] : g.player && g.hitsChar(g.player, ...p) ? [[PAD.CROSS, 'Info']] : null;
+  }
   /** The buttons while the cursor is up. True when they were its. */
   byCursor(w) {
     const c = this.cursor, { pressed } = this.pad;
     if (!pressed.size) return false;
-    this.cursorAt = performance.now();
+    const t = this.wm.top(c.x, c.y), g = this.g;   // (what has nothing to do there is left to the game)
     if (pressed.has(PAD.CROSS)) {
       this.cursorDown = true;
-      if (!this.route('down', c.x, c.y)) this.g.input.clicks.push({ x: c.x * UI_SCALE, y: c.y * UI_SCALE });   // (an NPC, as a double-click)
-    } else if (pressed.has(PAD.TRIANGLE)) { const t = this.wm.top(c.x, c.y); this.wm.lastDown = null; for (let i = 0; t && i < 2; i++) { this.wm.pointer('down', c.x, c.y); this.wm.pointer('up', c.x, c.y); } }
-    else if (pressed.has(PAD.SQUARE)) { const t = this.wm.top(c.x, c.y); t?.rclick?.(c.x - t.x, c.y - t.y); }
-    else if (pressed.has(PAD.CIRCLE)) { if (w) this.back(w); else this.cursor = null; }
-    else if (pressed.has(PAD.L1) || pressed.has(PAD.R1)) this.wm.pointer('wheel', c.x, c.y, pressed.has(PAD.L1) ? -100 : 100);
+      if (!this.route('down', c.x, c.y)) { this.g.input.clicks.push({ x: c.x * UI_SCALE, y: c.y * UI_SCALE }); if (!this.g.inCashShop && !this.npcUnder(c)) this.g.doubleAt([c.x, c.y], this.onField(c)); }   // (an NPC, a character, a shop: as a double-click)
+    } else if (pressed.has(PAD.TRIANGLE)) { if (!t) return false; this.wm.lastDown = null; for (let i = 0; i < 2; i++) { this.wm.pointer('down', c.x, c.y); this.wm.pointer('up', c.x, c.y); } }
+    else if (pressed.has(PAD.SQUARE)) { const p = this.onField(c); if (!t && !g.vfx?.buffAt(c.x, c.y) && (g.inCashShop || !g.playerAt(...p))) return false; g.rightAt([c.x, c.y], p); }
+    else if (pressed.has(PAD.CIRCLE)) { if (!w) return false; this.back(w); }
+    else if (t && (pressed.has(PAD.L1) || pressed.has(PAD.R1))) this.wm.pointer('wheel', c.x, c.y, pressed.has(PAD.L1) ? -100 : 100);
     else return false;
     return true;
   }
@@ -309,6 +326,7 @@ export class GamePad {
       const n = this.wm.B?.Cursor?.['0'], f = n?.['0'] || n, im = f && this.wm.image(f);
       if (im) ctx.drawImage(im, Math.round(this.cursor.x - (f.origin?.[0] || 0)), Math.round(this.cursor.y - (f.origin?.[1] || 0)));
       else { ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.arc(this.cursor.x, this.cursor.y, 4, 0, 7); ctx.fill(); }
+      drawHints(ctx, this.pad.family, this.cursorHints(), { ...this.cursor, w: 20, h: 20 }, UI_W, UI_H);
       return;
     }
     if (!w || !this.focus || !s || this.keys.shown || !(w.barMenu ? this.g.statusBar.menu : this.wm.order.includes(w))) return;

@@ -97,7 +97,7 @@ Plug it in and press a button. The left stick moves you.
 
 ### Windows and the login screens with a controller
 
-A controller is found by itself: press any button. On the login screens the D-pad (or the left stick) goes from thing to thing, and a text box brings a keyboard to type with. In the game an open window takes the D-pad and the buttons. The chosen thing has a gold frame, and a small box beside it says what each button does with it.
+A controller is found by itself: press any button. On the login screens the D-pad (or the left stick) goes from thing to thing, and a text box brings a keyboard to type with (L2 / LT and R2 / RT make it smaller and larger, and it stays so). In the game an open window takes the D-pad and the buttons. The chosen thing has a gold frame, and a small box beside it says what each button does with it.
 
 | Button (PlayStation / Xbox) | In a window |
 |---|---|
@@ -106,10 +106,10 @@ A controller is found by itself: press any button. On the login screens the D-pa
 | Circle / B | Back, or closes the window |
 | Triangle / Y | Drops the item; on an amount: all of them |
 | Square / X | Picks an item up to move it; on a skill: puts it on the button you press next |
-| R3 / RS | On a Use item: puts it on the button you press next |
+| L3 / LS, pressed in | On a Use item: puts it on the button you press next |
 | L1, R1 / LB, RB | The next tab; on an amount: ten at a time |
 | L2, R2 / LT, RT | The next open window |
-| Right stick | A cursor, for anything else |
+| R3 / RS, pressed in | Brings up a cursor for anything else, and puts it away again; the right stick moves it. On a character, Cross / A shows their info and Square / X the menu of a right click (trade, whisper, party); on an NPC, Cross / A talks. A box beside the cursor says so |
 
 With the left stick set to move you, walking gives the buttons back to the game while the window stays open, and the D-pad takes them again. With no window open, D-pad up opens the Shortcut menu and D-pad down the game menu, unless you have put something on them. A mouse or a keyboard puts all of this away until the controller is used again.
 

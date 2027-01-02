@@ -82,39 +82,8 @@ export class GameInput {
     // the browser's own double-click for those taps, when it does send one, isn't a second one
     addEventListener('dblclick', (e) => { if (e.isTrusted && performance.now() - synthDbl < 800) e.stopImmediatePropagation(); }, true);
     c.addEventListener('click', (e) => { const p = at(e); if (wm.top(...p) || sb.contains(...p)) e.stopImmediatePropagation(); }, true);
-    c.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      const p = at(e), b = this.vfx?.buffAt(...p);
-      // right-click a buff icon to end it: a skill's (not Dragon Roar's) or an item's
-      if (b) { if (b.source < 0) this.cancelItemEffect(-b.source); else if (b.source > 0 && b.source !== DRAGON_ROAR) this.net?.cancelBuff(b.source); return; }
-      const tw = wm.top(...p);
-      if (tw?.rclick) { tw.rclick(p[0] - tw.x, p[1] - tw.y); return; }
-      // right-click another player: the ContextMenu (Info, Save, Trade, Whisper, Party, Guild, Report, Family)
-      const rp = !wm.top(...p) && !sb.contains(...p) && this.playerAt(...field(e));
-      if (rp && this.net) wm.show(new PlayerMenu(wm, rp, Math.round(p[0]), Math.round(p[1])));
-    });
-    // double-click a character (yourself included) for their Character Info
-    c.addEventListener('dblclick', (e) => {
-      const u = at(e), p = field(e);
-      if (wm.top(...u) || sb.contains(...u) || !this.net) return;
-      const wx = p[0] + this.cam.x, wy = p[1] + this.cam.y;
-      // the QuestAlert bulb: its list of quests
-      if (this.questAlert?.hits(wx, wy)) { if (!this.windows.order.some((w) => w instanceof NpcDialog || w instanceof SlideMenu)) this.questAlert.open(); return; }
-      // a shop sign takes you into the shop
-      const game = this.gameSignAt(p[0] + this.cam.x, p[1] + this.cam.y);
-      if (game) { this.visitGame(game); return; }
-      const signed = this.shopSignAt(p[0] + this.cam.x, p[1] + this.cam.y);
-      if (signed && signed !== this.player) { this.net.pshopVisit(signed.box.oid); return; }
-      const kite = this.kites.at(wx, wy);
-      if (kite) { this.openKiteMessage(kite); return; }
-      const stall = this.boards.at(p[0] + this.cam.x, p[1] + this.cam.y);
-      if (stall?.merchant) { this.visitMerchant(stall.merchant); return; }
-      const rp = this.playerAt(...p) || (this.hitsChar(this.player, ...p) ? this.player : null);
-      if (rp) { this.requestCharInfo(rp.id); return; }
-      // a pet: its owner's
-      for (const pet of this.pets.values()) if (pet.hits(wx, wy)) { this.requestCharInfo(pet.owner); return; }
-      if (this.guide?.hits(wx, wy)) this.net.clickGuide();
-    });
+    c.addEventListener('contextmenu', (e) => { e.preventDefault(); this.rightAt(at(e), field(e)); });
+    c.addEventListener('dblclick', (e) => this.doubleAt(at(e), field(e)));
     c.addEventListener('wheel', (e) => {
       // deltaMode 1 = lines (some mice / Firefox): count each as a pixel step of 40
       const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
@@ -131,6 +100,39 @@ export class GameInput {
     const follow = () => { if (settings.fit && !refit) refit = requestAnimationFrame(() => { refit = 0; if (settings.fit) this.setResolution(); }); };
     addEventListener('resize', follow);
     globalThis.visualViewport?.addEventListener('resize', follow);
+  }
+
+  /** A right click (or the controller's, with its cursor), at a point of the interface and of the field. */
+  rightAt(u, p) {
+    const wm = this.windows, sb = this.statusBar, b = this.vfx?.buffAt(...u);
+    // right-click a buff icon to end it: a skill's (not Dragon Roar's) or an item's
+    if (b) { if (b.source < 0) this.cancelItemEffect(-b.source); else if (b.source > 0 && b.source !== DRAGON_ROAR) this.net?.cancelBuff(b.source); return; }
+    const tw = wm.top(...u);
+    if (tw) { tw.rclick?.(u[0] - tw.x, u[1] - tw.y); return; }
+    // right-click another player: the ContextMenu (Info, Save, Trade, Whisper, Party, Guild, Report, Family)
+    const rp = !sb.contains(...u) && this.playerAt(...p);
+    if (rp && this.net) wm.show(new PlayerMenu(wm, rp, Math.round(u[0]), Math.round(u[1])));
+  }
+  /** A double click on the field: a character (yourself included) for their Character Info, a shop, a sign... */
+  doubleAt(u, p) {
+    if (this.windows.top(...u) || this.statusBar.contains(...u) || !this.net) return;
+    const wx = p[0] + this.cam.x, wy = p[1] + this.cam.y;
+    // the QuestAlert bulb: its list of quests
+    if (this.questAlert?.hits(wx, wy)) { if (!this.windows.order.some((w) => w instanceof NpcDialog || w instanceof SlideMenu)) this.questAlert.open(); return; }
+    // a shop sign takes you into the shop
+    const game = this.gameSignAt(p[0] + this.cam.x, p[1] + this.cam.y);
+    if (game) { this.visitGame(game); return; }
+    const signed = this.shopSignAt(p[0] + this.cam.x, p[1] + this.cam.y);
+    if (signed && signed !== this.player) { this.net.pshopVisit(signed.box.oid); return; }
+    const kite = this.kites.at(wx, wy);
+    if (kite) { this.openKiteMessage(kite); return; }
+    const stall = this.boards.at(p[0] + this.cam.x, p[1] + this.cam.y);
+    if (stall?.merchant) { this.visitMerchant(stall.merchant); return; }
+    const rp = this.playerAt(...p) || (this.hitsChar(this.player, ...p) ? this.player : null);
+    if (rp) { this.requestCharInfo(rp.id); return; }
+    // a pet: its owner's
+    for (const pet of this.pets.values()) if (pet.hits(wx, wy)) { this.requestCharInfo(pet.owner); return; }
+    if (this.guide?.hits(wx, wy)) this.net.clickGuide();
   }
 
   /**
@@ -332,6 +334,27 @@ export class GameInput {
   /** Down held as the movement keys read it (lying down): under Reverse that is the Up key. */
   downHeld() { return this.input.is(!this.seduceInput() && this.hasDisease(REVERSE) ? 'up' : 'down'); }
 
+  /** The NPC whose quest icon is at a point of the map, or null: one click on it opens it. */
+  npcIconAt(wx, wy) {
+    for (const e of this.vfx?.questIcons.keys() || []) {
+      const r = this.vfx.questIconRect(e);
+      if (r && e.oid !== null && wx >= r.x && wx < r.x + r.w && wy >= r.y && wy < r.y + r.h) return e;
+    }
+    return null;
+  }
+  /**
+   * The NPC a double click at a point of the map opens, or null. A mini room's sign (a game's balloon, a shop's signboard, a
+   * merchant's stall) takes it, as your chalkboard does: the room opens (doubleAt), never the NPC behind it.
+   */
+  npcAt(wx, wy) {
+    if (this.gameSignAt(wx, wy) || this.shopSignAt(wx, wy) || this.boards?.at(wx, wy)?.merchant) return null;
+    for (const e of this.map.life) {
+      if (e.kind !== 'Npc' || e.oid === null) continue;
+      const b = e.pickBox();
+      if (b && wx >= b.left && wx < b.right && wy >= b.top && wy < b.bottom) return e;
+    }
+    return null;
+  }
   handleClicks() {
     for (const c of this.input.clicks) {
       // a double-click on a window (or the status bar) is the window's, never the NPC behind it
@@ -340,20 +363,8 @@ export class GameInput {
       // a click on your own chalkboard puts it away
       const cr = this.player.chalk && this.player.chalkRect;
       if (cr && wx >= cr.x && wx < cr.x + cr.w && wy >= cr.y && wy < cr.y + cr.h) { this.closeChalkboard('The chalkboard has closed.'); return; }
-      // the quest icon over an NPC's head opens it with one click
-      for (const e of this.vfx?.questIcons.keys() || []) {
-        const r = this.vfx.questIconRect(e);
-        if (r && e.oid !== null && wx >= r.x && wx < r.x + r.w && wy >= r.y && wy < r.y + r.h) { this.interactNpc(e); return; }
-      }
-      if (c.single) continue;
-      // a mini room's sign (a game's balloon, a shop's signboard, a merchant's stall) takes the double-click, as your
-      // chalkboard does: the room opens (the field's double-click), never the NPC behind it
-      if (this.gameSignAt(wx, wy) || this.shopSignAt(wx, wy) || this.boards?.at(wx, wy)?.merchant) continue;
-      for (const e of this.map.life) {
-        if (e.kind !== 'Npc' || e.oid === null) continue;
-        const b = e.pickBox();
-        if (b && wx >= b.left && wx < b.right && wy >= b.top && wy < b.bottom) { this.interactNpc(e); return; }
-      }
+      const npc = this.npcIconAt(wx, wy) || (!c.single && this.npcAt(wx, wy));
+      if (npc) { this.interactNpc(npc); return; }
     }
   }
 }
