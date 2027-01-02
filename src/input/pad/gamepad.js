@@ -139,7 +139,12 @@ export class GamePad {
         if (f.gone || !f.el.isConnected) continue;
         out.push({ key: `f${i}`, field: f, x: f.rect.x - 2, y: f.rect.y - 1, w: f.rect.w, h: f.rect.h + 2, win: w, hints: this.fieldHints(w, f) });
       }
-      for (const o of ownThings(w.lookName, w)) if (!/^(tab|page)-/.test(o.does)) out.push({ ...o, key: `o${o.id}`, win: w, tap: true });
+      // (what a look has added; its tabs where L1 and R1 don't turn them)
+      for (const o of ownThings(w.lookName, w)) if (!/^tab-/.test(o.does) || !(w.padTab || w.nextTab)) out.push({ ...o, key: `o${o.id}`, win: w, tap: true });
+    } else {
+      // (and what it has added to this menu)
+      const on = sb.menu?.name === 'GameMenu' ? 'menu' : 'shortcut';
+      for (const o of ownThings(w.lookName, win)) if (o.at === on) out.push({ ...o, key: `o${o.id}`, win: w, tap: true });
     }
     return out.filter((s) => s.x + s.w > 0 && s.y + s.h > 0 && s.x < UI_W && s.y < UI_H);
   }
@@ -174,7 +179,11 @@ export class GamePad {
     const s = this.sel;
     if (!s) return;
     const x = s.x + s.w / 2, y = s.y + s.h / 2;
-    if (s.win?.barMenu) { for (const b of s.win.buttons) b.hover = b === s.button; } else this.wm.pointer('move', x, y);
+    if (s.win?.barMenu) {
+      const sb = this.g.statusBar;
+      if (s.tap) sb.pointer('move', x, y); else sb.pointer('move', -1, -1);
+      for (const b of s.win.buttons) b.hover = b === s.button;
+    } else this.wm.pointer('move', x, y);
   }
   count(f, n, d) {
     const v = Math.max(n.min, Math.min(n.max, (Number(f.value) || 0) + d));
@@ -246,6 +255,7 @@ export class GamePad {
       if (instead) sb.doOwn(instead, { x, y }); else s.button.onClick();
       return;
     }
+    if (s.win.barMenu) { const sb = this.g.statusBar; sb.pointer('down', x, y); sb.pointer('up', x, y); return; }
     wm.lastDown = null;
     wm.pointer('down', x, y); wm.pointer('up', x, y);
   }

@@ -375,14 +375,14 @@ export function onScreen(name, win, r) {
   }
   return null;
 }
-/** What a look has put in a window that does something when it is pressed: where each is on the screen, { id, x, y, w, h }. */
+/** What a look has put in a window that does something when it is pressed: where each is on the screen, { id, does, at (the menu of the bar it is in), x, y, w, h }. */
 export function ownThings(name, win) {
   const c = places?.get(name), out = [];
   if (!c?.items.some((i) => i.does)) return out;
   const V = viewOn({ ...c, name, win, w: win.w, h: win.h, edge: win.edge });
   for (const i of c.items) {
     const b = i.does && isShown(i, V) ? boxOf(c.ctx || pen(), i, performance.now() - t0, V) : null;
-    if (b) out.push({ id: i.id, does: i.does, x: (win.tx ?? win.x) + b.x * c.k, y: (win.ty ?? win.y) + b.y * c.k, w: b.w * c.k, h: b.h * c.k });
+    if (b) out.push({ id: i.id, does: i.does, at: i.at, x: (win.tx ?? win.x) + b.x * c.k, y: (win.ty ?? win.y) + b.y * c.k, w: b.w * c.k, h: b.h * c.k });
   }
   return out;
 }
