@@ -1,0 +1,205 @@
+<!doctype html>
+<!--
+  Voyage PS5 - the app's own interface, in place of Chromium PS5's tabs and address bar: one page, always full
+  screen, and nothing that leads anywhere else. It is a page of the app's Chromium; it asks the app for things with
+  gxui() and is told things through ui.on(), as the original interface (GPL-2.0-or-later, MounirHero/Chromium-PS5).
+
+  SPDX-License-Identifier: GPL-2.0-or-later
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Voyage</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #070b18; color: #f2f5fb; font: 2.4vh "DejaVu Sans", sans-serif; user-select: none; cursor: default; }
+#pop, #toast { position: absolute; display: none; background: #141d36; border: .2vh solid #3a4a78; }
+#pop { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 70vh; padding: 3vh; }
+#pop.keys { top: auto; bottom: 2vh; transform: translateX(-50%); width: 130vh; }
+#toast { left: 50%; bottom: 6vh; transform: translateX(-50%); padding: 1.4vh 3vh; max-width: 120vh; }
+h1 { margin: 0 0 2vh; font-size: 3.4vh; color: #ffd978; }
+p { margin: 0 0 2vh; color: #c9d3ea; }
+.b { display: block; padding: 1.6vh 2.4vh; margin-top: 1.2vh; background: #22305a; border-radius: 1vh; text-align: center; }
+.b:hover { background: #34488a; }
+.on { background: #ffd978; color: #101a30; font-weight: bold; }
+.on:hover { background: #ffe6a8; }
+.r { display: flex; gap: 1.2vh; }
+.r .b { flex: 1; }
+.v { padding: 1.4vh 2vh; background: #070b18; border-radius: 1vh; min-height: 5.6vh; white-space: nowrap; overflow: hidden; }
+.keys .r { gap: .8vh; }
+.keys .b { margin-top: .8vh; padding: 1.4vh 0; }
+</style>
+<script src="profile.js"></script>
+</head>
+<body>
+<div id="pop"></div><div id="toast"></div>
+<script>
+'use strict';
+// The address is the one of config.ini; the app tells it with its hello, before the first page.
+let HOME = '@HOME@';
+const HOSTS = new Set();
+const host = u => { try { const a = new URL(u); return /^https?:$/.test(a.protocol) && !/[%\s]/.test(a.host) ? a.host : ''; } catch (e) { return ''; } };
+function home(url) {
+  if (url) HOME = url.includes('://') ? url : 'http://' + url;
+  HOSTS.clear(); HOSTS.add(host(HOME));
+}
+home();
+// The page is as many pixels as the screen at 100 (3840 x 2160); at 150 and 200 it is smaller, and shown larger.
+const PICTURE = [[100, '4K'], [150, '1440p'], [200, '1080p']];
+const S = { tab: 0, url: '', fs: 0, pad: 0, pop: '', ready: 0, zoom: 100, text: '', title: '', secret: 0, shift: 0, jit: 1, gpu: 1, good: 0 };
+const $ = id => document.getElementById(id);
+const send = (...a) => { if (window.gxui) window.gxui(a.join('\n')); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// What is shown over the page is told to the app by its place.
+function place(e, passive) {
+  const r = e.getBoundingClientRect(), at = [Math.floor(r.left), Math.floor(r.top), Math.ceil(r.width), Math.ceil(r.height)].join(' ');
+  if (passive) send('popup', at, 'passive'); else send('popup', at);
+}
+try { const z = JSON.parse((window.GX_PROFILE || {}).settings || '{}').zoom; if (PICTURE.some(p => p[0] === z)) S.zoom = z; } catch (e) { }
+
+// ---- panels ----
+function panel(name, html) {
+  clearTimeout(toast.t);
+  $('toast').style.display = 'none';
+  S.pop = name;
+  $('pop').className = name;
+  $('pop').innerHTML = html;
+  $('pop').style.display = 'block';
+  place($('pop'));
+}
+function close() {
+  if (!S.pop) return;
+  if (S.pop === 'keys') send('osk', 0);
+  S.pop = '';
+  $('pop').style.display = 'none';
+  send('popup');
+  if (!host(HOME)) failed();   // no address at all: there is nothing behind it
+}
+function menu() {
+  panel('menu', '<h1>Voyage</h1>' +
+    '<span class="b" data-a="pad">Switch to controller mode</span><p></p><p>Picture (a smaller one is faster)</p><div class="r">' +
+    PICTURE.map(p => `<span class="b${p[0] === S.zoom ? ' on' : ''}" data-a="zoom" data-v="${p[0]}">${p[1]}</span>`).join('') + '</div><p></p>' +
+    `<p>Graphics: ${S.gpu === 1 ? 'the PS5\'s' : 'slow (software)'}. JavaScript: ${S.jit === 1 ? 'fast' : 'slow'}.</p>` +
+    '<span class="b" data-a="reload">Load the game again</span><span class="b" data-a="quit">Close Voyage</span><span class="b" data-a="close">Back to the game</span>');
+}
+// An address that answers with nothing at all would leave the screen empty for minutes: it is said after 20 seconds.
+function watch() { clearTimeout(watch.t); watch.t = setTimeout(failed, 20000); }
+function failed() {
+  panel('failed', '<h1>Connection error</h1><p>Can\'t connect to the client.</p><p>' + esc(HOME) + '</p><span class="b on" data-a="home">Try again</span>');
+}
+// The app counts starts that end within a minute or so; after two it draws in software and runs scripts slowly, for
+// good. Here such a start puts the fast way back for the next one, and one that shows the game is no longer counted.
+const fast = () => { send('gpu', 1); send('jit', 1); };
+function slow() {
+  panel('slow', '<h1>Voyage is in its slow mode</h1><p>It was closed twice soon after it started, so the app took that for a crash. Full speed is set again: close Voyage and open it once more.</p>' +
+    '<span class="b on" data-a="quit">Close Voyage</span><span class="b" data-a="close">Play slowly for now</span>');
+}
+function toast(text) {
+  if (S.pop) return;
+  const t = $('toast');
+  t.textContent = text;
+  t.style.display = 'block';
+  place(t, 1);
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { t.style.display = 'none'; if (!S.pop) send('popup'); }, 5000);
+}
+
+// ---- a keyboard, for when the console's own does not open ----
+const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl@', 'zxcvbnm._-'];
+function keys() {
+  const key = (v, t, on) => `<span class="b${on ? ' on' : ''}" data-a="key" data-v="${esc(v)}">${esc(t || v)}</span>`;
+  panel('keys', `<p>${esc(S.title)}</p><div class="v">${esc(S.secret ? '\u2022'.repeat(S.text.length) : S.text)}|</div>` +
+    ROWS.map(r => '<div class="r">' + [...r].map(c => key(S.shift ? c.toUpperCase() : c)).join('') + '</div>').join('') +
+    '<div class="r">' + key('SHIFT', 'Shift', S.shift) + key('!') + key('?') + key(' ', 'Space') + key('BACK', 'Delete') + key('NO', 'Cancel') + key('OK', 'Enter') + '</div>');
+}
+function typed(v) {
+  if (v === 'OK' || v === 'NO') {
+    const text = S.text;
+    S.pop = ''; $('pop').style.display = 'none'; send('popup');
+    if (v === 'OK') send('osk', 1, text); else send('osk', 0);
+    return;
+  }
+  if (v === 'SHIFT') S.shift = !S.shift; else if (v === 'BACK') S.text = S.text.slice(0, -1); else if (S.text.length < 500) S.text += v;
+  keys();
+}
+
+const ACT = {
+  close, key: typed, home: () => { close(); if (host(HOME)) { send('go', HOME); watch(); } },
+  pad: () => { close(); send('padmode'); },
+  reload: () => { close(); send('reload'); },
+  quit: () => { close(); send('quit'); },
+  zoom: v => { S.zoom = +v; send('zoom', S.zoom); send('save', 'settings', JSON.stringify({ zoom: S.zoom })); menu(); },
+};
+document.addEventListener('click', ev => {
+  const e = ev.target.closest('[data-a]');
+  if (e) ACT[e.dataset.a](e.dataset.v);
+});
+
+// ---- the one page ----
+const tell = m => { if (S.tab) send('pagetr', S.tab, JSON.stringify(m)); };
+const allowed = u => HOSTS.has(host(u));
+const full = () => { if (S.tab && !S.fs) send('fs', 1); };
+function page(m) {
+  // a second page (a link that opens one) has no place here
+  if (S.tab && m.id !== S.tab) { send('close', m.id); send('activate', S.tab); return; }
+  S.tab = m.id;
+  S.url = m.url || '';
+  full();
+  if (!host(HOME)) { if (S.pop !== 'failed') failed(); return; }
+  if (m.failed) { clearTimeout(watch.t); if (S.pop !== 'failed') failed(); clearTimeout(page.t); page.t = setTimeout(() => send('go', HOME), 10000); return; }
+  if (m.loading) return;
+  clearTimeout(page.t); if (host(S.url)) clearTimeout(watch.t);
+  // the address may lead on to another one: where the first page is, is the game too
+  if (!S.good && host(S.url)) { S.good = 1; HOSTS.add(host(S.url)); setTimeout(fast, 10000); }
+  if (S.pop === 'failed') close();
+  // whatever led away from the game leads back to it
+  if (!allowed(S.url)) page.t = setTimeout(() => { if (!allowed(S.url)) send('go', HOME); }, 1500);
+}
+window.ui = {
+  on(m) {
+    switch (m.t) {
+    case 'hello':
+      home(m.trurl);
+      if (!host(HOME)) failed(); else if (!S.good) watch();
+      S.jit = m.jit === undefined ? 1 : m.jit; S.gpu = m.gpu === undefined || m.gpu < 0 ? 1 : m.gpu;
+      if (S.jit !== 1 || S.gpu !== 1) { fast(); setTimeout(slow, 3000); }
+      break;
+    case 'tab': page(m); break;
+    case 'active': if (S.tab && m.id !== S.tab) send('activate', S.tab); else full(); break;
+    case 'gone': if (m.id === S.tab) { S.tab = 0; S.fs = 0; send('new', HOME); } break;
+    case 'fs': S.fs = m.on; if (!m.on) setTimeout(full, 200); break;
+    case 'hover':   // the page's button (button.js)
+      if (m.url === 'voyage:pad') send('padmode');
+      if (m.url === 'voyage:hello') tell({ pad: S.pad });
+      break;
+    case 'toast':
+      if (/^(Controller|Cursor) mode/.test(m.text)) {
+        S.pad = m.text[0] === 'C' && m.text[1] === 'o' ? 1 : 0;
+        tell({ pad: S.pad });
+        toast(S.pad ? 'Controller mode. L3 + R3, or the button at the right edge: mouse' : 'Mouse mode. L3 + R3, or the button at the right edge: controller');
+      } else if (!/^Full screen/.test(m.text)) toast(m.text);
+      break;
+    case 'cmd':
+      if (m.c === 'menu') { if (S.pop === 'menu') close(); else menu(); }
+      else if (m.c === 'circle' || m.c === 'escape') { if (S.pop) close(); else if (m.c === 'circle') tell({ key: 'Escape' }); }
+      else if (m.c === 'enter' && S.pop === 'keys') typed('OK');
+      break;
+    case 'osk': Object.assign(S, { text: m.text || '', title: m.title || 'Text', secret: m.secret ? 1 : 0, shift: 0 }); keys(); break;
+    case 'dl': if (m.st === 'run' || !m.st) send('dlcancel', m.id); break;
+    case 'pick': send('pick', '0'); break;
+    }
+  },
+};
+(function start() {
+  if (!window.gxui) { setTimeout(start, 40); return; }
+  send('zoom', S.zoom);
+  send('ready', 40);   // the rows the interface has when not in full screen: the fewest there can be
+  send('touchpad', 100, 1, 1);
+  send('padmap', '0,0,0,0,0,5,7,0');   // R2 Enter, L3 where the cursor is; the browser's other shortcuts do nothing
+  send('dark', 0);
+  send('adblock', 0);
+  send('glscale', 100);
+})();
+</script>
+</body>
+</html>

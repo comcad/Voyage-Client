@@ -65,6 +65,7 @@ Voyage-Client/  Voyage-Server/  Voyage-Editor/  Voyage-Bots/    # each pointed a
 | 🌊 | **Aran** | Energy charge and combo count |
 | 🧰 | **Made in the editor** | Classes, skills, monsters, pets, mounts, chairs, effects, hair, faces, hit numbers, whole UI looks and login screens from [Voyage-Editor](https://github.com/comcad/Voyage-Editor), played like the game's own |
 | 📱 | **Touch & gamepad** | Play on phones and touch screens with drag-arrangeable touch controls, plus gamepad support |
+| 🕹️ | **PS5** | An app for a PS5 that runs homebrew, which plays on your deployed client in 4K (see [`PS5/`](PS5/README.md)) |
 | 🎛️ | **Settings** | Server and quality-of-life options in `conf/client.conf` (see [Settings](#%EF%B8%8F-settings)) |
 
 ## 🧩 How It Works in a Browser
@@ -168,6 +169,19 @@ On start the server also packs the game's many small images (characters, NPCs, m
 Open `http://<host>:3000`, log in, and pick a channel and a character. 🎮
 
 On a supported browser, install Voyage Client from the browser's **Install app** or **Add to Home Screen** option. Installation requires HTTPS, or `localhost` during development. The service worker caches the app shell for launch, but playing still requires a connection to Voyage-Client, Voyage-Server and the game assets; gameplay is not available offline.
+
+### 5. Play on a PS5 (optional)
+
+There is an app for a PS5 that runs homebrew: it opens your Voyage Client full screen, in 4K, with the controller, a mouse or a keyboard.
+
+> [!IMPORTANT]
+> The app **connects to the client, it does not replace it**. You still need to deploy Voyage Client (steps 1 to 3) and Voyage-Server, on an address the PS5 can reach.
+
+1. Download `VOYG00001.zip` from the [PS5 release](https://github.com/comcad/Voyage-Client/releases/tag/ps5-v1.0) and unzip it.
+2. In `VOYG00001/config.ini`, put in the address of your client: `url = http://<your-host-ip>:3000`
+3. Copy the folder `VOYG00001` to `/data/homebrew/` on the PS5, let ShadowMountPlus add it, and start **Voyage**.
+
+The full guide, the controls and the app's source are in [`PS5/`](PS5/README.md).
 
 ## 📚 Documentation
 
@@ -285,6 +299,7 @@ Voyage-Client/
 │       ├── events/       # Carnival, Dojo, Pyramid, minigames, Rock-Paper-Scissors
 │       └── mobile/       # MOBILE UI and touch controls
 ├── docs/                 # the guides
+├── PS5/                  # the PS5 app that opens a deployed client: guide and source (the app itself is in the releases)
 ├── conf/
 │   ├── client.conf.dist  # settings template; server.js creates client.conf from it
 │   └── client.conf       # your local config (gitignored)
@@ -373,6 +388,7 @@ Questions, feedback, or want to help test? Come hang out on Discord. Before open
 ## 📄 License
 
 - **License:** [PolyForm Noncommercial License 1.0.0](LICENSE.txt)
+- **The PS5 app** ([`PS5/`](PS5/README.md)): [GPL-3.0-or-later](PS5/LICENSE), as the browser it is made from
 
 
 ## ⚠️ Disclaimer
